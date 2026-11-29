@@ -1,10 +1,12 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Player } from "@/components/player";
 import { SetupNotice } from "@/components/setup-notice";
 import { playerSources } from "@/lib/player";
+import { subtitleProxyUrl } from "@/lib/subtitles";
 import {
   formatDate,
   formatRuntime,
@@ -38,6 +40,24 @@ function parsePosition(sp: Awaited<SP>) {
     season: Number.isInteger(s) && s > 0 ? s : 1,
     episode: Number.isInteger(e) && e > 0 ? e : 1,
   };
+}
+
+/** Altyazı proxy'si için mutlak kök adresi. */
+async function siteOrigin() {
+  const configured =
+    process.env.NEXT_PUBLIC_SITE_URL ??
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : null);
+  if (configured) return configured.replace(/\/$/, "");
+
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  if (!host) return null;
+  const proto =
+    h.get("x-forwarded-proto") ??
+    (host.includes("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
 }
 
 export async function generateMetadata({
@@ -91,6 +111,7 @@ async function Watch({
   const id = parseId(p.id);
   if (!id) notFound();
   const { season, episode } = parsePosition(await searchParams);
+  const origin = await siteOrigin();
 
   if (p.type === "movie") {
     if (!hasTmdbCredentials()) return <Notice><SetupNotice /></Notice>;
@@ -98,7 +119,15 @@ async function Watch({
     if (!m) notFound();
     return (
       <Player
-        sources={playerSources({ tmdbId: m.id, type: "movie" })}
+        sources={playerSources({
+          tmdbId: m.id,
+          type: "movie",
+          subtitleUrl: subtitleProxyUrl({
+            tmdbId: m.id,
+            type: "movie",
+            origin,
+          }),
+        })}
         playbackId={`movie:${m.id}`}
         title={m.title}
         subtitle={[yearOf(m.release_date), "Film", formatRuntime(m.runtime)]
@@ -143,7 +172,19 @@ async function Watch({
 
     return (
       <Player
-        sources={playerSources({ tmdbId: t.id, type: "tv", season, episode })}
+        sources={playerSources({
+          tmdbId: t.id,
+          type: "tv",
+          season,
+          episode,
+          subtitleUrl: subtitleProxyUrl({
+            tmdbId: t.id,
+            type: "tv",
+            season,
+            episode,
+            origin,
+          }),
+        })}
         playbackId={`tv:${t.id}:s${season}e${episode}`}
         title={current.name || `${t.name} · ${season}. Sezon`}
         subtitle={[
@@ -218,7 +259,19 @@ async function Watch({
 
     return (
       <Player
-        sources={playerSources({ tmdbId, type: "tv", season, episode })}
+        sources={playerSources({
+          tmdbId,
+          type: "tv",
+          season,
+          episode,
+          subtitleUrl: subtitleProxyUrl({
+            tmdbId,
+            type: "tv",
+            season,
+            episode,
+            origin,
+          }),
+        })}
         playbackId={`tvm:${show.id}:s${season}e${episode}`}
         title={current.name || `${show.name} · ${season}. Sezon`}
         subtitle={[

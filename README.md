@@ -28,6 +28,10 @@ Dizi ve filmleri ara, Türkiye'de **hangi platformda** izlenebildiğini gör, iz
 
 TMDB anahtarı yoksa site **TVmaze** ile çalışır: dizi arama, detay, sezon/bölüm, takip ve takvim aktif kalır. Filmler, "nerede izlenir" ve Keşfet için TMDB anahtarı gerekir.
 
+### Altyazılar
+
+VidSrc kaynağı altyazıyı Türkçe açar. `WYZIE_KEY` tanımlıysa altyazı bizim `/api/subtitle` proxy'mizden UTF-8 WebVTT olarak geçer; böylece `don't → don?t` ve Türkçe karakter bozulmaları önlenir. Anahtar [sub.wyzie.io/redeem](https://sub.wyzie.io/redeem) adresinden ücretsiz alınır; tanımlı değilse mevcut kaynak davranışı aynen kalır.
+
 ### Kurulum
 
 1. [themoviedb.org](https://www.themoviedb.org) üzerinde ücretsiz hesap aç.
@@ -81,6 +85,10 @@ Search TV shows and movies, see **which streaming platforms** carry them in Turk
 ### Keyless mode
 
 Without a TMDB key the app falls back to **TVmaze**: show search, details, seasons/episodes, tracking and calendar keep working. Movies, "where to watch" and Discover require a TMDB key.
+
+### Subtitles
+
+The VidSrc source turns subtitles on in Turkish. When `WYZIE_KEY` is set, subtitles are served through our `/api/subtitle` proxy as UTF-8 WebVTT, which fixes `don't → don?t` and broken Turkish characters. Get a free key at [sub.wyzie.io/redeem](https://sub.wyzie.io/redeem); without it the current source behaviour is unchanged.
 
 ### Getting started
 

@@ -6,6 +6,8 @@ export interface EmbedOptions {
   season?: number;
   episode?: number;
   color?: string;
+  /** Kendi UTF-8 altyazı proxy'miz (destekleyen kaynaklara geçirilir). */
+  subtitleUrl?: string | null;
 }
 
 export interface PlayerProvider {
@@ -53,10 +55,19 @@ const vidsrcParty: PlayerProvider = {
   origin: "https://vidsrc.party",
   sandbox: true,
   auto: true,
-  embed({ tmdbId, type, season, episode }) {
-    return type === "movie"
-      ? `https://vidsrc.party/embed/movie/${tmdbId}`
-      : `https://vidsrc.party/embed/tv/${tmdbId}/${season ?? 1}/${episode ?? 1}`;
+  embed({ tmdbId, type, season, episode, subtitleUrl }) {
+    const url = new URL(
+      type === "movie"
+        ? `/embed/movie/${tmdbId}`
+        : `/embed/tv/${tmdbId}/${season ?? 1}/${episode ?? 1}`,
+      "https://vidsrc.party",
+    );
+    url.searchParams.set("sub", "tr");
+    if (subtitleUrl) {
+      url.searchParams.set("sub_file", subtitleUrl);
+      url.searchParams.set("sub_label", "Türkçe");
+    }
+    return url.toString();
   },
 };
 
