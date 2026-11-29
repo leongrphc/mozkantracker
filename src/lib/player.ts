@@ -54,14 +54,9 @@ const vidsrcParty: PlayerProvider = {
   sandbox: true,
   auto: true,
   embed({ tmdbId, type, season, episode }) {
-    const url = new URL(
-      type === "movie"
-        ? `/embed/movie/${tmdbId}`
-        : `/embed/tv/${tmdbId}/${season ?? 1}/${episode ?? 1}`,
-      "https://vidsrc.party",
-    );
-    url.searchParams.set("sub", "tr");
-    return url.toString();
+    return type === "movie"
+      ? `https://vidsrc.party/embed/movie/${tmdbId}`
+      : `https://vidsrc.party/embed/tv/${tmdbId}/${season ?? 1}/${episode ?? 1}`;
   },
 };
 
