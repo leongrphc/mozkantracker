@@ -73,8 +73,49 @@ export function Player({
   const [countdown, setCountdown] = useState(AUTO_NEXT_SECONDS);
   const [autoNextCanceled, setAutoNextCanceled] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [sourceHealth, setSourceHealth] = useState<
+    Record<string, "up" | "down">
+  >({});
 
   const source = sources[active] ?? sources[0];
+
+  const report = useCallback(
+    (event: string, detail?: string) => {
+      if (typeof navigator === "undefined") return;
+      const payload = JSON.stringify({ source: source.id, event, detail });
+      try {
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon(
+            "/api/player-event",
+            new Blob([payload], { type: "application/json" }),
+          );
+        } else {
+          void fetch("/api/player-event", {
+            method: "POST",
+            body: payload,
+            headers: { "Content-Type": "application/json" },
+            keepalive: true,
+          });
+        }
+      } catch {
+        /* telemetri kritik değil */
+      }
+    },
+    [source.id],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/sources/health")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { sources?: Record<string, "up" | "down"> } | null) => {
+        if (!cancelled && data?.sources) setSourceHealth(data.sources);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const { watched } = useTracker();
   const marked = watch
@@ -136,6 +177,7 @@ export function Player({
   const tryNextSource = useCallback(() => {
     const next = sources.findIndex((s, i) => i > active && s.auto);
     if (next !== -1) {
+      report("fallback", sources[next].id);
       switchTo(
         next,
         `${source.name} bu içeriği açamadı, ${sources[next].name} deneniyor…`,
@@ -145,7 +187,7 @@ export function Player({
       setFailed(true);
       setNotice(null);
     }
-  }, [active, source.name, sources, switchTo]);
+  }, [active, report, source.name, sources, switchTo]);
 
   const restoreSavedPosition = useCallback(() => {
     if (!source.events || restored.current) return;
@@ -244,6 +286,7 @@ export function Player({
           }
           break;
         case "cinesrc:error":
+          report("error");
           tryNextSource();
           break;
         case "cinesrc:close":
@@ -261,6 +304,7 @@ export function Player({
     nextHref,
     persistProgress,
     playbackId,
+    report,
     restoreSavedPosition,
     router,
     source.events,
@@ -311,23 +355,38 @@ export function Player({
     .map((s, i) => ({ s, i }))
     .filter((x) => x.s.ads);
 
-  const sourceButton = (s: PlayerSource, i: number) => (
-    <button
-      key={s.id}
-      type="button"
-      onClick={() => switchTo(i)}
-      aria-pressed={i === active}
-      title={s.ads ? "Reklam açabilir; sandbox kapalı" : undefined}
-      className={
-        i === active
-          ? "rounded-full bg-accent px-3 py-1.5 font-medium text-accent-ink"
-          : "rounded-full border border-line bg-surface px-3 py-1.5 text-muted hover:border-accent hover:text-fg"
-      }
-    >
-      {s.ads ? "⚠ " : ""}
-      {s.name}
-    </button>
-  );
+  const sourceButton = (s: PlayerSource, i: number) => {
+    const down = sourceHealth[s.id] === "down";
+    return (
+      <button
+        key={s.id}
+        type="button"
+        onClick={() => switchTo(i)}
+        aria-pressed={i === active}
+        title={
+          s.ads
+            ? "Reklam açabilir; sandbox kapalı"
+            : down
+              ? "Kaynağa şu an ulaşılamıyor"
+              : undefined
+        }
+        className={
+          i === active
+            ? "rounded-full bg-accent px-3 py-1.5 font-medium text-accent-ink"
+            : "rounded-full border border-line bg-surface px-3 py-1.5 text-muted hover:border-accent hover:text-fg"
+        }
+      >
+        {s.ads ? "⚠ " : ""}
+        {s.name}
+        {down ? (
+          <span
+            aria-hidden
+            className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[#e5484d] align-middle"
+          />
+        ) : null}
+      </button>
+    );
+  };
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
@@ -350,6 +409,7 @@ export function Player({
           }
           allowFullScreen
           referrerPolicy="strict-origin-when-cross-origin"
+          onError={() => report("iframe-error")}
           onLoad={() => {
             setReady(true);
             setFailed(false);
