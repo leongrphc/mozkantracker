@@ -1,9 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { rateLimit } from "@/lib/rate-limit";
 import { hasTmdbCredentials, searchMulti } from "@/lib/tmdb";
 import { toCard } from "@/lib/to-card";
 import { tvmCard, tvmSearch } from "@/lib/tvmaze";
 
 export async function GET(req: NextRequest) {
+  const limit = rateLimit(req, "suggest", 30, 60_000);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "rate_limited" },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limit.retryAfter) },
+      },
+    );
+  }
+
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim().slice(0, 100);
   if (q.length < 2) return NextResponse.json([]);
 

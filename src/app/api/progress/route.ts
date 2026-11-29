@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { rateLimit } from "@/lib/rate-limit";
 import { getTv, hasTmdbCredentials } from "@/lib/tmdb";
 import { tvmShow } from "@/lib/tvmaze";
 
@@ -66,6 +67,17 @@ async function tvmProgress(id: number): Promise<Omit<ShowProgress, "key"> | null
 }
 
 export async function GET(req: NextRequest) {
+  const limit = rateLimit(req, "progress", 20, 60_000);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "rate_limited" },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limit.retryAfter) },
+      },
+    );
+  }
+
   const keys = (req.nextUrl.searchParams.get("keys") ?? "")
     .split(",")
     .filter((k) => /^(tv|tvm):\d+$/.test(k))
