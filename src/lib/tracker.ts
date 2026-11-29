@@ -37,7 +37,7 @@ let cache: TrackerState | null = null;
 const listeners = new Set<() => void>();
 
 /** Eski sürümde izlenen bölümler sadece TMDB id ile tutuluyordu ("123"). */
-function migrate(watched: Record<string, string[]>) {
+export function migrate(watched: Record<string, string[]>) {
   const out: Record<string, string[]> = {};
   for (const [k, v] of Object.entries(watched)) {
     out[k.includes(":") ? k : `tv:${k}`] = v;
@@ -45,7 +45,7 @@ function migrate(watched: Record<string, string[]>) {
   return out;
 }
 
-function normalize(parsed: Partial<TrackerState>): TrackerState {
+export function normalize(parsed: Partial<TrackerState>): TrackerState {
   return { list: parsed.list ?? {}, watched: migrate(parsed.watched ?? {}) };
 }
 
