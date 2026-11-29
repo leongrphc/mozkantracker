@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { z } from "zod";
 import type { MediaKind, PosterCardData } from "@/components/poster-card";
 
 export type Status = "plan" | "watching" | "done";
@@ -32,6 +33,30 @@ export interface TrackerState {
 
 const KEY = "mozkantracker:v1";
 const EMPTY: TrackerState = { list: {}, watched: {} };
+
+export const STORAGE_ERROR_EVENT = "mozkantracker:storage-error";
+
+const cardSchema = z.object({
+  id: z.number().int().positive(),
+  type: z.enum(["movie", "tv", "tvm"]),
+  title: z.string(),
+  year: z.string().optional(),
+  poster: z.string().nullable().default(null),
+  rating: z.number().optional(),
+  totalEpisodes: z.number().optional(),
+  runtime: z.number().optional(),
+});
+
+const listItemSchema = cardSchema.extend({
+  status: z.enum(["plan", "watching", "done"]),
+  addedAt: z.number(),
+  updatedAt: z.number(),
+});
+
+const stateSchema = z.object({
+  list: z.record(z.string(), listItemSchema),
+  watched: z.record(z.string(), z.array(z.string())),
+});
 
 let cache: TrackerState | null = null;
 const listeners = new Set<() => void>();
@@ -65,7 +90,9 @@ function write(next: TrackerState) {
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
   } catch {
-    /* depolama dolu ya da kapalı: bellekte devam */
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event(STORAGE_ERROR_EVENT));
+    }
   }
   listeners.forEach((l) => l());
 }
@@ -161,7 +188,17 @@ export function exportData() {
 }
 
 export function importData(json: string) {
-  const parsed = JSON.parse(json) as Partial<TrackerState>;
-  if (typeof parsed !== "object" || !parsed) throw new Error("Geçersiz dosya");
-  write(normalize(parsed));
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    throw new Error("Geçersiz JSON");
+  }
+  const parsed = (typeof raw === "object" && raw ? raw : {}) as Partial<TrackerState>;
+  const result = stateSchema.safeParse({
+    list: parsed.list ?? {},
+    watched: migrate(parsed.watched ?? {}),
+  });
+  if (!result.success) throw new Error("Geçersiz yedek dosyası");
+  write(result.data);
 }

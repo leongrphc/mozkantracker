@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Instrument_Serif } from "next/font/google";
 import Link from "next/link";
 import { SearchBox } from "@/components/search-box";
+import { StorageNotice } from "@/components/storage-notice";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -68,6 +69,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </div>
         </header>
         <main className="flex-1">{children}</main>
+        <StorageNotice />
         <footer className="border-t border-line">
           <div className="mx-auto max-w-6xl px-4 py-6 text-xs text-muted">
             Veriler{" "}
