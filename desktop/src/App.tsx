@@ -567,7 +567,13 @@ export function App() {
         </main>
       </div>
 
-      {playReq && <HlsPlayerModal request={playReq} onClose={() => setPlayReq(null)} />}
+      {playReq && (
+        <HlsPlayerModal
+          request={playReq}
+          onClose={() => setPlayReq(null)}
+          onSwitchRequest={(next) => setPlayReq(next)}
+        />
+      )}
       {settingsOpen && (
         <SettingsModal
           onClose={() => setSettingsOpen(false)}

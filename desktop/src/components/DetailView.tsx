@@ -418,8 +418,9 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
               </div>
             ) : (
               <div className="mt-4 grid gap-2.5">
-                {episodes.map((ep) => {
+                {episodes.map((ep, idx) => {
                   const watched = watchedSet.has(epKey(ep.season_number, ep.episode_number));
+                  const nextInSeason = episodes[idx + 1];
                   return (
                     <div
                       key={ep.id}
@@ -471,6 +472,13 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                             episode: ep.episode_number,
                             poster: detail.poster,
                             runtime: ep.runtime ?? detail.runtime,
+                            nextEpisode: nextInSeason
+                              ? {
+                                  season: nextInSeason.season_number,
+                                  episode: nextInSeason.episode_number,
+                                  title: nextInSeason.name,
+                                }
+                              : undefined,
                           })
                         }
                         className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium text-fg transition hover:bg-accent hover:text-accent-ink"
