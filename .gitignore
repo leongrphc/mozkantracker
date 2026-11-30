@@ -37,6 +37,11 @@ yarn-error.log*
 # vercel
 .vercel
 
+# desktop (Tauri) build outputs
+/desktop/node_modules/
+/desktop/dist/
+/desktop/src-tauri/target/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
@@ -49,3 +54,8 @@ next-env.d.ts
 /playwright/.cache/
 
 .vercel
+
+# desktop (Tauri) build outputs
+/desktop/node_modules/
+/desktop/dist/
+/desktop/src-tauri/target/

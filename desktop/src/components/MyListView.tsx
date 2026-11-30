@@ -1,0 +1,229 @@
+import { Download, FolderPlus, Heart, Trash2, Upload } from "lucide-react";
+import { useRef, useState } from "react";
+import type { TmdbCard } from "@/lib/tmdb";
+import {
+  FAVORITES_LIST_ID,
+  STATUS_LABEL,
+  createCustomList,
+  deleteCustomList,
+  exportTrackerJson,
+  importTrackerJson,
+  useTracker,
+  type WatchStatus,
+} from "@/lib/tracker";
+import { MediaCard } from "./MediaCard";
+
+interface MyListViewProps {
+  onSelectMedia: (item: TmdbCard) => void;
+}
+
+function formatDuration(minutes: number): string {
+  const h = Math.round(minutes / 60);
+  if (h < 48) return `${h} saat`;
+  return `${Math.floor(h / 24)} gün ${h % 24} saat`;
+}
+
+export function MyListView({ onSelectMedia }: MyListViewProps) {
+  const tracker = useTracker();
+  const [tab, setTab] = useState<string>("watching");
+  const [newListName, setNewListName] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const allItems = Object.values(tracker.list).sort((a, b) => b.updatedAt - a.updatedAt);
+
+  let totalEpisodes = 0;
+  let totalMinutes = 0;
+  for (const [k, eps] of Object.entries(tracker.watched)) {
+    totalEpisodes += eps.length;
+    totalMinutes += eps.length * (tracker.list[k]?.runtime ?? 45);
+  }
+  const finishedMovies = allItems.filter((i) => i.type === "movie" && i.status === "done");
+  totalMinutes += finishedMovies.reduce((acc, m) => acc + (m.runtime ?? 110), 0);
+  const finishedShows = allItems.filter((i) => i.type === "tv" && i.status === "done").length;
+
+  const isStatusTab = tab === "watching" || tab === "plan" || tab === "done" || tab === "all";
+  const selectedCustomList = tracker.customLists.find((l) => l.id === tab);
+
+  const shown = isStatusTab
+    ? allItems.filter((i) => tab === "all" || i.status === (tab as WatchStatus))
+    : (selectedCustomList?.items ?? [])
+        .map((k) => tracker.list[k])
+        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+  const handleExport = () => {
+    const blob = new Blob([exportTrackerJson()], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `mozkantracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    setNotice("Yedek dosyası indirildi.");
+  };
+
+  const handleImport = async (file: File) => {
+    try {
+      const count = importTrackerJson(await file.text());
+      setNotice(`${count} içerik başarıyla geri yüklendi.`);
+    } catch {
+      setNotice("Geçersiz yedek dosyası.");
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-6xl px-6 py-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-4xl text-fg">Listem ve Koleksiyonlar</h1>
+          <p className="mt-1 text-xs text-muted">
+            Web sürümündeki JSON yedeklerini buraya doğrudan aktarabilirsiniz.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExport}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-accent/50"
+          >
+            <Download className="h-3.5 w-3.5" /> JSON İndir
+          </button>
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-accent/50"
+          >
+            <Upload className="h-3.5 w-3.5" /> Yedek Yükle
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handleImport(f);
+              e.target.value = "";
+            }}
+          />
+        </div>
+      </div>
+
+      {notice && (
+        <p className="mt-3 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-accent">
+          {notice}
+        </p>
+      )}
+
+      <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: "İzlenen Bölüm", value: totalEpisodes.toLocaleString("tr-TR") },
+          { label: "Biten Dizi", value: finishedShows },
+          { label: "İzlenen Film", value: finishedMovies.length },
+          { label: "Ekran Süresi", value: formatDuration(totalMinutes) },
+        ].map((tile) => (
+          <div key={tile.label} className="rounded-xl border border-line bg-surface p-4">
+            <dt className="text-xs text-muted">{tile.label}</dt>
+            <dd className="mt-1 font-display text-3xl text-fg">{tile.value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        {(["watching", "plan", "done", "all"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => setTab(t)}
+            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              tab === t
+                ? "bg-accent text-accent-ink"
+                : "border border-line bg-surface text-muted hover:text-fg"
+            }`}
+          >
+            {t === "all" ? "Tümü" : STATUS_LABEL[t]}
+          </button>
+        ))}
+
+        <span className="mx-1 h-4 w-px bg-line" />
+
+        {tracker.customLists.map((cl) => (
+          <div key={cl.id} className="inline-flex items-center">
+            <button
+              type="button"
+              onClick={() => setTab(cl.id)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                tab === cl.id
+                  ? "bg-accent text-accent-ink"
+                  : "border border-line bg-surface text-muted hover:text-fg"
+              }`}
+            >
+              {cl.id === FAVORITES_LIST_ID && <Heart className="h-3 w-3 fill-current" />}
+              {cl.name} ({cl.items.length})
+            </button>
+            {cl.id !== FAVORITES_LIST_ID && (
+              <button
+                type="button"
+                onClick={() => {
+                  deleteCustomList(cl.id);
+                  if (tab === cl.id) setTab("watching");
+                }}
+                className="ml-1 text-muted hover:text-danger"
+                title="Listeyi sil"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        ))}
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!newListName.trim()) return;
+            createCustomList(newListName);
+            setNewListName("");
+          }}
+          className="ml-auto flex items-center gap-1.5"
+        >
+          <input
+            value={newListName}
+            onChange={(e) => setNewListName(e.target.value)}
+            placeholder="Yeni liste adı…"
+            className="w-36 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-fg placeholder:text-muted focus:border-accent focus:outline-none"
+          />
+          <button
+            type="submit"
+            className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-xs text-fg hover:border-accent"
+          >
+            <FolderPlus className="h-3.5 w-3.5" /> Oluştur
+          </button>
+        </form>
+      </div>
+
+      {shown.length === 0 ? (
+        <div className="mt-12 rounded-2xl border border-dashed border-line p-12 text-center text-sm text-muted">
+          Bu listede henüz içerik yok.
+        </div>
+      ) : (
+        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6">
+          {shown.map((item) => {
+            const watchedCount = tracker.watched[`${item.type}:${item.id}`]?.length ?? 0;
+            const sub =
+              item.type === "tv" && item.totalEpisodes
+                ? `${watchedCount}/${item.totalEpisodes} bölüm`
+                : item.year;
+            return (
+              <MediaCard
+                key={`${item.type}:${item.id}`}
+                item={item}
+                subtitle={sub}
+                onSelect={onSelectMedia}
+              />
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

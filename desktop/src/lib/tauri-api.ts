@@ -1,0 +1,147 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export type ScraperMediaType = "movie" | "series";
+
+export interface EpisodeItem {
+  title: string;
+  url: string;
+  season: number;
+  episode: number;
+}
+
+export interface SubtitleTrack {
+  file: string;
+  label: string;
+  language: string;
+  default: boolean;
+}
+
+export interface StreamVariant {
+  label: string;
+  streamUrl: string;
+  referer: string;
+  quality: string;
+  isHls: boolean;
+  subtitles: SubtitleTrack[];
+}
+
+export interface StreamResult {
+  streamUrl: string;
+  referer: string;
+  quality: string;
+  isHls: boolean;
+  subtitles: SubtitleTrack[];
+  sources: StreamVariant[];
+}
+
+export interface AlternateMatch {
+  providerId: string;
+  providerName: string;
+  url: string;
+  title: string;
+  mediaType: ScraperMediaType;
+}
+
+export interface ScraperMediaItem {
+  title: string;
+  originalTitle?: string | null;
+  url: string;
+  poster: string;
+  year?: string | null;
+  rating?: string | null;
+  description?: string | null;
+  mediaType: ScraperMediaType;
+  providerId: string;
+  providerName: string;
+  episodes: EpisodeItem[];
+  alternateMatches: AlternateMatch[];
+}
+
+export interface ProviderInfo {
+  id: string;
+  name: string;
+  supportsSeries: boolean;
+}
+
+export interface LiveChannel {
+  id: string;
+  name: string;
+  logo: string;
+  group: string;
+  quality: string;
+  url: string;
+  isPartTime: boolean;
+  isGeoBlocked: boolean;
+  tvgId: string;
+  tvgName: string;
+  chno: number | null;
+  hasCatchup: boolean;
+}
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+export const desktopApi = {
+  providers: () =>
+    isTauriRuntime() ? invoke<ProviderInfo[]>("get_providers") : Promise.resolve([]),
+
+  popular: (forceRefresh = false) =>
+    isTauriRuntime()
+      ? invoke<ScraperMediaItem[]>("get_popular", { forceRefresh })
+      : Promise.resolve([]),
+
+  search: (query: string) =>
+    isTauriRuntime()
+      ? invoke<ScraperMediaItem[]>("search_media", { query })
+      : Promise.resolve([]),
+
+  details: (item: ScraperMediaItem) =>
+    isTauriRuntime()
+      ? invoke<ScraperMediaItem | null>("get_media_details", { item })
+      : Promise.resolve(null),
+
+  movieStream: (item: ScraperMediaItem, forceRefresh = false) =>
+    isTauriRuntime()
+      ? invoke<StreamResult | null>("extract_movie_stream", { item, forceRefresh })
+      : Promise.resolve(null),
+
+  episodeStream: (series: ScraperMediaItem, episode: EpisodeItem, forceRefresh = false) =>
+    isTauriRuntime()
+      ? invoke<StreamResult | null>("extract_episode_stream", {
+          series,
+          episode,
+          forceRefresh,
+        })
+      : Promise.resolve(null),
+
+  liveChannels: (forceRefresh = false) =>
+    isTauriRuntime()
+      ? invoke<LiveChannel[]>("live_channels", { forceRefresh })
+      : Promise.resolve([]),
+
+  panicShortcut: () =>
+    isTauriRuntime() ? invoke<string | null>("panic_shortcut") : Promise.resolve(null),
+
+  setPanicShortcut: (shortcut: string) =>
+    isTauriRuntime()
+      ? invoke<string | null>("set_panic_shortcut", { shortcut })
+      : Promise.resolve(null),
+};
+
+export function playableSources(stream: StreamResult | null): StreamVariant[] {
+  if (!stream) return [];
+  const valid = stream.sources.filter((s) => s.streamUrl);
+  if (valid.length > 0) return valid;
+  if (!stream.streamUrl) return [];
+  return [
+    {
+      label: stream.quality || "Varsayılan",
+      streamUrl: stream.streamUrl,
+      referer: stream.referer,
+      quality: stream.quality,
+      isHls: stream.isHls,
+      subtitles: stream.subtitles,
+    },
+  ];
+}

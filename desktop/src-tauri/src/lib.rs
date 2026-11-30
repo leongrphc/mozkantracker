@@ -1,0 +1,621 @@
+pub mod aggregator;
+pub mod cast;
+pub mod dns;
+pub mod iptv;
+pub mod live;
+pub mod meta;
+pub mod models;
+pub mod net;
+pub mod providers;
+pub mod proxy;
+pub mod tmdb;
+pub mod transfer;
+pub mod tvpage;
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use tauri::State;
+
+use aggregator::Aggregator;
+use models::{EpisodeItem, MediaItem, ProviderInfo, StreamResult, SubtitleTrack};
+use proxy::StreamProxy;
+
+pub struct AppState {
+    aggregator: Arc<Aggregator>,
+    proxy: StreamProxy,
+}
+
+impl AppState {
+    /// Routes posters through the local `/img` proxy (adds Referer + caching).
+    fn proxify_items(&self, items: Vec<MediaItem>) -> Vec<MediaItem> {
+        items.into_iter().map(|i| self.proxify_item(i)).collect()
+    }
+
+    fn proxify_item(&self, mut item: MediaItem) -> MediaItem {
+        if !item.poster.is_empty() {
+            item.poster = self.proxy.proxy_image_url(&item.poster, Some(&item.url));
+        }
+        item
+    }
+
+    fn proxify_subs(&self, subs: &mut [SubtitleTrack], referer: &str) {
+        for s in subs {
+            s.file = self.proxy.proxy_subtitle_url(&s.file, Some(referer));
+        }
+    }
+
+    /// Rewrites stream and subtitle URLs so the webview plays them through the
+    /// local proxy (CORS, Referer/Origin, HLS rewriting, SRT -> WebVTT).
+    async fn proxify_stream(&self, mut res: StreamResult) -> StreamResult {
+        self.proxy.set_active_referer(&res.referer).await;
+        let top_referer = res.referer.clone();
+        for v in &mut res.sources {
+            let referer = if v.referer.is_empty() {
+                top_referer.clone()
+            } else {
+                v.referer.clone()
+            };
+            v.stream_url = self.proxy.proxy_stream_url(&v.stream_url, Some(&referer));
+            self.proxify_subs(&mut v.subtitles, &referer);
+        }
+        res.stream_url = self
+            .proxy
+            .proxy_stream_url(&res.stream_url, Some(&top_referer));
+        self.proxify_subs(&mut res.subtitles, &top_referer);
+        res
+    }
+}
+
+#[tauri::command]
+fn get_providers(state: State<'_, AppState>) -> Vec<ProviderInfo> {
+    state.aggregator.provider_infos()
+}
+
+#[tauri::command]
+async fn get_popular(
+    state: State<'_, AppState>,
+    force_refresh: Option<bool>,
+) -> Result<Vec<MediaItem>, String> {
+    let items = state
+        .aggregator
+        .popular_all(force_refresh.unwrap_or(false))
+        .await;
+    Ok(state.proxify_items(items))
+}
+
+#[tauri::command]
+async fn search_media(state: State<'_, AppState>, query: String) -> Result<Vec<MediaItem>, String> {
+    let items = state.aggregator.search_all(&query).await;
+    Ok(state.proxify_items(items))
+}
+
+#[tauri::command]
+async fn get_media_details(
+    state: State<'_, AppState>,
+    item: MediaItem,
+) -> Result<Option<MediaItem>, String> {
+    Ok(state
+        .aggregator
+        .details(&item)
+        .await
+        .map(|d| state.proxify_item(d)))
+}
+
+#[tauri::command]
+async fn extract_movie_stream(
+    state: State<'_, AppState>,
+    item: MediaItem,
+    force_refresh: Option<bool>,
+) -> Result<Option<StreamResult>, String> {
+    match state
+        .aggregator
+        .movie_stream(&item, force_refresh.unwrap_or(false))
+        .await
+    {
+        Some(res) => Ok(Some(state.proxify_stream(res).await)),
+        None => Ok(None),
+    }
+}
+
+#[tauri::command]
+async fn extract_episode_stream(
+    state: State<'_, AppState>,
+    series: MediaItem,
+    episode: EpisodeItem,
+    force_refresh: Option<bool>,
+) -> Result<Option<StreamResult>, String> {
+    match state
+        .aggregator
+        .episode_stream(&series, &episode, force_refresh.unwrap_or(false))
+        .await
+    {
+        Some(res) => Ok(Some(state.proxify_stream(res).await)),
+        None => Ok(None),
+    }
+}
+
+/// Free-to-air Turkish live channels; stream and logo URLs go through the
+/// local proxy like everything else (CORS, Referer, HLS rewriting).
+#[tauri::command]
+async fn live_channels(
+    state: State<'_, AppState>,
+    force_refresh: Option<bool>,
+) -> Result<Vec<live::LiveChannel>, String> {
+    let list = live::channels(force_refresh.unwrap_or(false)).await?;
+    Ok(proxify_channels(&state, list))
+}
+
+fn proxify_channels(state: &AppState, list: Vec<live::LiveChannel>) -> Vec<live::LiveChannel> {
+    list.into_iter()
+        .map(|mut c| {
+            let referer = if c.referer.is_empty() {
+                None
+            } else {
+                Some(c.referer.as_str())
+            };
+            c.url = state.proxy.proxy_stream_url(&c.url, referer);
+            if !c.logo.is_empty() {
+                c.logo = state.proxy.proxy_image_url(&c.logo, None);
+            }
+            c
+        })
+        .collect()
+}
+
+/// The user's own IPTV list (M3U address / pasted text, or Xtream Codes
+/// login). Credentials only travel from this device to the user's server.
+#[tauri::command]
+async fn iptv_load(
+    state: State<'_, AppState>,
+    source: iptv::IptvSource,
+    force_refresh: Option<bool>,
+) -> Result<iptv::IptvList, String> {
+    let mut list = iptv::load(source, force_refresh.unwrap_or(false)).await?;
+    list.channels = proxify_channels(&state, std::mem::take(&mut list.channels));
+    Ok(list)
+}
+
+/// "Now / next" from an XMLTV guide (plain or .gz), cached on disk for a day.
+#[tauri::command]
+async fn iptv_epg<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    url: String,
+    channels: Vec<iptv::EpgQuery>,
+    force_refresh: Option<bool>,
+) -> Result<std::collections::HashMap<String, Vec<iptv::Programme>>, String> {
+    use tauri::Manager;
+    let dir = app.path().app_cache_dir().ok();
+    iptv::epg(&url, channels, dir, force_refresh.unwrap_or(false)).await
+}
+
+/// Device-to-device transfer on the local network (see transfer.rs).
+#[tauri::command]
+async fn transfer_receive_start() -> Result<transfer::ReceiveInfo, String> {
+    transfer::receive_start().await
+}
+
+#[tauri::command]
+async fn transfer_receive_poll() -> Option<String> {
+    transfer::receive_poll().await
+}
+
+#[tauri::command]
+async fn transfer_receive_stop() {
+    transfer::receive_stop().await
+}
+
+/// Writes a backup (lists, history, followed series) to the Downloads folder
+/// and returns the full path. `name` is a bare file name chosen by the page.
+#[tauri::command]
+fn save_backup<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    name: String,
+    contents: String,
+) -> Result<String, String> {
+    use tauri::Manager;
+    if name.is_empty() || name.contains(['/', '\\', ':']) || !name.ends_with(".json") {
+        return Err("geçersiz dosya adı".into());
+    }
+    let dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().document_dir())
+        .or_else(|_| app.path().app_data_dir())
+        .map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(name);
+    std::fs::write(&path, contents).map_err(|e| format!("yazılamadı: {e}"))?;
+    Ok(path.display().to_string())
+}
+
+#[tauri::command]
+async fn transfer_send(code: String, payload: String) -> Result<(), String> {
+    transfer::send(&code, payload).await
+}
+
+/// Genres, cast, director, runtime and plot from the titles' own pages.
+#[tauri::command]
+async fn media_meta(
+    requests: Vec<meta::MetaRequest>,
+) -> std::collections::HashMap<String, meta::MediaMeta> {
+    meta::fetch_many(requests).await
+}
+
+#[tauri::command]
+async fn tmdb_request(
+    app: tauri::AppHandle,
+    key: String,
+    path: String,
+    params: BTreeMap<String, String>,
+) -> Result<serde_json::Value, String> {
+    tmdb::request(&app, key, path, params).await
+}
+
+/// Chromecast: devices on the local network.
+#[tauri::command]
+async fn cast_discover() -> Result<Vec<cast::CastDevice>, String> {
+    cast::discover(3500).await
+}
+
+/// Sends a stream (one of the proxy's local URLs) to a Cast device. The URL is
+/// turned into the proxy's LAN door address so the TV can open it.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn cast_play(
+    state: State<'_, AppState>,
+    device: cast::CastDevice,
+    url: String,
+    title: String,
+    poster: Option<String>,
+    is_hls: bool,
+    is_live: Option<bool>,
+    start_at: Option<f64>,
+) -> Result<(), String> {
+    let lan_url = state.proxy.lan_url(&url).await?;
+    let poster = match poster.filter(|p| !p.is_empty()) {
+        Some(p) => state.proxy.lan_url(&p).await.unwrap_or_default(),
+        None => String::new(),
+    };
+    cast::play(
+        device,
+        cast::LoadRequest {
+            url: lan_url,
+            content_type: if is_hls {
+                "application/x-mpegurl".into()
+            } else {
+                "video/mp4".into()
+            },
+            title,
+            poster,
+            is_live: is_live.unwrap_or(false),
+            start_at: start_at.unwrap_or(0.0),
+        },
+    )
+    .await
+}
+
+/// "play", "pause", "stop" or "seek" (with `seconds`).
+#[tauri::command]
+async fn cast_command(action: String, seconds: Option<f64>) -> Result<(), String> {
+    let cmd = match action.as_str() {
+        "play" => cast::Command::Play,
+        "pause" => cast::Command::Pause,
+        "stop" => cast::Command::Stop,
+        "seek" => cast::Command::Seek(seconds.unwrap_or(0.0)),
+        other => return Err(format!("bilinmeyen komut: {other}")),
+    };
+    cast::command(cmd).await
+}
+
+#[tauri::command]
+async fn cast_status() -> cast::CastStatus {
+    cast::status().await
+}
+
+/// TV page: opens the LAN door and returns the address to open on the TV.
+#[tauri::command]
+async fn tv_page_start(state: State<'_, AppState>, code: String) -> Result<String, String> {
+    if code.len() < 4 || !code.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err("geçersiz TV kodu".into());
+    }
+    tvpage::set_code(Some(&code)).await;
+    let (base, _) = state.proxy.lan_door().await?;
+    Ok(format!("{base}/tv/{code}"))
+}
+
+/// TV page off: its address stops working.
+#[tauri::command]
+async fn tv_page_stop() {
+    tvpage::set_code(None).await
+}
+
+#[tauri::command]
+async fn tv_page_clients() -> Vec<tvpage::TvClient> {
+    tvpage::clients().await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn tv_page_play(
+    state: State<'_, AppState>,
+    target: String,
+    url: String,
+    title: String,
+    poster: Option<String>,
+    is_hls: bool,
+    is_live: Option<bool>,
+    start_at: Option<f64>,
+) -> Result<(), String> {
+    let lan_url = state.proxy.lan_url(&url).await?;
+    let poster = match poster.filter(|p| !p.is_empty()) {
+        Some(p) => state.proxy.lan_url(&p).await.unwrap_or_default(),
+        None => String::new(),
+    };
+    tvpage::play(tvpage::TvMedia {
+        url: lan_url,
+        title,
+        poster,
+        is_hls,
+        is_live: is_live.unwrap_or(false),
+        start_at: start_at.unwrap_or(0.0),
+        target,
+    })
+    .await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn tv_page_command(action: String, seconds: Option<f64>) {
+    tvpage::command(&action, seconds.unwrap_or(0.0)).await
+}
+
+#[tauri::command]
+async fn tv_page_session() -> serde_json::Value {
+    tvpage::session().await
+}
+
+/// Where releases are published; the update check reads the newest one.
+const RELEASES_API: &str = "https://api.github.com/repos/zersjs/ozgurceizle/releases/latest";
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReleaseAsset {
+    name: String,
+    url: String,
+    size: u64,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LatestRelease {
+    version: String,
+    notes: String,
+    page_url: String,
+    assets: Vec<ReleaseAsset>,
+}
+
+/// The newest published GitHub release. Android uses it to find the APK to
+/// install; desktop updates go through the signed Tauri updater instead.
+#[tauri::command]
+async fn latest_release() -> Result<LatestRelease, String> {
+    let resp = net::client()
+        .get(RELEASES_API)
+        .header("Accept", "application/vnd.github+json")
+        .header("User-Agent", "Ozgurceizle-Updater")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("GitHub {}", resp.status()));
+    }
+    let json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    let text = |key: &str| json[key].as_str().unwrap_or_default().to_string();
+    let assets = json["assets"]
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .map(|a| ReleaseAsset {
+                    name: a["name"].as_str().unwrap_or_default().to_string(),
+                    url: a["browser_download_url"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string(),
+                    size: a["size"].as_u64().unwrap_or_default(),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(LatestRelease {
+        version: text("tag_name").trim_start_matches('v').to_string(),
+        notes: text("body"),
+        page_url: text("html_url"),
+        assets,
+    })
+}
+
+/// The registered panic shortcut ("F9"), shown in the UI; `None` on mobile or
+/// when no shortcut could be registered.
+#[derive(Default)]
+pub struct PanicShortcut(std::sync::Mutex<Option<String>>);
+
+#[tauri::command]
+fn panic_shortcut(state: State<'_, PanicShortcut>) -> Option<String> {
+    state.0.lock().ok().and_then(|s| s.clone())
+}
+
+/// Replaces the panic shortcut ("Ctrl+Shift+H", "F9"); an empty string turns
+/// it off. Returns the shortcut now in use. On failure the old one stays.
+#[tauri::command]
+fn set_panic_shortcut(
+    app: tauri::AppHandle,
+    state: State<'_, PanicShortcut>,
+    shortcut: String,
+) -> Result<Option<String>, String> {
+    #[cfg(desktop)]
+    {
+        panic_key::replace(&app, &state, &shortcut)
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, state, shortcut);
+        Err("Panik tuşu yalnızca masaüstünde var".into())
+    }
+}
+
+/// Panic key: hides the whole app at once and brings it back on the next press.
+/// The webview gets a `panic` event first so it can pause and later resume.
+#[cfg(desktop)]
+mod panic_key {
+    use tauri::{AppHandle, Emitter, Manager, Runtime};
+    use tauri_plugin_global_shortcut::{
+        Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
+    };
+
+    /// F9 first: one key, rarely used by other programs. Ctrl+Shift+F9 if F9 is taken.
+    fn candidates() -> [Shortcut; 2] {
+        [
+            Shortcut::new(None, Code::F9),
+            Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::F9),
+        ]
+    }
+
+    pub fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
+        tauri_plugin_global_shortcut::Builder::new()
+            .with_handler(|app, _shortcut, event| {
+                if event.state() == ShortcutState::Pressed {
+                    toggle(app);
+                }
+            })
+            .build()
+    }
+
+    pub fn register<R: Runtime>(app: &AppHandle<R>) {
+        let shortcuts = app.global_shortcut();
+        for shortcut in candidates() {
+            match shortcuts.register(shortcut) {
+                Ok(()) => {
+                    if let Ok(mut slot) = app.state::<super::PanicShortcut>().0.lock() {
+                        *slot = Some(shortcut.to_string());
+                    }
+                    return;
+                }
+                Err(err) => eprintln!("panik kısayolu {shortcut} kaydedilemedi: {err}"),
+            }
+        }
+    }
+
+    pub fn replace<R: Runtime>(
+        app: &AppHandle<R>,
+        state: &super::PanicShortcut,
+        wanted: &str,
+    ) -> Result<Option<String>, String> {
+        let shortcuts = app.global_shortcut();
+        let mut slot = state
+            .0
+            .lock()
+            .map_err(|_| "panik tuşu ayarı kilitli".to_string())?;
+        let old: Option<Shortcut> = slot.as_deref().and_then(|s| s.parse().ok());
+        let wanted = wanted.trim();
+        let new: Option<Shortcut> = if wanted.is_empty() {
+            None
+        } else {
+            Some(
+                wanted
+                    .parse::<Shortcut>()
+                    .map_err(|e| format!("“{wanted}” geçerli bir kısayol değil: {e}"))?,
+            )
+        };
+        if old == new {
+            return Ok(slot.clone());
+        }
+        if let Some(previous) = old {
+            let _ = shortcuts.unregister(previous);
+        }
+        if let Some(next) = new {
+            if let Err(err) = shortcuts.register(next) {
+                if let Some(previous) = old {
+                    let _ = shortcuts.register(previous);
+                }
+                return Err(format!(
+                    "“{wanted}” kullanılamıyor, başka bir program almış olabilir ({err})"
+                ));
+            }
+        }
+        *slot = new.map(|s| s.to_string());
+        Ok(slot.clone())
+    }
+
+    fn toggle<R: Runtime>(app: &AppHandle<R>) {
+        let Some(window) = app.get_webview_window("main") else {
+            return;
+        };
+        let visible = window.is_visible().unwrap_or(true);
+        if visible {
+            // Pause first so the sound stops with the picture.
+            let _ = window.emit("panic", true);
+            let _ = window.hide();
+        } else {
+            let _ = window.show();
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+            let _ = window.emit("panic", false);
+        }
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let proxy = tauri::async_runtime::block_on(StreamProxy::start())
+        .expect("yerel akış proxy'si başlatılamadı");
+
+    let builder = tauri::Builder::default().plugin(tauri_plugin_notification::init());
+    #[cfg(desktop)]
+    let builder = builder
+        .plugin(tauri_plugin_process::init())
+        .plugin(panic_key::plugin())
+        .setup(|app| {
+            panic_key::register(app.handle());
+            Ok(())
+        });
+
+    builder
+        .manage(PanicShortcut::default())
+        .manage(AppState {
+            aggregator: Arc::new(Aggregator::new()),
+            proxy,
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_providers,
+            get_popular,
+            search_media,
+            get_media_details,
+            extract_movie_stream,
+            extract_episode_stream,
+            latest_release,
+            panic_shortcut,
+            set_panic_shortcut,
+            live_channels,
+            iptv_load,
+            iptv_epg,
+            media_meta,
+            tmdb_request,
+            transfer_receive_start,
+            transfer_receive_poll,
+            transfer_receive_stop,
+            transfer_send,
+            save_backup,
+            cast_discover,
+            cast_play,
+            cast_command,
+            cast_status,
+            tv_page_start,
+            tv_page_stop,
+            tv_page_clients,
+            tv_page_play,
+            tv_page_command,
+            tv_page_session
+        ])
+        .run(tauri::generate_context!())
+        .expect("mozkantracker başlatılırken hata oluştu");
+}
