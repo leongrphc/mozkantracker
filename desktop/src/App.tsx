@@ -4,6 +4,7 @@ import {
   Calendar,
   Compass,
   Home,
+  Keyboard,
   Loader2,
   Play,
   Radio,
@@ -21,6 +22,8 @@ import { MyListView } from "./components/MyListView";
 import { RobotView } from "./components/RobotView";
 import { SearchBar } from "./components/SearchBar";
 import { SettingsModal } from "./components/SettingsModal";
+import { ShortcutsModal } from "./components/ShortcutsModal";
+import { checkNewEpisodeNotifications } from "./lib/notifications";
 import { useProfiles } from "./lib/profiles";
 import {
   desktopApi,
@@ -50,6 +53,7 @@ export function App() {
   const [selected, setSelected] = useState<{ type: TmdbMediaType; id: number } | null>(null);
   const [playReq, setPlayReq] = useState<PlayRequest | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [tmdbTick, setTmdbTick] = useState(0);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -107,6 +111,52 @@ export function App() {
   useEffect(() => {
     void loadHome();
   }, [loadHome, tmdbTick]);
+
+  // Takip edilen dizilerin bugün yayınlanan bölümleri için masaüstü bildirimi
+  useEffect(() => {
+    void checkNewEpisodeNotifications(Object.values(tracker.list));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tmdbTick]);
+
+  // Global klavye kısayolları (/, ?, 1-6, Esc)
+  useEffect(() => {
+    const tabOrder: NavTab[] = ["home", "discover", "list", "calendar", "robot", "live"];
+    const onKey = (e: KeyboardEvent) => {
+      if (playReq) return;
+      const target = e.target as HTMLElement | null;
+      const inInput =
+        target?.tagName === "INPUT" ||
+        target?.tagName === "TEXTAREA" ||
+        target?.tagName === "SELECT" ||
+        target?.isContentEditable;
+
+      if (e.key === "Escape") {
+        if (shortcutsOpen) setShortcutsOpen(false);
+        else if (settingsOpen) setSettingsOpen(false);
+        else if (selected) setSelected(null);
+        return;
+      }
+
+      if (inInput) return;
+
+      if (e.key === "/") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === "?") {
+        e.preventDefault();
+        setShortcutsOpen((o) => !o);
+      } else if (e.key >= "1" && e.key <= "6") {
+        const next = tabOrder[Number(e.key) - 1];
+        if (next) {
+          setSelected(null);
+          setSearchResults(null);
+          setTab(next);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [playReq, shortcutsOpen, settingsOpen, selected]);
 
   useEffect(() => {
     if (tab !== "discover" || !hasTmdbKey()) return;
@@ -254,6 +304,18 @@ export function App() {
         </nav>
 
         <div className="space-y-2 border-t border-line pt-4">
+          <button
+            type="button"
+            onClick={() => setShortcutsOpen(true)}
+            className="flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-xs text-muted transition hover:bg-surface-2 hover:text-fg"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Keyboard className="h-3.5 w-3.5" /> Kısayollar
+            </span>
+            <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px]">
+              ?
+            </kbd>
+          </button>
           <button
             type="button"
             onClick={() => setSettingsOpen(true)}
@@ -643,6 +705,7 @@ export function App() {
           onTmdbUpdated={() => setTmdbTick((n) => n + 1)}
         />
       )}
+      {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
     </div>
   );
 }

@@ -1,0 +1,62 @@
+import {
+  isPermissionGranted,
+  requestPermission,
+  sendNotification,
+} from "@tauri-apps/plugin-notification";
+import { isTauriRuntime } from "./tauri-api";
+import { hasTmdbKey, tmdbDetail } from "./tmdb";
+import type { TrackedItem } from "./tracker";
+
+const NOTIFIED_KEY = "mozkantracker.desktop.notified_eps";
+
+function getNotified(): Set<string> {
+  try {
+    const raw = localStorage.getItem(NOTIFIED_KEY);
+    return new Set(raw ? (JSON.parse(raw) as string[]) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveNotified(set: Set<string>) {
+  localStorage.setItem(NOTIFIED_KEY, JSON.stringify(Array.from(set).slice(-100)));
+}
+
+export async function checkNewEpisodeNotifications(trackedItems: TrackedItem[]) {
+  if (!isTauriRuntime() || !hasTmdbKey()) return;
+
+  const shows = trackedItems.filter(
+    (i) => i.type === "tv" && (i.status === "watching" || i.status === "plan"),
+  );
+  if (shows.length === 0) return;
+
+  let granted = await isPermissionGranted();
+  if (!granted) {
+    const perm = await requestPermission();
+    granted = perm === "granted";
+  }
+  if (!granted) return;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const notified = getNotified();
+  let changed = false;
+
+  const results = await Promise.allSettled(shows.slice(0, 15).map((s) => tmdbDetail("tv", s.id)));
+  for (const r of results) {
+    if (r.status !== "fulfilled") continue;
+    const next = r.value.nextEpisodeToAir;
+    if (!next || next.air_date !== today) continue;
+
+    const tag = `${r.value.id}:s${next.season_number}e${next.episode_number}`;
+    if (notified.has(tag)) continue;
+
+    sendNotification({
+      title: `Yeni Bölüm: ${r.value.title}`,
+      body: `S${next.season_number}E${next.episode_number} · ${next.name} bugün yayınlandı!`,
+    });
+    notified.add(tag);
+    changed = true;
+  }
+
+  if (changed) saveNotified(notified);
+}
