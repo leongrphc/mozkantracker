@@ -365,6 +365,31 @@ export function HlsPlayerModal({
     };
   }, [activeSource, activeIdx, sources.length, request.resumeAt, playbackRate]);
 
+  const syncActiveCues = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const tracks = video.textTracks;
+    const activeTrack = activeSub >= 0 && activeSub < tracks.length ? tracks[activeSub] : null;
+    if (!activeTrack) {
+      setActiveCueLines((prev) => (prev.length ? [] : prev));
+      return;
+    }
+    const cues = activeTrack.activeCues;
+    if (!cues || cues.length === 0) {
+      setActiveCueLines((prev) => (prev.length ? [] : prev));
+      return;
+    }
+    const lines: string[] = [];
+    for (let i = 0; i < cues.length; i++) {
+      const raw = (cues[i] as VTTCue).text ?? "";
+      const clean = raw.replace(/<[^>]+>/g, "").trim();
+      if (clean) lines.push(clean);
+    }
+    setActiveCueLines((prev) =>
+      prev.length === lines.length && prev.every((v, idx) => v === lines[idx]) ? prev : lines,
+    );
+  }, [activeSub]);
+
   // Özel altyazı overlay'i: native ::cue konum hatasını önlemek için activeCues okunur
   useEffect(() => {
     const video = videoRef.current;
@@ -380,27 +405,12 @@ export function HlsPlayerModal({
 
     if (!activeTrack) return;
 
-    const readCues = () => {
-      const cues = activeTrack.activeCues;
-      if (!cues || cues.length === 0) {
-        setActiveCueLines([]);
-        return;
-      }
-      const lines: string[] = [];
-      for (let i = 0; i < cues.length; i++) {
-        const raw = (cues[i] as VTTCue).text ?? "";
-        const clean = raw.replace(/<[^>]+>/g, "").trim();
-        if (clean) lines.push(clean);
-      }
-      setActiveCueLines(lines);
-    };
-
-    readCues();
-    activeTrack.addEventListener("cuechange", readCues);
+    syncActiveCues();
+    activeTrack.addEventListener("cuechange", syncActiveCues);
     return () => {
-      activeTrack.removeEventListener("cuechange", readCues);
+      activeTrack.removeEventListener("cuechange", syncActiveCues);
     };
-  }, [activeSub, activeSource]);
+  }, [activeSub, activeSource, syncActiveCues]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -484,6 +494,7 @@ export function HlsPlayerModal({
   const handleTimeUpdate = () => {
     const video = videoRef.current;
     if (!video) return;
+    syncActiveCues();
     setCurrentTime(video.currentTime);
     setDuration(Number.isFinite(video.duration) ? video.duration : 0);
     if (video.buffered.length > 0) {
@@ -696,7 +707,7 @@ export function HlsPlayerModal({
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onTimeUpdate={handleTimeUpdate}
-          className={`h-full w-full object-contain ${status || error ? "hidden" : "block"}`}
+          className={`relative z-0 h-full w-full object-contain ${status || error ? "hidden" : "block"}`}
         >
           {activeSource?.subtitles.map((sub, i) => (
             <track
@@ -709,15 +720,15 @@ export function HlsPlayerModal({
           ))}
         </video>
 
-        {/* Özel altyazı katmanı (kontrol çubuğuna göre otomatik yükselir) */}
+        {/* Özel altyazı katmanı (GPU katmanı olarak fullscreen video overlay'inin üstünde kalır) */}
         {activeCueLines.length > 0 && !status && !error && (
           <div
-            className={`pointer-events-none absolute inset-x-0 z-20 flex justify-center px-6 transition-all duration-200 ${
-              controlsVisible || settingsOpen ? "bottom-24" : "bottom-10"
+            className={`pointer-events-none fixed inset-x-0 z-30 flex justify-center px-6 transition-all duration-200 will-change-transform [transform:translate3d(0,0,0)] ${
+              controlsVisible || settingsOpen ? "bottom-24" : "bottom-12"
             }`}
           >
             <div
-              className="max-w-4xl whitespace-pre-line rounded-xl bg-black/75 px-4 py-1.5 text-center font-medium leading-snug text-fg shadow-lg backdrop-blur-[2px]"
+              className="max-w-4xl whitespace-pre-line rounded-xl bg-black/80 px-4 py-1.5 text-center font-medium leading-snug text-fg shadow-lg"
               style={{
                 fontSize: `${SUBTITLE_FONT_PX[subSize]}px`,
                 textShadow: "0 2px 6px rgba(0,0,0,0.95)",
