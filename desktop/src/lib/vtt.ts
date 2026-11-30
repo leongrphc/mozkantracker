@@ -1,0 +1,63 @@
+export interface SubtitleCue {
+  start: number;
+  end: number;
+  text: string;
+}
+
+function parseTimestamp(raw: string): number {
+  const clean = raw.trim().replace(",", ".");
+  const parts = clean.split(":").map(Number);
+  if (parts.some((n) => !Number.isFinite(n))) return NaN;
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  return NaN;
+}
+
+export function parseWebVTT(input: string): SubtitleCue[] {
+  const text = input.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  const blocks = text.split(/\n{2,}/);
+  const cues: SubtitleCue[] = [];
+
+  for (const block of blocks) {
+    const lines = block
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (!lines.length) continue;
+    if (/^(WEBVTT|NOTE|STYLE|REGION)\b/i.test(lines[0])) continue;
+
+    const timeIdx = lines.findIndex((l) => l.includes("-->"));
+    if (timeIdx < 0) continue;
+
+    const [startRaw, endAndSettings] = lines[timeIdx].split("-->");
+    const endRaw = (endAndSettings ?? "").trim().split(/\s+/)[0] ?? "";
+    const start = parseTimestamp(startRaw);
+    const end = parseTimestamp(endRaw);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+
+    const body = lines
+      .slice(timeIdx + 1)
+      .join("\n")
+      .replace(/<[^>]+>/g, "")
+      .replace(/\{\\[^}]+\}/g, "")
+      .trim();
+
+    if (body) cues.push({ start, end, text: body });
+  }
+
+  cues.sort((a, b) => a.start - b.start);
+  return cues;
+}
+
+export function cueAt(cues: SubtitleCue[], timeSec: number): string {
+  if (!cues.length || !Number.isFinite(timeSec)) return "";
+  const active: string[] = [];
+  for (let i = 0; i < cues.length; i++) {
+    const c = cues[i];
+    if (c.start > timeSec) break;
+    if (timeSec >= c.start && timeSec <= c.end) {
+      active.push(c.text);
+    }
+  }
+  return active.join("\n");
+}

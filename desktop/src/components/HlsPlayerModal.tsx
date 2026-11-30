@@ -1,3 +1,4 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import Hls from "hls.js";
 import {
   AlertCircle,
@@ -40,6 +41,7 @@ import {
 } from "@/lib/tauri-api";
 import type { TmdbMediaType } from "@/lib/tmdb";
 import { savePlaybackProgress, toggleEpisodeWatched } from "@/lib/tracker";
+import { cueAt, parseWebVTT, type SubtitleCue } from "@/lib/vtt";
 import { CastModal } from "./CastModal";
 
 export interface PlayRequest {
@@ -95,7 +97,6 @@ export function HlsPlayerModal({
   const hlsRef = useRef<Hls | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const hideTimerRef = useRef<number | null>(null);
-  const appliedSubOffsetRef = useRef<number>(0);
 
   const [status, setStatus] = useState<string>("Kaynaklar taranıyor…");
   const [error, setError] = useState<string | null>(null);
@@ -122,7 +123,7 @@ export function HlsPlayerModal({
   const [playbackRate, setPlaybackRate] = useState(1);
   const [audioPref, setAudioPrefState] = useState<AudioPref>(getAudioPref);
   const [activeSub, setActiveSub] = useState<number>(0);
-  const [activeCueLines, setActiveCueLines] = useState<string[]>([]);
+  const [cues, setCues] = useState<SubtitleCue[]>([]);
   const [subSize, setSubSizeState] = useState<SubtitleSize>(getSubtitleSize);
   const [subOffset, setSubOffset] = useState<number>(0);
   const [sleepMin, setSleepMin] = useState<number>(0);
@@ -303,7 +304,6 @@ export function HlsPlayerModal({
     setLevels([]);
     setActiveLevel(-1);
     setSubOffset(0);
-    appliedSubOffsetRef.current = 0;
 
     const url = activeSource.streamUrl;
     const isHls = activeSource.isHls || url.includes(".m3u8") || url.includes("/hls");
@@ -365,69 +365,46 @@ export function HlsPlayerModal({
     };
   }, [activeSource, activeIdx, sources.length, request.resumeAt, playbackRate]);
 
-  const syncActiveCues = useCallback(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    const tracks = video.textTracks;
-    const activeTrack = activeSub >= 0 && activeSub < tracks.length ? tracks[activeSub] : null;
-    if (!activeTrack) {
-      setActiveCueLines((prev) => (prev.length ? [] : prev));
+  // Kaynak değiştiğinde Forced olmayan Türkçe altyazıyı otomatik seç
+  useEffect(() => {
+    const subs = activeSource?.subtitles ?? [];
+    if (!subs.length) {
+      setActiveSub(-1);
       return;
     }
-    const cues = activeTrack.activeCues;
-    if (!cues || cues.length === 0) {
-      setActiveCueLines((prev) => (prev.length ? [] : prev));
+    const isForced = (s: { label: string }) => /forced|zorunlu/i.test(s.label);
+    const isTr = (s: { label: string; language: string }) =>
+      /tr|türk|turk/i.test(`${s.label} ${s.language}`);
+
+    const bestIdx =
+      subs.findIndex((s) => isTr(s) && !isForced(s)) !== -1
+        ? subs.findIndex((s) => isTr(s) && !isForced(s))
+        : subs.findIndex((s) => !isForced(s)) !== -1
+          ? subs.findIndex((s) => !isForced(s))
+          : 0;
+    setActiveSub(bestIdx);
+  }, [activeSource]);
+
+  // Altyazı VTT dosyasını doğrudan indirip parse et (tarayıcı <track> bug'larını tamamen atlar)
+  useEffect(() => {
+    const sub = activeSub >= 0 ? activeSource?.subtitles[activeSub] : null;
+    if (!sub?.file) {
+      setCues([]);
       return;
     }
-    const lines: string[] = [];
-    for (let i = 0; i < cues.length; i++) {
-      const raw = (cues[i] as VTTCue).text ?? "";
-      const clean = raw.replace(/<[^>]+>/g, "").trim();
-      if (clean) lines.push(clean);
-    }
-    setActiveCueLines((prev) =>
-      prev.length === lines.length && prev.every((v, idx) => v === lines[idx]) ? prev : lines,
-    );
-  }, [activeSub]);
+    const ctrl = new AbortController();
+    fetch(sub.file, { signal: ctrl.signal })
+      .then((res) => (res.ok ? res.text() : ""))
+      .then((text) => {
+        if (!ctrl.signal.aborted) setCues(parseWebVTT(text));
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setCues([]);
+      });
+    return () => ctrl.abort();
+  }, [activeSub, activeSource]);
 
-  // Özel altyazı overlay'i: native ::cue konum hatasını önlemek için activeCues okunur
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    setActiveCueLines([]);
-
-    const tracks = video.textTracks;
-    const activeTrack = activeSub >= 0 && activeSub < tracks.length ? tracks[activeSub] : null;
-
-    for (let i = 0; i < tracks.length; i++) {
-      tracks[i].mode = i === activeSub ? "hidden" : "disabled";
-    }
-
-    if (!activeTrack) return;
-
-    syncActiveCues();
-    activeTrack.addEventListener("cuechange", syncActiveCues);
-    return () => {
-      activeTrack.removeEventListener("cuechange", syncActiveCues);
-    };
-  }, [activeSub, activeSource, syncActiveCues]);
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    const delta = subOffset - appliedSubOffsetRef.current;
-    if (delta === 0) return;
-    const tracks = video.textTracks;
-    for (let i = 0; i < tracks.length; i++) {
-      const cues = tracks[i].cues;
-      if (!cues) continue;
-      for (let j = 0; j < cues.length; j++) {
-        cues[j].startTime = Math.max(0, cues[j].startTime + delta);
-        cues[j].endTime = Math.max(0.1, cues[j].endTime + delta);
-      }
-    }
-    appliedSubOffsetRef.current = subOffset;
-  }, [subOffset]);
+  const activeSubtitleText = cueAt(cues, currentTime - subOffset);
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.playbackRate = playbackRate;
@@ -445,7 +422,12 @@ export function HlsPlayerModal({
   useEffect(() => {
     const onFs = () => setFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", onFs);
-    return () => document.removeEventListener("fullscreenchange", onFs);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFs);
+      if (isTauriRuntime()) {
+        void getCurrentWindow().setFullscreen(false).catch(() => {});
+      }
+    };
   }, []);
 
   const togglePlay = useCallback(() => {
@@ -457,6 +439,15 @@ export function HlsPlayerModal({
   }, [pokeControls]);
 
   const toggleFullscreen = useCallback(() => {
+    if (isTauriRuntime()) {
+      const win = getCurrentWindow();
+      void win.isFullscreen().then((isFs) => {
+        const next = !isFs;
+        setFullscreen(next);
+        return win.setFullscreen(next);
+      });
+      return;
+    }
     if (document.fullscreenElement) void document.exitFullscreen();
     else void containerRef.current?.requestFullscreen();
   }, []);
@@ -494,7 +485,6 @@ export function HlsPlayerModal({
   const handleTimeUpdate = () => {
     const video = videoRef.current;
     if (!video) return;
-    syncActiveCues();
     setCurrentTime(video.currentTime);
     setDuration(Number.isFinite(video.duration) ? video.duration : 0);
     if (video.buffered.length > 0) {
@@ -706,24 +696,15 @@ export function HlsPlayerModal({
           onDoubleClick={toggleFullscreen}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
+          onSeeked={handleTimeUpdate}
           onTimeUpdate={handleTimeUpdate}
           className={`relative z-0 h-full w-full object-contain ${status || error ? "hidden" : "block"}`}
-        >
-          {activeSource?.subtitles.map((sub, i) => (
-            <track
-              key={`${sub.file}-${i}`}
-              kind="subtitles"
-              src={sub.file}
-              srcLang={sub.language || "tr"}
-              label={sub.label || "Türkçe"}
-            />
-          ))}
-        </video>
+        />
 
-        {/* Özel altyazı katmanı (GPU katmanı olarak fullscreen video overlay'inin üstünde kalır) */}
-        {activeCueLines.length > 0 && !status && !error && (
+        {/* Özel altyazı katmanı (doğrudan WebVTT parser ile çizilir) */}
+        {activeSubtitleText && !status && !error && (
           <div
-            className={`pointer-events-none fixed inset-x-0 z-30 flex justify-center px-6 transition-all duration-200 will-change-transform [transform:translate3d(0,0,0)] ${
+            className={`pointer-events-none absolute inset-x-0 z-30 flex justify-center px-6 transition-all duration-200 ${
               controlsVisible || settingsOpen ? "bottom-24" : "bottom-12"
             }`}
           >
@@ -734,7 +715,7 @@ export function HlsPlayerModal({
                 textShadow: "0 2px 6px rgba(0,0,0,0.95)",
               }}
             >
-              {activeCueLines.join("\n")}
+              {activeSubtitleText}
             </div>
           </div>
         )}
