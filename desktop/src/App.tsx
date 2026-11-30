@@ -7,18 +7,19 @@ import {
   Loader2,
   Play,
   Radio,
-  Search,
   Settings,
   Sparkles,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarView } from "./components/CalendarView";
 import { DetailView } from "./components/DetailView";
+import { HeroBanner } from "./components/HeroBanner";
 import { HlsPlayerModal, type PlayRequest } from "./components/HlsPlayerModal";
 import { LiveTvView } from "./components/LiveTvView";
 import { MediaCard } from "./components/MediaCard";
 import { MyListView } from "./components/MyListView";
 import { RobotView } from "./components/RobotView";
+import { SearchBar } from "./components/SearchBar";
 import { SettingsModal } from "./components/SettingsModal";
 import { useProfiles } from "./lib/profiles";
 import {
@@ -36,13 +37,14 @@ import {
   type TmdbCard,
   type TmdbMediaType,
 } from "./lib/tmdb";
-import { useTracker } from "./lib/tracker";
+import { itemKey, useTracker } from "./lib/tracker";
 
 type NavTab = "home" | "discover" | "list" | "calendar" | "robot" | "live";
 
 export function App() {
   const { active: profile } = useProfiles();
   const tracker = useTracker();
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [tab, setTab] = useState<NavTab>("home");
   const [selected, setSelected] = useState<{ type: TmdbMediaType; id: number } | null>(null);
@@ -59,13 +61,15 @@ export function App() {
   const [scraperPopular, setScraperPopular] = useState<ScraperMediaItem[]>([]);
   const [loadingHome, setLoadingHome] = useState(false);
 
-  // Keşfet filtreleri
+  // Keşfet filtreleri + sayfalama
   const [discType, setDiscType] = useState<TmdbMediaType>("movie");
   const [discGenre, setDiscGenre] = useState<number | undefined>(undefined);
   const [discProvider, setDiscProvider] = useState<number | undefined>(undefined);
   const [discSort, setDiscSort] = useState("popularity.desc");
+  const [discPage, setDiscPage] = useState(1);
   const [discItems, setDiscItems] = useState<TmdbCard[]>([]);
   const [loadingDisc, setLoadingDisc] = useState(false);
+  const [loadingMoreDisc, setLoadingMoreDisc] = useState(false);
 
   const tmdbReady = hasTmdbKey();
 
@@ -108,11 +112,13 @@ export function App() {
     if (tab !== "discover" || !hasTmdbKey()) return;
     let alive = true;
     setLoadingDisc(true);
+    setDiscPage(1);
     tmdbDiscover({
       type: discType,
       genreId: discGenre,
       providerId: discProvider,
       sortBy: discSort,
+      page: 1,
     })
       .then((res) => {
         if (alive) setDiscItems(res);
@@ -125,9 +131,30 @@ export function App() {
     };
   }, [tab, discType, discGenre, discProvider, discSort, tmdbTick]);
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = searchQuery.trim();
+  const loadMoreDiscover = async () => {
+    if (loadingMoreDisc || !hasTmdbKey()) return;
+    const nextPage = discPage + 1;
+    setLoadingMoreDisc(true);
+    try {
+      const more = await tmdbDiscover({
+        type: discType,
+        genreId: discGenre,
+        providerId: discProvider,
+        sortBy: discSort,
+        page: nextPage,
+      });
+      setDiscPage(nextPage);
+      setDiscItems((prev) => {
+        const seen = new Set(prev.map((x) => `${x.type}:${x.id}`));
+        return [...prev, ...more.filter((x) => !seen.has(`${x.type}:${x.id}`))];
+      });
+    } finally {
+      setLoadingMoreDisc(false);
+    }
+  };
+
+  const runSearch = async (query: string) => {
+    const q = query.trim();
     if (!q) {
       setSearchResults(null);
       setScraperSearch([]);
@@ -153,6 +180,20 @@ export function App() {
 
   const openMedia = (card: TmdbCard) => {
     setSelected({ type: card.type, id: card.id });
+  };
+
+  const quickPlayCard = (card: TmdbCard) => {
+    const prog = tracker.progress[itemKey(card.type, card.id)];
+    setPlayReq({
+      title: card.title,
+      originalTitle: card.originalTitle,
+      tmdbId: card.id,
+      mediaType: card.type,
+      season: card.type === "tv" ? (prog?.season ?? 1) : undefined,
+      episode: card.type === "tv" ? (prog?.episode ?? 1) : undefined,
+      poster: card.poster,
+      resumeAt: prog?.position,
+    });
   };
 
   const continueWatching = Object.values(tracker.list)
@@ -224,7 +265,7 @@ export function App() {
             >
               {profile.name.slice(0, 1).toUpperCase()}
             </span>
-            <span className="truncate flex-1 text-left">{profile.name}</span>
+            <span className="flex-1 truncate text-left">{profile.name}</span>
             <Settings className="h-3.5 w-3.5 text-muted" />
           </button>
         </div>
@@ -232,34 +273,21 @@ export function App() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex items-center gap-4 border-b border-line bg-bg/85 px-6 py-3 backdrop-blur">
-          <form onSubmit={handleSearch} className="relative flex-1 max-w-xl">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Film veya dizi ara (TMDB + 18 Türkçe kaynak)…"
-              className="w-full rounded-xl border border-line bg-surface py-2 pl-10 pr-20 text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery("");
-                  setSearchResults(null);
-                  setScraperSearch([]);
-                }}
-                className="absolute right-14 top-1/2 -translate-y-1/2 text-xs text-muted hover:text-fg"
-              >
-                Temizle
-              </button>
-            )}
-            <button
-              type="submit"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-surface-2 px-3 py-1 text-xs font-medium text-fg hover:bg-accent hover:text-accent-ink"
-            >
-              Ara
-            </button>
-          </form>
+          <SearchBar
+            value={searchQuery}
+            onChange={setSearchQuery}
+            onSubmitQuery={(q) => void runSearch(q)}
+            onClear={() => {
+              setSearchQuery("");
+              setSearchResults(null);
+              setScraperSearch([]);
+            }}
+            onSelectSuggestion={(card) => {
+              setSearchResults(null);
+              openMedia(card);
+            }}
+            inputRef={searchInputRef}
+          />
 
           {!tmdbReady && (
             <button
@@ -450,32 +478,64 @@ export function App() {
                       <Loader2 className="mx-auto h-7 w-7 animate-spin text-accent" />
                     </div>
                   ) : (
-                    <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6">
-                      {discItems.map((item) => (
-                        <MediaCard
-                          key={`${item.type}:${item.id}`}
-                          item={item}
-                          onSelect={openMedia}
-                        />
-                      ))}
-                    </div>
+                    <>
+                      <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6">
+                        {discItems.map((item) => (
+                          <MediaCard
+                            key={`${item.type}:${item.id}`}
+                            item={item}
+                            onSelect={openMedia}
+                          />
+                        ))}
+                      </div>
+                      {discItems.length > 0 && (
+                        <div className="mt-8 flex justify-center">
+                          <button
+                            type="button"
+                            onClick={() => void loadMoreDiscover()}
+                            disabled={loadingMoreDisc}
+                            className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-6 py-2.5 text-xs font-medium text-fg transition hover:border-accent disabled:opacity-60"
+                          >
+                            {loadingMoreDisc && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                            Daha Fazla Yükle (Sayfa {discPage + 1})
+                          </button>
+                        </div>
+                      )}
+                    </>
                   )}
                 </>
               )}
             </div>
           ) : (
             <div className="mx-auto max-w-6xl space-y-10 px-6 py-6">
+              {trending.length > 0 && (
+                <HeroBanner items={trending} onSelect={openMedia} onPlay={quickPlayCard} />
+              )}
+
               {continueWatching.length > 0 && (
                 <section>
                   <h2 className="font-display text-3xl text-fg">Kaldığın Yerden Devam Et</h2>
                   <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-6">
-                    {continueWatching.map((item) => (
-                      <MediaCard
-                        key={`${item.type}:${item.id}`}
-                        item={item}
-                        onSelect={openMedia}
-                      />
-                    ))}
+                    {continueWatching.map((item) => {
+                      const k = itemKey(item.type, item.id);
+                      const prog = tracker.progress[k];
+                      const ratio =
+                        prog && prog.duration > 0 ? prog.position / prog.duration : undefined;
+                      const sub =
+                        item.type === "tv" && prog?.season
+                          ? `S${prog.season}E${prog.episode}`
+                          : item.year;
+                      return (
+                        <MediaCard
+                          key={k}
+                          item={item}
+                          subtitle={sub}
+                          progressRatio={ratio}
+                          onSelect={openMedia}
+                          onQuickPlay={quickPlayCard}
+                        />
+                      );
+                    })}
                   </div>
                 </section>
               )}
@@ -546,10 +606,13 @@ export function App() {
 
                   {trending.length === 0 && scraperPopular.length === 0 && (
                     <div className="rounded-2xl border border-line bg-surface p-8 text-center">
-                      <h2 className="font-display text-3xl text-fg">mozkantracker Desktop’a Hoş Geldin</h2>
+                      <h2 className="font-display text-3xl text-fg">
+                        mozkantracker Desktop’a Hoş Geldin
+                      </h2>
                       <p className="mx-auto mt-2 max-w-lg text-sm text-muted">
-                        Başlamak için Ayarlar’dan ücretsiz TMDB Read Token’ını gir; hem Türkiye’deki platformları
-                        ve yayın takvimini gör, hem de 18 yerel kaynaktan reklamsız HLS oynatıcıyla izle.
+                        Başlamak için Ayarlar’dan ücretsiz TMDB Read Token’ını gir; hem Türkiye’deki
+                        platformları ve yayın takvimini gör, hem de 18 yerel kaynaktan reklamsız
+                        HLS oynatıcıyla izle.
                       </p>
                       <button
                         type="button"

@@ -226,6 +226,7 @@ export async function tmdbDiscover(opts: {
   sortBy?: string;
   year?: number;
   minRating?: number;
+  page?: number;
 }): Promise<TmdbCard[]> {
   const data = await tmdbFetch<{ results: RawMedia[] }>(`/discover/${opts.type}`, {
     watch_region: "TR",
@@ -234,6 +235,7 @@ export async function tmdbDiscover(opts: {
     sort_by: opts.sortBy || "popularity.desc",
     "vote_average.gte": opts.minRating,
     "vote_count.gte": opts.minRating ? 100 : 20,
+    page: opts.page ?? 1,
     ...(opts.year
       ? opts.type === "movie"
         ? { primary_release_year: opts.year }

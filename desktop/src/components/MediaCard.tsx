@@ -1,24 +1,32 @@
-import { Film, Star, Tv } from "lucide-react";
+import { Film, Play, Star, Tv } from "lucide-react";
 import { STATUS_LABEL, itemKey, useTracker } from "@/lib/tracker";
 import type { TmdbCard } from "@/lib/tmdb";
 
 interface MediaCardProps {
   item: TmdbCard;
   onSelect: (item: TmdbCard) => void;
+  onQuickPlay?: (item: TmdbCard) => void;
   subtitle?: string;
+  progressRatio?: number;
 }
 
-export function MediaCard({ item, onSelect, subtitle }: MediaCardProps) {
+export function MediaCard({
+  item,
+  onSelect,
+  onQuickPlay,
+  subtitle,
+  progressRatio,
+}: MediaCardProps) {
   const { list } = useTracker();
   const tracked = list[itemKey(item.type, item.id)];
 
   return (
-    <button
-      type="button"
-      onClick={() => onSelect(item)}
-      className="group flex flex-col text-left focus:outline-none"
-    >
-      <div className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-line bg-surface transition duration-200 group-hover:border-accent/60 group-hover:shadow-lg group-hover:shadow-black/50">
+    <div className="group relative flex flex-col text-left">
+      <button
+        type="button"
+        onClick={() => onSelect(item)}
+        className="relative aspect-[2/3] w-full overflow-hidden rounded-xl border border-line bg-surface text-left transition duration-200 group-hover:border-accent/60 group-hover:shadow-lg group-hover:shadow-black/50 focus:outline-none"
+      >
         {item.poster ? (
           <img
             src={item.poster}
@@ -48,19 +56,44 @@ export function MediaCard({ item, onSelect, subtitle }: MediaCardProps) {
           </span>
         )}
 
-        <span className="absolute bottom-2 left-2 rounded bg-black/70 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-fg/90">
+        <span className="absolute bottom-2.5 left-2 rounded bg-black/70 px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-fg/90">
           {item.type === "tv" ? "Dizi" : "Film"}
         </span>
-      </div>
 
-      <div className="mt-2 px-0.5">
+        {progressRatio !== undefined && progressRatio > 0 && (
+          <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
+            <div
+              className="h-full bg-accent"
+              style={{ width: `${Math.min(100, Math.max(4, Math.round(progressRatio * 100)))}%` }}
+            />
+          </div>
+        )}
+      </button>
+
+      {onQuickPlay && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onQuickPlay(item);
+          }}
+          className="absolute bottom-14 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-accent text-accent-ink opacity-0 shadow-lg transition group-hover:opacity-100 hover:scale-105"
+          title="Kaldığın yerden hemen oynat"
+        >
+          <Play className="h-4 w-4 fill-current" />
+        </button>
+      )}
+
+      <button
+        type="button"
+        onClick={() => onSelect(item)}
+        className="mt-2 px-0.5 text-left focus:outline-none"
+      >
         <p className="line-clamp-1 text-sm font-medium text-fg transition group-hover:text-accent">
           {item.title}
         </p>
-        <p className="mt-0.5 text-xs text-muted">
-          {subtitle ?? (item.year || "—")}
-        </p>
-      </div>
-    </button>
+        <p className="mt-0.5 text-xs text-muted">{subtitle ?? (item.year || "—")}</p>
+      </button>
+    </div>
   );
 }
