@@ -122,6 +122,7 @@ export function HlsPlayerModal({
   const [playbackRate, setPlaybackRate] = useState(1);
   const [audioPref, setAudioPrefState] = useState<AudioPref>(getAudioPref);
   const [activeSub, setActiveSub] = useState<number>(0);
+  const [activeCueLines, setActiveCueLines] = useState<string[]>([]);
   const [subSize, setSubSizeState] = useState<SubtitleSize>(getSubtitleSize);
   const [subOffset, setSubOffset] = useState<number>(0);
   const [sleepMin, setSleepMin] = useState<number>(0);
@@ -364,14 +365,41 @@ export function HlsPlayerModal({
     };
   }, [activeSource, activeIdx, sources.length, request.resumeAt, playbackRate]);
 
-  // Altyazı track seçimi ve senkron kaydırma
+  // Özel altyazı overlay'i: native ::cue konum hatasını önlemek için activeCues okunur
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
+    setActiveCueLines([]);
+
     const tracks = video.textTracks;
+    const activeTrack = activeSub >= 0 && activeSub < tracks.length ? tracks[activeSub] : null;
+
     for (let i = 0; i < tracks.length; i++) {
-      tracks[i].mode = i === activeSub ? "showing" : "hidden";
+      tracks[i].mode = i === activeSub ? "hidden" : "disabled";
     }
+
+    if (!activeTrack) return;
+
+    const readCues = () => {
+      const cues = activeTrack.activeCues;
+      if (!cues || cues.length === 0) {
+        setActiveCueLines([]);
+        return;
+      }
+      const lines: string[] = [];
+      for (let i = 0; i < cues.length; i++) {
+        const raw = (cues[i] as VTTCue).text ?? "";
+        const clean = raw.replace(/<[^>]+>/g, "").trim();
+        if (clean) lines.push(clean);
+      }
+      setActiveCueLines(lines);
+    };
+
+    readCues();
+    activeTrack.addEventListener("cuechange", readCues);
+    return () => {
+      activeTrack.removeEventListener("cuechange", readCues);
+    };
   }, [activeSub, activeSource]);
 
   useEffect(() => {
@@ -534,17 +562,7 @@ export function HlsPlayerModal({
       ref={containerRef}
       onMouseMove={pokeControls}
       className="fixed inset-0 z-50 flex flex-col bg-black select-none"
-      style={{ ["--sub-size" as string]: `${SUBTITLE_FONT_PX[subSize]}px` }}
     >
-      <style>{`
-        video::cue {
-          font-size: var(--sub-size, 21px);
-          background: rgba(13, 12, 11, 0.72);
-          color: #f3eee6;
-          text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
-        }
-      `}</style>
-
       {/* Üst çubuk */}
       <div
         className={`absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 bg-gradient-to-b from-black/90 via-black/60 to-transparent px-5 py-4 transition-opacity duration-200 ${
@@ -678,7 +696,7 @@ export function HlsPlayerModal({
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onTimeUpdate={handleTimeUpdate}
-          className={`h-full w-full ${status || error ? "hidden" : "block"}`}
+          className={`h-full w-full object-contain ${status || error ? "hidden" : "block"}`}
         >
           {activeSource?.subtitles.map((sub, i) => (
             <track
@@ -687,10 +705,28 @@ export function HlsPlayerModal({
               src={sub.file}
               srcLang={sub.language || "tr"}
               label={sub.label || "Türkçe"}
-              default={i === activeSub}
             />
           ))}
         </video>
+
+        {/* Özel altyazı katmanı (kontrol çubuğuna göre otomatik yükselir) */}
+        {activeCueLines.length > 0 && !status && !error && (
+          <div
+            className={`pointer-events-none absolute inset-x-0 z-20 flex justify-center px-6 transition-all duration-200 ${
+              controlsVisible || settingsOpen ? "bottom-24" : "bottom-10"
+            }`}
+          >
+            <div
+              className="max-w-4xl whitespace-pre-line rounded-xl bg-black/75 px-4 py-1.5 text-center font-medium leading-snug text-fg shadow-lg backdrop-blur-[2px]"
+              style={{
+                fontSize: `${SUBTITLE_FONT_PX[subSize]}px`,
+                textShadow: "0 2px 6px rgba(0,0,0,0.95)",
+              }}
+            >
+              {activeCueLines.join("\n")}
+            </div>
+          </div>
+        )}
 
         {/* Sıradaki Bölüm (Auto-Next) */}
         {showNextBanner && nextEp && (
