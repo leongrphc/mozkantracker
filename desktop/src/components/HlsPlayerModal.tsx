@@ -1,6 +1,7 @@
 import Hls from "hls.js";
 import {
   AlertCircle,
+  Cast,
   Loader2,
   Maximize2,
   Minimize2,
@@ -39,6 +40,7 @@ import {
 } from "@/lib/tauri-api";
 import type { TmdbMediaType } from "@/lib/tmdb";
 import { savePlaybackProgress, toggleEpisodeWatched } from "@/lib/tracker";
+import { CastModal } from "./CastModal";
 
 export interface PlayRequest {
   title: string;
@@ -112,6 +114,7 @@ export function HlsPlayerModal({
   const [fullscreen, setFullscreen] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [castOpen, setCastOpen] = useState(false);
 
   // Kalite, hız, altyazı ve tercihler
   const [levels, setLevels] = useState<{ index: number; height: number }[]>([]);
@@ -998,6 +1001,17 @@ export function HlsPlayerModal({
                 </div>
               )}
 
+              {isTauriRuntime() && activeSource && (
+                <button
+                  type="button"
+                  onClick={() => setCastOpen(true)}
+                  className="rounded-lg p-2 text-fg/90 hover:bg-white/10"
+                  title="TV / Chromecast’e yansıt"
+                >
+                  <Cast className="h-4 w-4" />
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setSettingsOpen((o) => !o)}
@@ -1024,6 +1038,18 @@ export function HlsPlayerModal({
             </div>
           </div>
         </div>
+      )}
+
+      {castOpen && activeSource && (
+        <CastModal
+          streamUrl={activeSource.streamUrl}
+          title={request.title}
+          poster={request.poster}
+          isHls={activeSource.isHls}
+          isLive={Boolean(request.directUrl)}
+          startAt={currentTime}
+          onClose={() => setCastOpen(false)}
+        />
       )}
     </div>
   );

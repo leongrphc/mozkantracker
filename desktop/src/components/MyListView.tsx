@@ -1,4 +1,4 @@
-import { Download, FolderPlus, Heart, Trash2, Upload } from "lucide-react";
+import { Download, FolderPlus, Heart, Trash2, Upload, Wifi } from "lucide-react";
 import { useRef, useState } from "react";
 import type { TmdbCard } from "@/lib/tmdb";
 import {
@@ -12,6 +12,7 @@ import {
   type WatchStatus,
 } from "@/lib/tracker";
 import { MediaCard } from "./MediaCard";
+import { TransferModal } from "./TransferModal";
 
 interface MyListViewProps {
   onSelectMedia: (item: TmdbCard) => void;
@@ -28,6 +29,7 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
   const [tab, setTab] = useState<string>("watching");
   const [newListName, setNewListName] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [transferOpen, setTransferOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const allItems = Object.values(tracker.list).sort((a, b) => b.updatedAt - a.updatedAt);
@@ -81,6 +83,13 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setTransferOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/10 px-3 py-2 text-xs font-medium text-accent hover:bg-accent/20"
+          >
+            <Wifi className="h-3.5 w-3.5" /> Wi-Fi ile Aktar
+          </button>
           <button
             type="button"
             onClick={handleExport}
@@ -223,6 +232,13 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
             );
           })}
         </div>
+      )}
+
+      {transferOpen && (
+        <TransferModal
+          onClose={() => setTransferOpen(false)}
+          onImported={(count) => setNotice(`${count} içerik Wi-Fi ile aktarıldı.`)}
+        />
       )}
     </div>
   );

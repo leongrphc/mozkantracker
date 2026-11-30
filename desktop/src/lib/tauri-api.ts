@@ -76,6 +76,58 @@ export interface LiveChannel {
   tvgName: string;
   chno: number | null;
   hasCatchup: boolean;
+  source?: string;
+}
+
+export type IptvSourceInput =
+  | { kind: "m3u"; url?: string; text?: string }
+  | { kind: "xtream"; server: string; username: string; password: string };
+
+export interface IptvList {
+  channels: LiveChannel[];
+  epgUrl: string;
+  account: {
+    expiresAt: number | null;
+    maxConnections: number | null;
+    activeConnections: number | null;
+    status: string;
+  } | null;
+}
+
+export interface Programme {
+  start: number;
+  stop: number;
+  title: string;
+  desc: string;
+}
+
+export interface EpgQuery {
+  id: string;
+  tvgId: string;
+  names: string[];
+}
+
+export interface CastDevice {
+  id: string;
+  name: string;
+  model: string;
+  host: string;
+  port: number;
+}
+
+export interface CastStatus {
+  active: boolean;
+  device: string;
+  title: string;
+  state: string;
+  position: number;
+  duration: number;
+  error?: string | null;
+}
+
+export interface ReceiveInfo {
+  code: string;
+  address: string;
 }
 
 export function isTauriRuntime(): boolean {
@@ -119,6 +171,50 @@ export const desktopApi = {
     isTauriRuntime()
       ? invoke<LiveChannel[]>("live_channels", { forceRefresh })
       : Promise.resolve([]),
+
+  iptvLoad: (source: IptvSourceInput, forceRefresh = false) =>
+    isTauriRuntime()
+      ? invoke<IptvList>("iptv_load", { source, forceRefresh })
+      : Promise.reject(new Error("IPTV yalnızca masaüstü uygulamasında çalışır.")),
+
+  iptvEpg: (url: string, channels: EpgQuery[], forceRefresh = false) =>
+    isTauriRuntime()
+      ? invoke<Record<string, Programme[]>>("iptv_epg", { url, channels, forceRefresh })
+      : Promise.resolve({}),
+
+  castDiscover: () =>
+    isTauriRuntime() ? invoke<CastDevice[]>("cast_discover") : Promise.resolve([]),
+
+  castPlay: (opts: {
+    device: CastDevice;
+    url: string;
+    title: string;
+    poster?: string;
+    isHls: boolean;
+    isLive?: boolean;
+    startAt?: number;
+  }) => invoke<void>("cast_play", opts),
+
+  castCommand: (action: "play" | "pause" | "stop" | "seek", seconds?: number) =>
+    invoke<void>("cast_command", { action, seconds }),
+
+  castStatus: () =>
+    isTauriRuntime()
+      ? invoke<CastStatus>("cast_status")
+      : Promise.resolve({
+          active: false,
+          device: "",
+          title: "",
+          state: "",
+          position: 0,
+          duration: 0,
+        }),
+
+  transferReceiveStart: () => invoke<ReceiveInfo>("transfer_receive_start"),
+  transferReceivePoll: () => invoke<string | null>("transfer_receive_poll"),
+  transferReceiveStop: () => invoke<void>("transfer_receive_stop"),
+  transferSend: (code: string, payload: string) =>
+    invoke<void>("transfer_send", { code, payload }),
 
   panicShortcut: () =>
     isTauriRuntime() ? invoke<string | null>("panic_shortcut") : Promise.resolve(null),

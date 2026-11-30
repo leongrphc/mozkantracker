@@ -1,0 +1,164 @@
+import { Check, Loader2, Send, Wifi, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { desktopApi, isTauriRuntime, type ReceiveInfo } from "@/lib/tauri-api";
+import { exportTrackerJson, importTrackerJson } from "@/lib/tracker";
+
+interface TransferModalProps {
+  onClose: () => void;
+  onImported: (count: number) => void;
+}
+
+export function TransferModal({ onClose, onImported }: TransferModalProps) {
+  const [mode, setMode] = useState<"receive" | "send">("receive");
+  const [receiveInfo, setReceiveInfo] = useState<ReceiveInfo | null>(null);
+  const [codeInput, setCodeInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (mode !== "receive" || !isTauriRuntime()) return;
+    let alive = true;
+    let pollTimer: number | null = null;
+
+    setErr(null);
+    setMsg(null);
+    desktopApi
+      .transferReceiveStart()
+      .then((info) => {
+        if (!alive) return;
+        setReceiveInfo(info);
+        pollTimer = window.setInterval(() => {
+          void desktopApi.transferReceivePoll().then((payload) => {
+            if (!alive || !payload) return;
+            try {
+              const count = importTrackerJson(payload);
+              setMsg(`${count} içerik Wi-Fi üzerinden başarıyla alındı!`);
+              onImported(count);
+              if (pollTimer) window.clearInterval(pollTimer);
+            } catch {
+              setErr("Alınan veri okunamadı.");
+            }
+          });
+        }, 1200);
+      })
+      .catch((e) => {
+        if (alive) setErr(e instanceof Error ? e.message : "Alıcı başlatılamadı.");
+      });
+
+    return () => {
+      alive = false;
+      if (pollTimer) window.clearInterval(pollTimer);
+      void desktopApi.transferReceiveStop();
+    };
+  }, [mode, onImported]);
+
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!codeInput.trim()) return;
+    setBusy(true);
+    setErr(null);
+    setMsg(null);
+    try {
+      await desktopApi.transferSend(codeInput.trim(), exportTrackerJson());
+      setMsg("Listeniz diğer cihaza başarıyla gönderildi!");
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : "Gönderim başarısız oldu.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+      <div className="w-full max-w-md rounded-2xl border border-line bg-bg p-6 shadow-2xl">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Wifi className="h-5 w-5 text-accent" />
+            <h2 className="font-display text-2xl text-fg">Wi-Fi ile Liste Aktarımı</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-fg"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <p className="mt-1 text-xs text-muted">
+          Aynı Wi-Fi ağındaki başka bir bilgisayarla sunucusuz, tek kodla listeni eşitle.
+        </p>
+
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1">
+          <button
+            type="button"
+            onClick={() => setMode("receive")}
+            className={`rounded-lg py-2 text-xs font-medium ${
+              mode === "receive" ? "bg-accent text-accent-ink" : "text-muted hover:text-fg"
+            }`}
+          >
+            Bu Cihaza Al
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode("send")}
+            className={`rounded-lg py-2 text-xs font-medium ${
+              mode === "send" ? "bg-accent text-accent-ink" : "text-muted hover:text-fg"
+            }`}
+          >
+            Başka Cihaza Gönder
+          </button>
+        </div>
+
+        {!isTauriRuntime() ? (
+          <p className="mt-4 text-xs text-muted">
+            Wi-Fi aktarımı yalnızca Tauri masaüstü uygulamasında çalışır.
+          </p>
+        ) : mode === "receive" ? (
+          <div className="mt-5 rounded-xl border border-line bg-surface p-5 text-center">
+            {receiveInfo ? (
+              <>
+                <p className="text-xs text-muted">Diğer cihazda bu kodu girin:</p>
+                <p className="mt-2 font-mono text-3xl font-bold tracking-widest text-accent">
+                  {receiveInfo.code}
+                </p>
+                <p className="mt-2 text-[11px] text-muted">Ağ adresi: {receiveInfo.address}</p>
+              </>
+            ) : (
+              <Loader2 className="mx-auto h-6 w-6 animate-spin text-accent" />
+            )}
+          </div>
+        ) : (
+          <form onSubmit={handleSend} className="mt-5 space-y-3">
+            <input
+              value={codeInput}
+              onChange={(e) => setCodeInput(e.target.value)}
+              placeholder="Örn: 23-07-4821"
+              className="w-full rounded-xl border border-line bg-surface px-4 py-2.5 text-center font-mono text-lg tracking-wider text-fg focus:border-accent focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={busy}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-2.5 text-xs font-semibold text-accent-ink disabled:opacity-60"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              Listeyi Gönder
+            </button>
+          </form>
+        )}
+
+        {msg && (
+          <p className="mt-4 inline-flex w-full items-center gap-1.5 rounded-lg border border-good/40 bg-good/10 px-3 py-2 text-xs text-good">
+            <Check className="h-4 w-4" /> {msg}
+          </p>
+        )}
+        {err && (
+          <p className="mt-4 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+            {err}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
