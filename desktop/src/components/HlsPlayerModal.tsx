@@ -23,9 +23,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   SUBTITLE_FONT_PX,
   getAudioPref,
+  getSubtitleLangPref,
   getSubtitleSize,
   markSourceFailed,
   markSourceWorking,
+  pickBestSubtitleIndex,
   setAudioPref,
   setSubtitleSize,
   sortSources,
@@ -333,6 +335,16 @@ export function HlsPlayerModal({
         video.playbackRate = playbackRate;
         void video.play().catch(() => {});
       });
+      hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_evt, data) => {
+        if (!data.audioTracks.length) return;
+        const pref = getAudioPref();
+        if (pref === "any") return;
+        const idx = data.audioTracks.findIndex((t) => {
+          const text = `${t.name} ${t.lang ?? ""}`.toLocaleLowerCase("tr-TR");
+          return pref === "dub" ? /\btr\b|türk|turk/.test(text) : !/\btr\b|türk|turk/.test(text);
+        });
+        if (idx >= 0) hls.audioTrack = idx;
+      });
       hls.on(Hls.Events.ERROR, (_evt, data) => {
         if (data.fatal) {
           markSourceFailed(activeSource);
@@ -365,24 +377,10 @@ export function HlsPlayerModal({
     };
   }, [activeSource, activeIdx, sources.length, request.resumeAt, playbackRate]);
 
-  // Kaynak değiştiğinde Forced olmayan Türkçe altyazıyı otomatik seç
+  // Kaynak değiştiğinde Ayarlar'daki Varsayılan Altyazı tercihine göre seç
   useEffect(() => {
     const subs = activeSource?.subtitles ?? [];
-    if (!subs.length) {
-      setActiveSub(-1);
-      return;
-    }
-    const isForced = (s: { label: string }) => /forced|zorunlu/i.test(s.label);
-    const isTr = (s: { label: string; language: string }) =>
-      /tr|türk|turk/i.test(`${s.label} ${s.language}`);
-
-    const bestIdx =
-      subs.findIndex((s) => isTr(s) && !isForced(s)) !== -1
-        ? subs.findIndex((s) => isTr(s) && !isForced(s))
-        : subs.findIndex((s) => !isForced(s)) !== -1
-          ? subs.findIndex((s) => !isForced(s))
-          : 0;
-    setActiveSub(bestIdx);
+    setActiveSub(pickBestSubtitleIndex(subs, getSubtitleLangPref()));
   }, [activeSource]);
 
   // Altyazı VTT dosyasını doğrudan indirip parse et (tarayıcı <track> bug'larını tamamen atlar)

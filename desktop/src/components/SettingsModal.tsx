@@ -1,5 +1,15 @@
-import { Check, KeyRound, Plus, ShieldAlert, Trash2, User, X } from "lucide-react";
+import { Check, KeyRound, Languages, Plus, ShieldAlert, Trash2, User, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import {
+  AUDIO_PREF_OPTIONS,
+  SUBTITLE_LANG_OPTIONS,
+  getAudioPref,
+  getSubtitleLangPref,
+  setAudioPref,
+  setSubtitleLangPref,
+  type AudioPref,
+  type SubtitleLangPref,
+} from "@/lib/player-prefs";
 import {
   addProfile,
   removeProfile,
@@ -22,6 +32,8 @@ export function SettingsModal({ onClose, onTmdbUpdated }: SettingsModalProps) {
   const [newProfileName, setNewProfileName] = useState("");
   const [panicKey, setPanicKey] = useState("");
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
+  const [defaultAudio, setDefaultAudio] = useState<AudioPref>(getAudioPref);
+  const [defaultSubLang, setDefaultSubLang] = useState<SubtitleLangPref>(getSubtitleLangPref);
 
   useEffect(() => {
     void desktopApi.panicShortcut().then((s) => setPanicKey(s ?? ""));
@@ -86,6 +98,56 @@ export function SettingsModal({ onClose, onTmdbUpdated }: SettingsModalProps) {
             >
               Kaydet
             </button>
+          </div>
+        </section>
+
+        <section className="mt-6 border-t border-line pt-5">
+          <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+            <Languages className="h-3.5 w-3.5 text-accent" /> Dil ve Altyazı Tercihleri
+          </h3>
+          <p className="mt-1 text-xs text-muted">
+            Video açıldığında kaynaklar ve altyazılar bu tercihlere göre otomatik seçilir.
+          </p>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-[11px] text-muted">Varsayılan Dil</label>
+              <select
+                value={defaultAudio}
+                onChange={(e) => {
+                  const val = e.target.value as AudioPref;
+                  setDefaultAudio(val);
+                  setAudioPref(val);
+                  setSavedMsg("Varsayılan dil tercihi kaydedildi.");
+                }}
+                className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+              >
+                {AUDIO_PREF_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-muted">Varsayılan Altyazı</label>
+              <select
+                value={defaultSubLang}
+                onChange={(e) => {
+                  const val = e.target.value as SubtitleLangPref;
+                  setDefaultSubLang(val);
+                  setSubtitleLangPref(val);
+                  setSavedMsg("Varsayılan altyazı tercihi kaydedildi.");
+                }}
+                className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+              >
+                {SUBTITLE_LANG_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </section>
 

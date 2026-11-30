@@ -1,12 +1,30 @@
-import type { StreamVariant } from "./tauri-api";
+import type { StreamVariant, SubtitleTrack } from "./tauri-api";
 
 export type AudioPref = "any" | "sub" | "dub";
+export type SubtitleLangPref = "tr" | "en" | "de" | "fr" | "es" | "auto" | "off";
 export type SubtitleSize = "sm" | "md" | "lg" | "xl";
 
 const AUDIO_KEY = "mozkantracker.desktop.audio_pref";
+const SUB_LANG_KEY = "mozkantracker.desktop.sub_lang_pref";
 const SUB_SIZE_KEY = "mozkantracker.desktop.sub_size";
 const HEALTH_KEY = "mozkantracker.desktop.source_health";
 const FAIL_TTL_MS = 2 * 60 * 60 * 1000;
+
+export const AUDIO_PREF_OPTIONS: { value: AudioPref; label: string }[] = [
+  { value: "any", label: "Otomatik (En İyi Kaynak)" },
+  { value: "sub", label: "Orijinal Dil (Altyazılı)" },
+  { value: "dub", label: "Türkçe Dublaj" },
+];
+
+export const SUBTITLE_LANG_OPTIONS: { value: SubtitleLangPref; label: string }[] = [
+  { value: "tr", label: "Türkçe" },
+  { value: "en", label: "İngilizce" },
+  { value: "de", label: "Almanca" },
+  { value: "fr", label: "Fransızca" },
+  { value: "es", label: "İspanyolca" },
+  { value: "auto", label: "Otomatik (Varsayılan)" },
+  { value: "off", label: "Kapalı" },
+];
 
 export function getAudioPref(): AudioPref {
   const v = localStorage.getItem(AUDIO_KEY);
@@ -15,6 +33,58 @@ export function getAudioPref(): AudioPref {
 
 export function setAudioPref(pref: AudioPref) {
   localStorage.setItem(AUDIO_KEY, pref);
+}
+
+export function getSubtitleLangPref(): SubtitleLangPref {
+  const v = localStorage.getItem(SUB_LANG_KEY);
+  if (
+    v === "tr" ||
+    v === "en" ||
+    v === "de" ||
+    v === "fr" ||
+    v === "es" ||
+    v === "auto" ||
+    v === "off"
+  ) {
+    return v;
+  }
+  return "tr";
+}
+
+export function setSubtitleLangPref(pref: SubtitleLangPref) {
+  localStorage.setItem(SUB_LANG_KEY, pref);
+}
+
+const LANG_MATCHERS: Record<Exclude<SubtitleLangPref, "auto" | "off">, RegExp> = {
+  tr: /\btr\b|türk|turk/i,
+  en: /\ben\b|eng|ingiliz|english/i,
+  de: /\bde\b|ger|deu|almanca|german/i,
+  fr: /\bfr\b|fre|fra|fransız|french/i,
+  es: /\bes\b|spa|ispanyol|spanish/i,
+};
+
+export function pickBestSubtitleIndex(
+  subs: SubtitleTrack[],
+  pref = getSubtitleLangPref(),
+): number {
+  if (!subs.length || pref === "off") return -1;
+
+  const isForced = (s: SubtitleTrack) => /forced|zorunlu/i.test(s.label);
+  const textOf = (s: SubtitleTrack) => `${s.label} ${s.language}`;
+
+  if (pref !== "auto") {
+    const re = LANG_MATCHERS[pref];
+    const exact = subs.findIndex((s) => re.test(textOf(s)) && !isForced(s));
+    if (exact !== -1) return exact;
+    const exactAny = subs.findIndex((s) => re.test(textOf(s)));
+    if (exactAny !== -1) return exactAny;
+  }
+
+  const trIdx = subs.findIndex((s) => LANG_MATCHERS.tr.test(textOf(s)) && !isForced(s));
+  if (trIdx !== -1) return trIdx;
+
+  const nonForced = subs.findIndex((s) => !isForced(s));
+  return nonForced !== -1 ? nonForced : 0;
 }
 
 export function getSubtitleSize(): SubtitleSize {
