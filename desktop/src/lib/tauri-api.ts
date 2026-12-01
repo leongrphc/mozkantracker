@@ -130,6 +130,38 @@ export interface ReceiveInfo {
   address: string;
 }
 
+export interface ReleaseAsset {
+  name: string;
+  url: string;
+  size: number;
+}
+
+export interface LatestRelease {
+  version: string;
+  notes: string;
+  pageUrl: string;
+  assets: ReleaseAsset[];
+}
+
+export interface TvClient {
+  id: string;
+  name: string;
+  state: string;
+  position: number;
+  duration: number;
+  error?: string | null;
+}
+
+export interface TvSession {
+  active: boolean;
+  device?: string;
+  title?: string;
+  state?: string;
+  position?: number;
+  duration?: number;
+  error?: string | null;
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -223,6 +255,30 @@ export const desktopApi = {
     isTauriRuntime()
       ? invoke<string | null>("set_panic_shortcut", { shortcut })
       : Promise.resolve(null),
+
+  tmdbRequest: <T>(key: string, path: string, params: Record<string, string>) =>
+    invoke<T>("tmdb_request", { key, path, params }),
+
+  saveBackup: (name: string, contents: string) =>
+    invoke<string>("save_backup", { name, contents }),
+
+  latestRelease: () => invoke<LatestRelease>("latest_release"),
+
+  tvPageStart: (code: string) => invoke<string>("tv_page_start", { code }),
+  tvPageStop: () => invoke<void>("tv_page_stop"),
+  tvPageClients: () => invoke<TvClient[]>("tv_page_clients"),
+  tvPagePlay: (opts: {
+    target: string;
+    url: string;
+    title: string;
+    poster?: string;
+    isHls: boolean;
+    isLive?: boolean;
+    startAt?: number;
+  }) => invoke<void>("tv_page_play", opts),
+  tvPageCommand: (action: "play" | "pause" | "stop" | "seek", seconds?: number) =>
+    invoke<void>("tv_page_command", { action, seconds }),
+  tvPageSession: () => invoke<TvSession>("tv_page_session"),
 };
 
 export function playableSources(stream: StreamResult | null): StreamVariant[] {

@@ -1,4 +1,17 @@
-import { Check, KeyRound, Languages, Plus, ShieldAlert, Trash2, User, X } from "lucide-react";
+import { getVersion } from "@tauri-apps/api/app";
+import {
+  Check,
+  Download,
+  ExternalLink,
+  KeyRound,
+  Languages,
+  Loader2,
+  Plus,
+  ShieldAlert,
+  Trash2,
+  User,
+  X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   AUDIO_PREF_OPTIONS,
@@ -16,7 +29,12 @@ import {
   switchProfile,
   useProfiles,
 } from "@/lib/profiles";
-import { desktopApi, type ProviderInfo } from "@/lib/tauri-api";
+import {
+  desktopApi,
+  isTauriRuntime,
+  type LatestRelease,
+  type ProviderInfo,
+} from "@/lib/tauri-api";
 import { getTmdbCredential, setTmdbCredential } from "@/lib/tmdb";
 import { resetTrackerCache } from "@/lib/tracker";
 
@@ -34,11 +52,46 @@ export function SettingsModal({ onClose, onTmdbUpdated }: SettingsModalProps) {
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [defaultAudio, setDefaultAudio] = useState<AudioPref>(getAudioPref);
   const [defaultSubLang, setDefaultSubLang] = useState<SubtitleLangPref>(getSubtitleLangPref);
+  const [appVersion, setAppVersion] = useState("0.1.0");
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<LatestRelease | null>(null);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
 
   useEffect(() => {
     void desktopApi.panicShortcut().then((s) => setPanicKey(s ?? ""));
     void desktopApi.providers().then(setProviders);
+    if (isTauriRuntime()) {
+      void getVersion().then(setAppVersion).catch(() => {});
+    }
   }, []);
+
+  const compareVersions = (a: string, b: string) => {
+    const pa = a.split(".").map((n) => Number(n) || 0);
+    const pb = b.split(".").map((n) => Number(n) || 0);
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+      if (diff !== 0) return diff;
+    }
+    return 0;
+  };
+
+  const checkUpdates = async () => {
+    setCheckingUpdate(true);
+    setUpdateMsg(null);
+    setUpdateInfo(null);
+    try {
+      const rel = await desktopApi.latestRelease();
+      if (compareVersions(rel.version, appVersion) > 0) {
+        setUpdateInfo(rel);
+      } else {
+        setUpdateMsg(`Uygulama güncel (v${appVersion}).`);
+      }
+    } catch (e) {
+      setUpdateMsg(e instanceof Error ? e.message : "Güncellemeler denetlenemedi.");
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   const saveTmdb = () => {
     setTmdbCredential(tmdbKey);
@@ -258,6 +311,49 @@ export function SettingsModal({ onClose, onTmdbUpdated }: SettingsModalProps) {
                 </span>
               ))}
             </div>
+          </section>
+        )}
+
+        {isTauriRuntime() && (
+          <section className="mt-6 border-t border-line pt-5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+                  <Download className="h-3.5 w-3.5 text-accent" /> Güncellemeler
+                </h3>
+                <p className="mt-0.5 text-[11px] text-muted">Mevcut sürüm: v{appVersion}</p>
+              </div>
+              <button
+                type="button"
+                disabled={checkingUpdate}
+                onClick={() => void checkUpdates()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 py-1.5 text-xs text-fg hover:border-accent disabled:opacity-60"
+              >
+                {checkingUpdate && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Güncellemeleri Denetle
+              </button>
+            </div>
+            {updateMsg && <p className="mt-2 text-xs text-muted">{updateMsg}</p>}
+            {updateInfo && (
+              <div className="mt-3 rounded-xl border border-accent/40 bg-accent/10 p-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-accent">Yeni sürüm: v{updateInfo.version}</span>
+                  <a
+                    href={updateInfo.pageUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-accent underline"
+                  >
+                    İndir <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+                {updateInfo.notes && (
+                  <p className="mt-1.5 line-clamp-3 whitespace-pre-line text-fg/80">
+                    {updateInfo.notes}
+                  </p>
+                )}
+              </div>
+            )}
           </section>
         )}
       </div>

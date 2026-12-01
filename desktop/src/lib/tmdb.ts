@@ -1,3 +1,5 @@
+import { desktopApi, isTauriRuntime } from "./tauri-api";
+
 const API = "https://api.themoviedb.org/3";
 const IMG = "https://image.tmdb.org/t/p";
 const KEY_STORAGE = "mozkantracker.desktop.tmdb_key";
@@ -37,11 +39,19 @@ async function tmdbFetch<T>(
   const cred = getTmdbCredential();
   if (!cred) throw new Error("TMDB API anahtarı veya Read Token tanımlı değil.");
 
+  const stringParams: Record<string, string> = { language: "tr-TR" };
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== "") stringParams[k] = String(v);
+  }
+
+  if (isTauriRuntime()) {
+    return desktopApi.tmdbRequest<T>(cred, path, stringParams);
+  }
+
   const isBearer = cred.length > 40 || cred.startsWith("eyJ");
   const url = new URL(API + path);
-  url.searchParams.set("language", "tr-TR");
-  for (const [k, v] of Object.entries(params)) {
-    if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
+  for (const [k, v] of Object.entries(stringParams)) {
+    url.searchParams.set(k, v);
   }
   if (!isBearer) url.searchParams.set("api_key", cred);
 

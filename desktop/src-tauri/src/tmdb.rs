@@ -99,7 +99,7 @@ pub async fn request(
         .lock()
         .await = Instant::now();
 
-    let is_bearer = key.starts_with("eyJ");
+    let is_bearer = key.len() > 40 || key.starts_with("eyJ");
     let url = format!("https://api.themoviedb.org/3{path}");
     let mut request = crate::net::client().get(&url);
     if is_bearer {

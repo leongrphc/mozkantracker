@@ -1,5 +1,6 @@
 import { Download, FolderPlus, Heart, Trash2, Upload, Wifi } from "lucide-react";
 import { useRef, useState } from "react";
+import { desktopApi, isTauriRuntime } from "@/lib/tauri-api";
 import type { TmdbCard } from "@/lib/tmdb";
 import {
   FAVORITES_LIST_ID,
@@ -53,11 +54,22 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
         .map((k) => tracker.list[k])
         .filter((x): x is NonNullable<typeof x> => Boolean(x));
 
-  const handleExport = () => {
-    const blob = new Blob([exportTrackerJson()], { type: "application/json" });
+  const handleExport = async () => {
+    const filename = `mozkantracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    const json = exportTrackerJson();
+    if (isTauriRuntime()) {
+      try {
+        const savedPath = await desktopApi.saveBackup(filename, json);
+        setNotice(`Yedek kaydedildi: ${savedPath}`);
+        return;
+      } catch {
+        // Masaüstü klasörüne yazılamazsa tarayıcı indirmesine düş
+      }
+    }
+    const blob = new Blob([json], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `mozkantracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(a.href);
     setNotice("Yedek dosyası indirildi.");
@@ -92,7 +104,7 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
           </button>
           <button
             type="button"
-            onClick={handleExport}
+            onClick={() => void handleExport()}
             className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-accent/50"
           >
             <Download className="h-3.5 w-3.5" /> JSON İndir
