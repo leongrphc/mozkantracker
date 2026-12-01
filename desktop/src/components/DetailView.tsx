@@ -4,6 +4,8 @@ import {
   CheckCheck,
   Clock,
   ExternalLink,
+  Eye,
+  EyeOff,
   Heart,
   Loader2,
   Play,
@@ -13,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { getSpoilerGuard, setSpoilerGuard } from "@/lib/player-prefs";
 import {
   tmdbDetail,
   tmdbImg,
@@ -73,11 +76,15 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
   const key = itemKey(type, id);
   const tracked = tracker.list[key];
   const [noteDraft, setNoteDraft] = useState(tracked?.note ?? "");
+  const [dateDraft, setDateDraft] = useState(tracked?.watchedDate ?? "");
   const [reviewSaved, setReviewSaved] = useState(false);
+  const [spoilerGuard, setSpoilerGuardState] = useState<boolean>(getSpoilerGuard);
+  const [revealedEps, setRevealedEps] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     setNoteDraft(tracked?.note ?? "");
-  }, [key, tracked?.note]);
+    setDateDraft(tracked?.watchedDate ?? "");
+  }, [key, tracked?.note, tracked?.watchedDate]);
 
   useEffect(() => {
     let alive = true;
@@ -159,6 +166,7 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
     rating: detail.rating,
     runtime: detail.runtime,
     totalEpisodes: detail.numberOfEpisodes,
+    genres: detail.genres.map((g) => g.name),
   };
 
   const streamProviders = dedupProviders([
@@ -390,14 +398,14 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                 )}
               </div>
 
-              {/* Kişisel puan ve not */}
+              {/* Kişisel puan, tarih ve not */}
               <div className="mt-5 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface/70 p-3 text-xs">
                 <span className="font-medium text-muted">Puanım:</span>
                 <select
                   value={tracked?.userRating ?? ""}
                   onChange={(e) => {
                     const val = e.target.value ? Number(e.target.value) : undefined;
-                    setItemReview(baseTrackItem, val, noteDraft);
+                    setItemReview(baseTrackItem, val, noteDraft, dateDraft);
                   }}
                   className="rounded-lg border border-line bg-surface-2 px-2 py-1 text-xs text-fg focus:border-accent focus:outline-none"
                 >
@@ -409,11 +417,21 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                   ))}
                 </select>
                 <input
+                  type="date"
+                  value={dateDraft}
+                  onChange={(e) => {
+                    setDateDraft(e.target.value);
+                    setItemReview(baseTrackItem, tracked?.userRating, noteDraft, e.target.value);
+                  }}
+                  className="rounded-lg border border-line bg-surface-2 px-2 py-1 text-xs text-fg focus:border-accent focus:outline-none"
+                  title="İzleme tarihi (İzleme Günlüğü)"
+                />
+                <input
                   value={noteDraft}
                   onChange={(e) => setNoteDraft(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
-                      setItemReview(baseTrackItem, tracked?.userRating, noteDraft);
+                      setItemReview(baseTrackItem, tracked?.userRating, noteDraft, dateDraft);
                       setReviewSaved(true);
                       window.setTimeout(() => setReviewSaved(false), 1500);
                     }
@@ -424,7 +442,7 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                 <button
                   type="button"
                   onClick={() => {
-                    setItemReview(baseTrackItem, tracked?.userRating, noteDraft);
+                    setItemReview(baseTrackItem, tracked?.userRating, noteDraft, dateDraft);
                     setReviewSaved(true);
                     window.setTimeout(() => setReviewSaved(false), 1500);
                   }}
@@ -520,6 +538,23 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                     {allSeasonWatched ? "Sezon İşaretini Kaldır" : "Tüm Sezonu İşaretle"}
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !spoilerGuard;
+                    setSpoilerGuardState(next);
+                    setSpoilerGuard(next);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                    spoilerGuard
+                      ? "border-accent/50 bg-accent/15 text-accent"
+                      : "border-line bg-surface text-muted hover:text-fg"
+                  }`}
+                  title="İzlenmemiş bölümlerin özetini gizler"
+                >
+                  {spoilerGuard ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  Spoiler Koruması
+                </button>
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {detail.seasons.map((s) => (
@@ -546,7 +581,9 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
             ) : (
               <div className="mt-4 grid gap-2.5">
                 {episodes.map((ep, idx) => {
-                  const watched = watchedSet.has(epKey(ep.season_number, ep.episode_number));
+                  const ek = epKey(ep.season_number, ep.episode_number);
+                  const watched = watchedSet.has(ek);
+                  const hideSpoiler = spoilerGuard && !watched && !revealedEps.has(ek);
                   const nextInSeason = episodes[idx + 1];
                   return (
                     <div
@@ -582,7 +619,23 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                           <p className="line-clamp-1 text-xs text-muted">
                             {ep.air_date || "Tarih yok"}
                             {ep.runtime ? ` · ${ep.runtime} dk` : ""}
-                            {ep.overview ? ` · ${ep.overview}` : ""}
+                            {ep.overview && (
+                              <span
+                                onClick={() => {
+                                  if (!hideSpoiler) return;
+                                  setRevealedEps((prev) => new Set(prev).add(ek));
+                                }}
+                                title={hideSpoiler ? "Özeti görmek için tıkla" : undefined}
+                                className={
+                                  hideSpoiler
+                                    ? "ml-1 inline-block cursor-pointer select-none blur-sm transition hover:blur-none"
+                                    : ""
+                                }
+                              >
+                                {" · "}
+                                {ep.overview}
+                              </span>
+                            )}
                           </p>
                         </div>
                       </div>

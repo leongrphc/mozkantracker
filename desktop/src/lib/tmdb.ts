@@ -337,6 +337,14 @@ export async function tmdbSeason(tvId: number, seasonNumber: number): Promise<Tm
   return data.episodes ?? [];
 }
 
+export async function tmdbRecommendations(
+  type: TmdbMediaType,
+  id: number,
+): Promise<TmdbCard[]> {
+  const data = await tmdbFetch<{ results: RawMedia[] }>(`/${type}/${id}/recommendations`);
+  return (data.results ?? []).map((r) => mapCard(r, type));
+}
+
 export async function tmdbPerson(personId: number): Promise<TmdbPersonDetail> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const data = await tmdbFetch<any>(`/person/${personId}`, {

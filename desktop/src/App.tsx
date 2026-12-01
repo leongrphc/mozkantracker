@@ -1,5 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import {
+  BarChart3,
   Bookmark,
   Calendar,
   Compass,
@@ -7,6 +8,7 @@ import {
   Home,
   Keyboard,
   Loader2,
+  Play,
   Radio,
   Settings,
   Sparkles,
@@ -47,10 +49,14 @@ const SettingsModal = lazy(() =>
 const ShortcutsModal = lazy(() =>
   import("./components/ShortcutsModal").then((m) => ({ default: m.ShortcutsModal })),
 );
+const StatsView = lazy(() =>
+  import("./components/StatsView").then((m) => ({ default: m.StatsView })),
+);
 import { checkNewEpisodeNotifications } from "./lib/notifications";
 import { useT } from "./lib/i18n";
 import { getDisabledProviders, getMinimizeToTray } from "./lib/player-prefs";
 import { useProfiles } from "./lib/profiles";
+import { cardFromTracked, computeNextEpisode } from "./lib/stats";
 import {
   desktopApi,
   isTauriRuntime,
@@ -59,12 +65,13 @@ import {
 import {
   hasTmdbKey,
   tmdbDiscover,
+  tmdbRecommendations,
   tmdbSearch,
   tmdbTrending,
   type TmdbCard,
   type TmdbMediaType,
 } from "./lib/tmdb";
-import { itemKey, useTracker } from "./lib/tracker";
+import { FAVORITES_LIST_ID, itemKey, useTracker } from "./lib/tracker";
 import {
   checkForAppUpdate,
   getAutoCheckUpdates,
@@ -73,7 +80,7 @@ import {
 
 type AvailableUpdate = Exclude<UpdateCheckResult, { kind: "up-to-date" }>;
 
-type NavTab = "home" | "discover" | "list" | "calendar" | "robot" | "live";
+type NavTab = "home" | "discover" | "list" | "stats" | "calendar" | "robot" | "live";
 type HistoryEntry = { type: TmdbMediaType; id: number };
 
 export function App() {
@@ -101,6 +108,7 @@ export function App() {
   const [searching, setSearching] = useState(false);
 
   const [trending, setTrending] = useState<TmdbCard[]>([]);
+  const [forYou, setForYou] = useState<TmdbCard[]>([]);
   const [scraperPopular, setScraperPopular] = useState<ScraperMediaItem[]>([]);
   const [loadingHome, setLoadingHome] = useState(false);
 
@@ -187,9 +195,65 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [tmdbTick]);
 
-  // Global klavye kısayolları (/, ?, 1-6, Esc, Alt+Left) + fare geri tuşu
+  // "Sana Özel Öneriler" — 8+ puanlı veya favori içeriklerden TMDB önerilerini harmanla
+  const favIds = tracker.customLists.find((l) => l.id === FAVORITES_LIST_ID)?.items ?? [];
+  const recSeeds = Object.values(tracker.list)
+    .filter((i) => (i.userRating ?? 0) >= 8 || favIds.includes(itemKey(i.type, i.id)))
+    .sort((a, b) => (b.userRating ?? 0) - (a.userRating ?? 0) || b.updatedAt - a.updatedAt)
+    .slice(0, 3);
+  const recSeedKey = recSeeds.map((s) => `${s.type}:${s.id}`).join(",");
+
   useEffect(() => {
-    const tabOrder: NavTab[] = ["home", "discover", "list", "calendar", "robot", "live"];
+    if (!recSeedKey || !hasTmdbKey()) {
+      setForYou([]);
+      return;
+    }
+    const cacheKey = `mozkantracker.foryou.${recSeedKey}`;
+    try {
+      const cached = sessionStorage.getItem(cacheKey);
+      if (cached) {
+        setForYou(JSON.parse(cached) as TmdbCard[]);
+        return;
+      }
+    } catch {
+      // sessionStorage okunamazsa canlı çek
+    }
+    let alive = true;
+    const seeds = recSeedKey.split(",").map((pair) => {
+      const [tp, rawId] = pair.split(":");
+      return { type: tp as TmdbMediaType, id: Number(rawId) };
+    });
+    void Promise.allSettled(seeds.map((s) => tmdbRecommendations(s.type, s.id))).then((results) => {
+      if (!alive) return;
+      const trackedSet = new Set(Object.keys(trackedListRef.current));
+      const seen = new Set<string>();
+      const out: TmdbCard[] = [];
+      for (const r of results) {
+        if (r.status !== "fulfilled") continue;
+        for (const card of r.value) {
+          const k = itemKey(card.type, card.id);
+          if (trackedSet.has(k) || seen.has(k)) continue;
+          seen.add(k);
+          out.push(card);
+          if (out.length >= 12) break;
+        }
+        if (out.length >= 12) break;
+      }
+      setForYou(out);
+      try {
+        sessionStorage.setItem(cacheKey, JSON.stringify(out));
+      } catch {
+        // yoksay
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [recSeedKey, tmdbTick]);
+
+  // Global klavye kısayolları (/, ?, 1-7, Esc, Alt+Left) + fare geri tuşu
+  useEffect(() => {
+    const tabOrder: NavTab[] = ["home", "discover", "list", "stats", "calendar", "robot", "live"];
     const onKey = (e: KeyboardEvent) => {
       if (playReq) return;
       const target = e.target as HTMLElement | null;
@@ -220,7 +284,7 @@ export function App() {
       } else if (e.key === "?") {
         e.preventDefault();
         setShortcutsOpen((o) => !o);
-      } else if (e.key >= "1" && e.key <= "6") {
+      } else if (e.key >= "1" && e.key <= "7") {
         const next = tabOrder[Number(e.key) - 1];
         if (next) {
           setHistoryStack([]);
@@ -349,10 +413,21 @@ export function App() {
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 6);
 
+  const upNextShows = Object.values(tracker.list)
+    .filter((i) => i.status === "watching" && i.type === "tv")
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 6)
+    .map((show) => {
+      const k = itemKey(show.type, show.id);
+      const next = computeNextEpisode(tracker.watched[k] ?? [], tracker.progress[k]);
+      return { show, next };
+    });
+
   const navItems: { id: NavTab; label: string; icon: typeof Home }[] = [
     { id: "home", label: t.navHome, icon: Home },
     { id: "discover", label: t.navDiscover, icon: Compass },
     { id: "list", label: t.navList, icon: Bookmark },
+    { id: "stats", label: t.navStats, icon: BarChart3 },
     { id: "calendar", label: t.navCalendar, icon: Calendar },
     { id: "robot", label: t.navRobot, icon: Sparkles },
     { id: "live", label: t.navLive, icon: Radio },
@@ -497,6 +572,8 @@ export function App() {
             />
           ) : tab === "list" ? (
             <MyListView onSelectMedia={openMedia} />
+          ) : tab === "stats" ? (
+            <StatsView onSelectMedia={openMedia} />
           ) : tab === "calendar" ? (
             <CalendarView onSelectMedia={openMedia} />
           ) : tab === "robot" ? (
@@ -526,6 +603,61 @@ export function App() {
             <div className="mx-auto max-w-6xl space-y-10 px-6 py-6">
               {trending.length > 0 && (
                 <HeroBanner items={trending} onSelect={openMedia} onPlay={quickPlayCard} />
+              )}
+
+              {upNextShows.length > 0 && (
+                <section>
+                  <h2 className="font-display text-3xl text-fg">{t.upNext}</h2>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {upNextShows.map(({ show, next }) => (
+                      <div
+                        key={`next:${show.id}`}
+                        className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5 transition hover:border-accent/50"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => openMedia(cardFromTracked(show))}
+                          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                        >
+                          {show.poster ? (
+                            <img
+                              src={show.poster}
+                              alt={show.title}
+                              className="h-16 w-11 shrink-0 rounded-lg object-cover"
+                            />
+                          ) : (
+                            <div className="h-16 w-11 shrink-0 rounded-lg bg-surface-2" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium text-fg">{show.title}</p>
+                            <p className="mt-0.5 font-mono text-xs font-semibold text-accent">
+                              S{next.season}E{next.episode}
+                            </p>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPlayReq({
+                              title: show.title,
+                              originalTitle: show.originalTitle,
+                              tmdbId: show.id,
+                              mediaType: "tv",
+                              season: next.season,
+                              episode: next.episode,
+                              poster: show.poster,
+                              runtime: show.runtime,
+                            })
+                          }
+                          className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-accent px-3 py-2 text-xs font-semibold text-accent-ink hover:brightness-110"
+                          title={`S${next.season}E${next.episode} Oynat`}
+                        >
+                          <Play className="h-3.5 w-3.5 fill-current" /> İzle
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </section>
               )}
 
               {continueWatching.length > 0 && (
@@ -569,6 +701,21 @@ export function App() {
                         {trending.map((item) => (
                           <MediaCard
                             key={`${item.type}:${item.id}`}
+                            item={item}
+                            onSelect={openMedia}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  )}
+
+                  {forYou.length > 0 && (
+                    <section>
+                      <h2 className="font-display text-3xl text-fg">{t.forYou}</h2>
+                      <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6">
+                        {forYou.map((item) => (
+                          <MediaCard
+                            key={`rec:${item.type}:${item.id}`}
                             item={item}
                             onSelect={openMedia}
                           />

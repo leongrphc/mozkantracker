@@ -23,6 +23,8 @@ export interface TrackedItem {
   status: WatchStatus;
   userRating?: number;
   note?: string;
+  watchedDate?: string;
+  genres?: string[];
   addedAt: number;
   updatedAt: number;
 }
@@ -251,6 +253,7 @@ export function setItemReview(
   item: Omit<TrackedItem, "status" | "addedAt" | "updatedAt">,
   userRating?: number,
   note?: string,
+  watchedDate?: string,
 ) {
   const cur = read();
   const k = itemKey(item.type, item.id);
@@ -261,6 +264,10 @@ export function setItemReview(
     typeof userRating === "number" && userRating >= 1 && userRating <= 10
       ? userRating
       : undefined;
+  const cleanDate =
+    watchedDate !== undefined
+      ? watchedDate.trim() || undefined
+      : prev?.watchedDate;
 
   write({
     ...cur,
@@ -272,6 +279,7 @@ export function setItemReview(
         status: prev?.status ?? "plan",
         userRating: cleanRating,
         note: cleanNote,
+        watchedDate: cleanDate,
         addedAt: prev?.addedAt ?? now,
         updatedAt: now,
       },
@@ -414,6 +422,8 @@ export function validateBackupPayload(raw: unknown): TrackerState {
             ? v.userRating
             : undefined,
         note: typeof v.note === "string" ? v.note : undefined,
+        watchedDate: typeof v.watchedDate === "string" ? v.watchedDate : undefined,
+        genres: isStringArray(v.genres) ? v.genres : undefined,
         addedAt: typeof v.addedAt === "number" && Number.isFinite(v.addedAt) ? v.addedAt : Date.now(),
         updatedAt:
           typeof v.updatedAt === "number" && Number.isFinite(v.updatedAt) ? v.updatedAt : Date.now(),
@@ -494,6 +504,8 @@ function mergeStates(base: TrackerState, incoming: TrackerState): TrackerState {
         ...item,
         userRating: item.userRating ?? prev?.userRating,
         note: item.note ?? prev?.note,
+        watchedDate: item.watchedDate ?? prev?.watchedDate,
+        genres: item.genres?.length ? item.genres : prev?.genres,
       };
     }
   }
