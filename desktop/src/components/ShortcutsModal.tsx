@@ -12,7 +12,7 @@ const GROUPS = [
       { key: "Ctrl + K", desc: "Komut paleti ve hızlı arama" },
       { key: "/", desc: "Arama kutusuna odaklan" },
       { key: "?", desc: "Kısayollar penceresini aç / kapat" },
-      { key: "1 – 7", desc: "Menü sekmeleri arasında hızlı geçiş" },
+      { key: "1 – 8", desc: "Menü sekmeleri arasında hızlı geçiş" },
       { key: "Esc", desc: "Açık pencereyi kapat veya detaydan geri dön" },
       { key: "F9", desc: "Panik tuşu (uygulamayı anında gizle / göster)" },
     ],

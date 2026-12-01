@@ -75,3 +75,22 @@ export function cueAt(cues: SubtitleCue[], timeSec: number): string {
   }
   return active.join("\n");
 }
+
+function formatVttTs(sec: number): string {
+  const safe = Math.max(0, sec);
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = safe % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${s.toFixed(3).padStart(6, "0")}`;
+}
+
+export function cuesToVtt(cues: SubtitleCue[]): string {
+  if (!cues.length) return "";
+  return (
+    "WEBVTT\n\n" +
+    cues
+      .map((c) => `${formatVttTs(c.start)} --> ${formatVttTs(c.end)}\n${c.text}`)
+      .join("\n\n") +
+    "\n"
+  );
+}

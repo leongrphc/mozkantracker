@@ -4,6 +4,7 @@ import {
   Calendar,
   Compass,
   Dices,
+  Download,
   EyeOff,
   Home,
   Loader2,
@@ -28,7 +29,8 @@ export type CommandNavTab =
   | "stats"
   | "calendar"
   | "robot"
-  | "live";
+  | "live"
+  | "downloads";
 
 interface CommandItem {
   id: string;
@@ -106,6 +108,7 @@ export function CommandPaletteModal({
       { id: "nav-cal", section: "Gezinme", label: "Yayın Takvimi", hint: "5", icon: Calendar, run: () => onNavigate("calendar") },
       { id: "nav-bot", section: "Gezinme", label: "İçerik Öneri Robotu", hint: "6", icon: Sparkles, run: () => onNavigate("robot") },
       { id: "nav-live", section: "Gezinme", label: "Canlı TV & IPTV", hint: "7", icon: Radio, run: () => onNavigate("live") },
+      { id: "nav-dl", section: "Gezinme", label: "Çevrimdışı İndirilenler", hint: "8", icon: Download, run: () => onNavigate("downloads") },
       { id: "act-settings", section: "Eylemler", label: "Ayarları Aç", icon: Settings, run: onOpenSettings },
       ...(onOpenRoulette
         ? [{ id: "act-roulette", section: "Eylemler", label: "Ne İzlesem? Çarkını Aç", icon: Dices, run: onOpenRoulette }]

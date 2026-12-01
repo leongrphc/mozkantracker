@@ -170,6 +170,46 @@ export interface TvSession {
   error?: string | null;
 }
 
+export interface OfflineDownloadRequest {
+  id: string;
+  title: string;
+  tmdbId?: number;
+  mediaType?: "movie" | "tv";
+  season?: number;
+  episode?: number;
+  poster?: string;
+  quality?: string;
+  streamUrl: string;
+  isHls: boolean;
+  subtitleUrl?: string;
+  subtitleVtt?: string;
+  subtitleLabel?: string;
+}
+
+export interface OfflineItem {
+  id: string;
+  title: string;
+  tmdbId?: number;
+  mediaType?: string;
+  season?: number;
+  episode?: number;
+  poster?: string;
+  quality?: string;
+  isHls: boolean;
+  hasSubtitle: boolean;
+  subtitleLabel?: string;
+  bytes: number;
+  createdAt: number;
+  status: string;
+  progress: number;
+  doneSegments: number;
+  totalSegments: number;
+  error?: string | null;
+  playUrl?: string | null;
+  subtitleUrl?: string | null;
+  posterUrl?: string | null;
+}
+
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -300,6 +340,18 @@ export const desktopApi = {
 
   discordClearActivity: () =>
     isTauriRuntime() ? invoke<void>("discord_clear_activity") : Promise.resolve(),
+
+  offlineList: () =>
+    isTauriRuntime() ? invoke<OfflineItem[]>("offline_list") : Promise.resolve([]),
+
+  offlineStart: (req: OfflineDownloadRequest) =>
+    invoke<OfflineItem>("offline_start", { req }),
+
+  offlineCancel: (id: string) =>
+    invoke<void>("offline_cancel", { id }),
+
+  offlineDelete: (id: string) =>
+    invoke<void>("offline_delete", { id }),
 
   tvPageStart: (code: string) => invoke<string>("tv_page_start", { code }),
   tvPageStop: () => invoke<void>("tv_page_stop"),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cueAt, parseSubtitleText, parseWebVTT } from "../vtt";
+import { cueAt, cuesToVtt, parseSubtitleText, parseWebVTT } from "../vtt";
 
 describe("vtt / subtitle parser", () => {
   it("parses WebVTT cues, strips tags and decodes entities", () => {
@@ -55,5 +55,11 @@ Birinci
     expect(cueAt(cues, 2)).toBe("Birinci");
     expect(cueAt(cues, 4)).toBe("Birinci\nİkinci");
     expect(cueAt(cues, 7)).toBe("");
+  });
+
+  it("serializes cues back into parseable WebVTT", () => {
+    const vtt = cuesToVtt([{ start: 1.5, end: 4.25, text: "Deneme" }]);
+    expect(vtt).toContain("WEBVTT");
+    expect(parseWebVTT(vtt)).toEqual([{ start: 1.5, end: 4.25, text: "Deneme" }]);
   });
 });

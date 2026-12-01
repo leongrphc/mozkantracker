@@ -3,6 +3,7 @@ import Hls from "hls.js";
 import {
   AlertCircle,
   Cast,
+  Download,
   Loader2,
   Maximize2,
   Minimize2,
@@ -84,7 +85,7 @@ import {
   setItemStatus,
   toggleEpisodeWatched,
 } from "@/lib/tracker";
-import { cueAt, parseSubtitleText, type SubtitleCue } from "@/lib/vtt";
+import { cueAt, cuesToVtt, parseSubtitleText, type SubtitleCue } from "@/lib/vtt";
 import { CastModal } from "./CastModal";
 import { PlayerSettingsMenu } from "./player/PlayerSettingsMenu";
 import { SubtitleOverlay } from "./player/SubtitleOverlay";
@@ -101,6 +102,8 @@ export interface PlayRequest {
   runtime?: number;
   directUrl?: string;
   directLabel?: string;
+  directSubUrl?: string;
+  directSubLabel?: string;
   scraperItem?: ScraperMediaItem;
   resumeAt?: number;
   nextEpisode?: { season: number; episode: number; title?: string };
@@ -360,7 +363,16 @@ export function HlsPlayerModal({
             referer: "",
             quality: "Canlı",
             isHls: request.directUrl.includes(".m3u8"),
-            subtitles: [],
+            subtitles: request.directSubUrl
+              ? [
+                  {
+                    file: request.directSubUrl,
+                    label: request.directSubLabel || "Türkçe",
+                    language: "tr",
+                    default: true,
+                  },
+                ]
+              : [],
           },
         ]);
         setStatus("");
@@ -1334,6 +1346,44 @@ export function HlsPlayerModal({
       });
   };
 
+  const handleStartOfflineDownload = () => {
+    if (!activeSource || !isTauriRuntime()) return;
+    const dlId = request.tmdbId
+      ? `${request.mediaType ?? "movie"}-${request.tmdbId}${
+          request.season && request.episode ? `-s${request.season}e${request.episode}` : ""
+        }`
+      : `dl-${Date.now().toString(36)}`;
+    const selectedSub = activeSub >= 0 ? combinedSubtitles[activeSub] : undefined;
+    const subVtt = activeCues.length > 0 ? cuesToVtt(activeCues) : undefined;
+    const subLabel = externalSub?.name || selectedSub?.label || (subVtt ? "Altyazı" : undefined);
+
+    void desktopApi
+      .offlineStart({
+        id: dlId,
+        title: request.title,
+        tmdbId: request.tmdbId,
+        mediaType: request.mediaType,
+        season: request.season,
+        episode: request.episode,
+        poster: request.poster ?? undefined,
+        quality: activeHeight > 0 ? `${activeHeight}p` : activeSource.quality || undefined,
+        streamUrl: activeSource.streamUrl,
+        isHls: activeSource.isHls || activeSource.streamUrl.includes(".m3u8"),
+        subtitleUrl:
+          !subVtt && selectedSub?.file && selectedSub.file.startsWith("http")
+            ? selectedSub.file
+            : undefined,
+        subtitleVtt: subVtt,
+        subtitleLabel: subLabel,
+      })
+      .then(() => {
+        flashOsd("Çevrimdışı indirme başlatıldı (İndirilenler sekmesi)");
+      })
+      .catch((err) => {
+        flashOsd(err instanceof Error ? err.message : "İndirme başlatılamadı");
+      });
+  };
+
   return (
     <div
       ref={containerRef}
@@ -1415,6 +1465,17 @@ export function HlsPlayerModal({
                 </option>
               ))}
             </select>
+          )}
+
+          {isTauriRuntime() && activeSource && !request.directUrl && !activeSource.streamUrl.includes("/offline/") && (
+            <button
+              type="button"
+              onClick={handleStartOfflineDownload}
+              className="rounded-lg border border-line bg-surface/80 p-2 text-muted backdrop-blur hover:border-accent hover:text-accent"
+              title="Çevrimdışı izlemek için indir"
+            >
+              <Download className="h-4 w-4" />
+            </button>
           )}
 
           {isTauriRuntime() && (

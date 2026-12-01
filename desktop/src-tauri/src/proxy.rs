@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::body::Body;
-use axum::extract::{Query, Request, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -70,6 +70,7 @@ struct ProxyState {
     active_referer: Arc<RwLock<String>>,
     img_cache: Arc<RwLock<ImageCache>>,
     segments: Arc<Mutex<SegmentCache>>,
+    offline_dir: Arc<RwLock<Option<std::path::PathBuf>>>,
 }
 
 /// The proxy's second, LAN-facing listener, opened the first time something is cast.
@@ -86,6 +87,7 @@ pub struct StreamProxy {
     active_referer: Arc<RwLock<String>>,
     img_cache: Arc<RwLock<ImageCache>>,
     segments: Arc<Mutex<SegmentCache>>,
+    offline_dir: Arc<RwLock<Option<std::path::PathBuf>>>,
     lan: Arc<tokio::sync::Mutex<Option<LanDoor>>>,
 }
 
@@ -103,6 +105,12 @@ fn router(state: ProxyState, open_cors: bool) -> Router {
         )
         .route("/sub", get(handle_subtitle_proxy).options(handle_options))
         .route("/img", get(handle_image_proxy).options(handle_options))
+        .route(
+            "/offline/:id/:file",
+            get(handle_offline_file)
+                .head(handle_offline_file)
+                .options(handle_options),
+        )
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             token_middleware,
@@ -137,6 +145,7 @@ impl StreamProxy {
         let active_referer = Arc::new(RwLock::new(String::new()));
         let img_cache = Arc::new(RwLock::new(ImageCache::default()));
         let segments = Arc::new(Mutex::new(SegmentCache::default()));
+        let offline_dir = Arc::new(RwLock::new(None));
 
         let state = ProxyState {
             public_base: format!("http://127.0.0.1:{port}"),
@@ -144,6 +153,7 @@ impl StreamProxy {
             active_referer: Arc::clone(&active_referer),
             img_cache: Arc::clone(&img_cache),
             segments: Arc::clone(&segments),
+            offline_dir: Arc::clone(&offline_dir),
         };
         let app = router(state, false);
 
@@ -157,12 +167,24 @@ impl StreamProxy {
             active_referer,
             img_cache,
             segments,
+            offline_dir,
             lan: Arc::new(tokio::sync::Mutex::new(None)),
         })
     }
 
     pub fn port(&self) -> u16 {
         self.port
+    }
+
+    pub async fn set_offline_dir(&self, dir: std::path::PathBuf) {
+        *self.offline_dir.write().await = Some(dir);
+    }
+
+    pub fn offline_url(&self, id: &str, file: &str) -> String {
+        format!(
+            "http://127.0.0.1:{}/offline/{}/{}?k={}",
+            self.port, id, file, self.token
+        )
     }
 
     /// The LAN door (started on first use): a second listener on the local
@@ -198,6 +220,7 @@ impl StreamProxy {
             active_referer: Arc::clone(&self.active_referer),
             img_cache: Arc::clone(&self.img_cache),
             segments: Arc::clone(&self.segments),
+            offline_dir: Arc::clone(&self.offline_dir),
         };
         // Streams need the token; the TV page has its own code check.
         let app = router(state, true).merge(crate::tvpage::router());
@@ -1705,5 +1728,180 @@ Comment: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,not shown\n";
             .unwrap();
         assert!(first < second, "cues sorted by time");
         assert!(!vtt.contains("not shown"));
+    }
+}
+
+fn is_safe_offline_part(s: &str) -> bool {
+    !s.is_empty()
+        && !s.contains("..")
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
+}
+
+fn offline_content_type(file: &str) -> &'static str {
+    if file.ends_with(".m3u8") {
+        "application/vnd.apple.mpegurl"
+    } else if file.ends_with(".mp4") || file.ends_with(".m4s") {
+        "video/mp4"
+    } else if file.ends_with(".ts") {
+        "video/mp2t"
+    } else if file.ends_with(".vtt") {
+        "text/vtt; charset=utf-8"
+    } else if file.ends_with(".jpg") || file.ends_with(".jpeg") {
+        "image/jpeg"
+    } else {
+        "application/octet-stream"
+    }
+}
+
+pub fn tokenize_offline_playlist(body: &str, token: &str) -> String {
+    let append_k = |raw: &str| -> String {
+        if raw.contains("k=") {
+            raw.to_string()
+        } else if raw.contains('?') {
+            format!("{raw}&k={token}")
+        } else {
+            format!("{raw}?k={token}")
+        }
+    };
+
+    static URI_ATTR: Lazy<Regex> = Lazy::new(|| Regex::new(r#"URI="([^"]+)""#).unwrap());
+
+    let mut out = String::with_capacity(body.len() + 256);
+    for line in body.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            out.push('\n');
+            continue;
+        }
+        if trimmed.starts_with('#') {
+            let replaced = URI_ATTR.replace_all(trimmed, |caps: &Captures<'_>| {
+                format!(r#"URI="{}""#, append_k(&caps[1]))
+            });
+            out.push_str(&replaced);
+            out.push('\n');
+        } else {
+            out.push_str(&append_k(trimmed));
+            out.push('\n');
+        }
+    }
+    out
+}
+
+async fn handle_offline_file(
+    State(state): State<ProxyState>,
+    Path((id, file)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    if !is_safe_offline_part(&id) || !is_safe_offline_part(&file) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let Some(base) = state.offline_dir.read().await.clone() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let path = base.join(&id).join(&file);
+    let content_type = offline_content_type(&file);
+
+    if file.ends_with(".m3u8") {
+        let Ok(body) = tokio::fs::read_to_string(&path).await else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        let tokenized = tokenize_offline_playlist(&body, &state.token);
+        return ([(header::CONTENT_TYPE, content_type)], tokenized).into_response();
+    }
+
+    let Ok(mut f) = tokio::fs::File::open(&path).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Ok(meta) = f.metadata().await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let total = meta.len();
+
+    let range = headers
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(parse_range);
+
+    if total == 0 {
+        return (
+            [
+                (header::CONTENT_TYPE, content_type),
+                (header::ACCEPT_RANGES, "bytes"),
+            ],
+            Vec::<u8>::new(),
+        )
+            .into_response();
+    }
+
+    let (status, start, last) = match range {
+        Some((start, end)) => {
+            if start >= total {
+                let mut resp = StatusCode::RANGE_NOT_SATISFIABLE.into_response();
+                if let Ok(hv) = HeaderValue::from_str(&format!("bytes */{total}")) {
+                    resp.headers_mut().insert(header::CONTENT_RANGE, hv);
+                }
+                return resp;
+            }
+            let last = end.unwrap_or(total - 1).min(total - 1);
+            (StatusCode::PARTIAL_CONTENT, start, last)
+        }
+        None => (StatusCode::OK, 0, total - 1),
+    };
+
+    if start > 0 {
+        use tokio::io::AsyncSeekExt;
+        if f.seek(std::io::SeekFrom::Start(start)).await.is_err() {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    }
+
+    let remaining = last - start + 1;
+    let stream = futures::stream::unfold((f, remaining), |(mut file, mut rem)| async move {
+        use tokio::io::AsyncReadExt;
+        if rem == 0 {
+            return None;
+        }
+        let chunk_len = rem.min(64 * 1024) as usize;
+        let mut buf = vec![0u8; chunk_len];
+        match file.read(&mut buf).await {
+            Ok(0) | Err(_) => None,
+            Ok(n) => {
+                buf.truncate(n);
+                rem -= n as u64;
+                Some((
+                    Ok::<_, std::io::Error>(axum::body::Bytes::from(buf)),
+                    (file, rem),
+                ))
+            }
+        }
+    });
+
+    let mut resp = Response::new(Body::from_stream(stream));
+    *resp.status_mut() = status;
+    let h = resp.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    if let Ok(hv) = HeaderValue::from_str(&remaining.to_string()) {
+        h.insert(header::CONTENT_LENGTH, hv);
+    }
+    if status == StatusCode::PARTIAL_CONTENT {
+        if let Ok(hv) = HeaderValue::from_str(&format!("bytes {start}-{last}/{total}")) {
+            h.insert(header::CONTENT_RANGE, hv);
+        }
+    }
+    resp
+}
+
+#[cfg(test)]
+mod offline_proxy_tests {
+    use super::tokenize_offline_playlist;
+
+    #[test]
+    fn tokenizes_offline_playlist_for_proxy() {
+        let src = "#EXTM3U\n#EXT-X-MAP:URI=\"init_0.mp4\"\n#EXTINF:6.0,\nseg_00000.ts\n";
+        let out = tokenize_offline_playlist(src, "secret");
+        assert!(out.contains(r#"URI="init_0.mp4?k=secret""#));
+        assert!(out.contains("seg_00000.ts?k=secret"));
     }
 }

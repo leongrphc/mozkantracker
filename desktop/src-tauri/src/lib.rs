@@ -7,6 +7,7 @@ pub mod live;
 pub mod meta;
 pub mod models;
 pub mod net;
+pub mod offline;
 pub mod providers;
 pub mod proxy;
 pub mod tmdb;
@@ -485,6 +486,35 @@ async fn discord_clear_activity() -> Result<(), String> {
 }
 
 #[tauri::command]
+fn offline_list(
+    state: State<'_, AppState>,
+    offline: State<'_, Arc<offline::OfflineManager>>,
+) -> Vec<offline::OfflineItem> {
+    offline.list(&state.proxy)
+}
+
+#[tauri::command]
+fn offline_start(
+    offline: State<'_, Arc<offline::OfflineManager>>,
+    req: offline::OfflineDownloadRequest,
+) -> Result<offline::OfflineItem, String> {
+    offline.start(req)
+}
+
+#[tauri::command]
+fn offline_cancel(offline: State<'_, Arc<offline::OfflineManager>>, id: String) {
+    offline.cancel(&id);
+}
+
+#[tauri::command]
+fn offline_delete(
+    offline: State<'_, Arc<offline::OfflineManager>>,
+    id: String,
+) -> Result<(), String> {
+    offline.delete(&id)
+}
+
+#[tauri::command]
 fn open_external_player(player: String, url: String) -> Result<(), String> {
     let trimmed = url.trim();
     if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
@@ -728,27 +758,7 @@ pub fn run() {
     let builder = builder
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(panic_key::plugin())
-        .setup(|app| {
-            panic_key::register(app.handle());
-            if let Err(err) = setup_tray(app) {
-                eprintln!("sistem tepsisi başlatılamadı: {err}");
-            }
-            if let Some(window) = app.get_webview_window("main") {
-                let handle = app.handle().clone();
-                window.on_window_event(move |event| {
-                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                        if handle.state::<MinimizeToTray>().0.load(Ordering::Relaxed) {
-                            api.prevent_close();
-                            if let Some(win) = handle.get_webview_window("main") {
-                                let _ = win.hide();
-                            }
-                        }
-                    }
-                });
-            }
-            Ok(())
-        });
+        .plugin(panic_key::plugin());
 
     builder
         .manage(PanicShortcut::default())
@@ -756,6 +766,38 @@ pub fn run() {
         .manage(AppState {
             aggregator: Arc::new(Aggregator::new()),
             proxy,
+        })
+        .setup(|app| {
+            let offline_dir = app
+                .path()
+                .app_data_dir()
+                .unwrap_or_else(|_| std::env::temp_dir().join("mozkantracker"))
+                .join("offline");
+            let app_state = app.state::<AppState>();
+            tauri::async_runtime::block_on(app_state.proxy.set_offline_dir(offline_dir.clone()));
+            app.manage(Arc::new(offline::OfflineManager::new(offline_dir)));
+
+            #[cfg(desktop)]
+            {
+                panic_key::register(app.handle());
+                if let Err(err) = setup_tray(app) {
+                    eprintln!("sistem tepsisi başlatılamadı: {err}");
+                }
+                if let Some(window) = app.get_webview_window("main") {
+                    let handle = app.handle().clone();
+                    window.on_window_event(move |event| {
+                        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                            if handle.state::<MinimizeToTray>().0.load(Ordering::Relaxed) {
+                                api.prevent_close();
+                                if let Some(win) = handle.get_webview_window("main") {
+                                    let _ = win.hide();
+                                }
+                            }
+                        }
+                    });
+                }
+            }
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             get_providers,
@@ -771,6 +813,10 @@ pub fn run() {
             latest_release,
             discord_set_activity,
             discord_clear_activity,
+            offline_list,
+            offline_start,
+            offline_cancel,
+            offline_delete,
             open_external_player,
             panic_shortcut,
             set_panic_shortcut,

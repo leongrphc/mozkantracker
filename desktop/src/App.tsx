@@ -31,6 +31,9 @@ const DetailView = lazy(() =>
 const DiscoverView = lazy(() =>
   import("./components/DiscoverView").then((m) => ({ default: m.DiscoverView })),
 );
+const DownloadsView = lazy(() =>
+  import("./components/DownloadsView").then((m) => ({ default: m.DownloadsView })),
+);
 const HlsPlayerModal = lazy(() =>
   import("./components/HlsPlayerModal").then((m) => ({ default: m.HlsPlayerModal })),
 );
@@ -90,7 +93,7 @@ import {
 
 type AvailableUpdate = Exclude<UpdateCheckResult, { kind: "up-to-date" }>;
 
-type NavTab = "home" | "discover" | "list" | "stats" | "calendar" | "robot" | "live";
+type NavTab = "home" | "discover" | "list" | "stats" | "calendar" | "robot" | "live" | "downloads";
 type HistoryEntry = { type: TmdbMediaType; id: number };
 
 export function App() {
@@ -279,9 +282,9 @@ export function App() {
     };
   }, [recSeedKey, tmdbTick]);
 
-  // Global klavye kısayolları (/, ?, 1-7, Esc, Alt+Left) + fare geri tuşu
+  // Global klavye kısayolları (/, ?, 1-8, Esc, Alt+Left) + fare geri tuşu
   useEffect(() => {
-    const tabOrder: NavTab[] = ["home", "discover", "list", "stats", "calendar", "robot", "live"];
+    const tabOrder: NavTab[] = ["home", "discover", "list", "stats", "calendar", "robot", "live", "downloads"];
     const onKey = (e: KeyboardEvent) => {
       if (playReq) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -320,7 +323,7 @@ export function App() {
       } else if (e.key === "?") {
         e.preventDefault();
         setShortcutsOpen((o) => !o);
-      } else if (e.key >= "1" && e.key <= "7") {
+      } else if (e.key >= "1" && e.key <= "8") {
         const next = tabOrder[Number(e.key) - 1];
         if (next) {
           setHistoryStack([]);
@@ -467,6 +470,7 @@ export function App() {
     { id: "calendar", label: t.navCalendar, icon: Calendar },
     { id: "robot", label: t.navRobot, icon: Sparkles },
     { id: "live", label: t.navLive, icon: Radio },
+    { id: "downloads", label: t.navDownloads, icon: Download },
   ];
 
   return (
@@ -631,6 +635,8 @@ export function App() {
             <RobotView onSelectMedia={openMedia} />
           ) : tab === "live" ? (
             <LiveTvView onPlay={setPlayReq} />
+          ) : tab === "downloads" ? (
+            <DownloadsView onPlay={setPlayReq} />
           ) : tab === "discover" ? (
             <DiscoverView
               tmdbReady={tmdbReady}
