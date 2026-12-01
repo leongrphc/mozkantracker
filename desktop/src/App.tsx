@@ -22,6 +22,9 @@ import { SearchBar } from "./components/SearchBar";
 const CalendarView = lazy(() =>
   import("./components/CalendarView").then((m) => ({ default: m.CalendarView })),
 );
+const CommandPaletteModal = lazy(() =>
+  import("./components/CommandPaletteModal").then((m) => ({ default: m.CommandPaletteModal })),
+);
 const DetailView = lazy(() =>
   import("./components/DetailView").then((m) => ({ default: m.DetailView })),
 );
@@ -99,6 +102,7 @@ export function App() {
   const [playReq, setPlayReq] = useState<PlayRequest | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [tmdbTick, setTmdbTick] = useState(0);
   const [availableUpdate, setAvailableUpdate] = useState<AvailableUpdate | null>(null);
 
@@ -256,6 +260,11 @@ export function App() {
     const tabOrder: NavTab[] = ["home", "discover", "list", "stats", "calendar", "robot", "live"];
     const onKey = (e: KeyboardEvent) => {
       if (playReq) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const inInput =
         target?.tagName === "INPUT" ||
@@ -264,7 +273,8 @@ export function App() {
         target?.isContentEditable;
 
       if (e.key === "Escape") {
-        if (shortcutsOpen) setShortcutsOpen(false);
+        if (paletteOpen) setPaletteOpen(false);
+        else if (shortcutsOpen) setShortcutsOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
         else if (historyStack.length > 0) goBack();
         return;
@@ -305,7 +315,7 @@ export function App() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mouseup", onMouseUp);
     };
-  }, [playReq, shortcutsOpen, settingsOpen, historyStack.length, goBack]);
+  }, [playReq, paletteOpen, shortcutsOpen, settingsOpen, historyStack.length, goBack]);
 
   useEffect(() => {
     if (tab !== "discover" || !hasTmdbKey()) return;
@@ -533,6 +543,18 @@ export function App() {
             }}
             inputRef={searchInputRef}
           />
+
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="hidden items-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-1.5 text-xs text-muted hover:border-accent/50 hover:text-fg sm:inline-flex"
+            title="Komut Paleti"
+          >
+            <span>Komut</span>
+            <kbd className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-fg/80">
+              Ctrl+K
+            </kbd>
+          </button>
 
           {!tmdbReady && (
             <button
@@ -811,6 +833,21 @@ export function App() {
           />
         )}
         {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
+        {paletteOpen && (
+          <CommandPaletteModal
+            onClose={() => setPaletteOpen(false)}
+            onNavigate={(nextTab) => {
+              setHistoryStack([]);
+              setSearchResults(null);
+              setTab(nextTab);
+            }}
+            onSelectMedia={(card) => {
+              setSearchResults(null);
+              openMedia(card);
+            }}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        )}
       </Suspense>
     </div>
   );

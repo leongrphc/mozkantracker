@@ -9,9 +9,10 @@ const GROUPS = [
   {
     title: "Genel Gezinme",
     items: [
+      { key: "Ctrl + K", desc: "Komut paleti ve hızlı arama" },
       { key: "/", desc: "Arama kutusuna odaklan" },
       { key: "?", desc: "Kısayollar penceresini aç / kapat" },
-      { key: "1 – 6", desc: "Menü sekmeleri arasında hızlı geçiş" },
+      { key: "1 – 7", desc: "Menü sekmeleri arasında hızlı geçiş" },
       { key: "Esc", desc: "Açık pencereyi kapat veya detaydan geri dön" },
       { key: "F9", desc: "Panik tuşu (uygulamayı anında gizle / göster)" },
     ],
@@ -24,6 +25,7 @@ const GROUPS = [
       { key: "↑ / ↓", desc: "Ses seviyesini artır / azalt" },
       { key: "C", desc: "Altyazıyı aç / kapat" },
       { key: "G / H", desc: "Altyazı senkronunu 0.25s geri / ileri al" },
+      { key: "Z", desc: "Görüntü oranını değiştir (Sığdır / Doldur / Yakınlaştır)" },
       { key: "F", desc: "Tam ekran aç / kapat" },
       { key: "M", desc: "Sesi kapat / aç" },
       { key: "Çift Tık", desc: "Video alanında tam ekran" },

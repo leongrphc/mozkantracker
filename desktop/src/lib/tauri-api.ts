@@ -287,6 +287,20 @@ export const desktopApi = {
   openExternalPlayer: (player: "vlc" | "mpv", url: string) =>
     invoke<void>("open_external_player", { player, url }),
 
+  discordSetActivity: (opts: {
+    clientId: string;
+    details: string;
+    stateText: string;
+    startTs?: number;
+    endTs?: number;
+  }) =>
+    isTauriRuntime()
+      ? invoke<void>("discord_set_activity", opts)
+      : Promise.resolve(),
+
+  discordClearActivity: () =>
+    isTauriRuntime() ? invoke<void>("discord_clear_activity") : Promise.resolve(),
+
   tvPageStart: (code: string) => invoke<string>("tv_page_start", { code }),
   tvPageStop: () => invoke<void>("tv_page_stop"),
   tvPageClients: () => invoke<TvClient[]>("tv_page_clients"),

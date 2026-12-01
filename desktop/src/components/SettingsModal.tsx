@@ -2,6 +2,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import {
   Activity,
   Check,
+  Cloud,
   Download,
   ExternalLink,
   KeyRound,
@@ -14,6 +15,12 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import {
+  getGistConfig,
+  pullBackupFromGist,
+  pushBackupToGist,
+  setGistConfig,
+} from "@/lib/cloud-sync";
 import {
   setTitleLang,
   setUiLang,
@@ -30,14 +37,20 @@ import {
   applyPlaybackProfile,
   getAudioPref,
   getDisabledProviders,
+  getDiscordClientId,
+  getDiscordRpcEnabled,
   getMinimizeToTray,
   getPlaybackProfile,
   getSecondarySubLangPref,
+  getSpoilerGuard,
   getSubtitleLangPref,
   setAudioPref,
   setDisabledProvidersPref,
+  setDiscordClientId,
+  setDiscordRpcEnabled,
   setMinimizeToTrayPref,
   setSecondarySubLangPref,
+  setSpoilerGuard,
   setSubtitleLangPref,
   type AudioPref,
   type PlaybackProfile,
@@ -114,6 +127,15 @@ export function SettingsModal({
   const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+
+  const [spoilerGuard, setSpoilerGuardState] = useState(getSpoilerGuard);
+  const [discordRpc, setDiscordRpcState] = useState(getDiscordRpcEnabled);
+  const [discordClientId, setDiscordClientIdState] = useState(getDiscordClientId);
+  const [gistToken, setGistToken] = useState(() => getGistConfig().token);
+  const [gistId, setGistId] = useState(() => getGistConfig().gistId);
+  const [lastSyncAt, setLastSyncAt] = useState<number | undefined>(() => getGistConfig().lastSyncAt);
+  const [syncingGist, setSyncingGist] = useState(false);
+  const [gistMsg, setGistMsg] = useState<string | null>(null);
 
   useEffect(() => {
     void desktopApi.panicShortcut().then((s) => setPanicKey(s ?? ""));
@@ -211,6 +233,36 @@ export function SettingsModal({
       setSavedMsg(activeKey ? `Panik tuşu “${activeKey}” olarak ayarlandı.` : "Panik tuşu kapatıldı.");
     } catch (e) {
       setSavedMsg(e instanceof Error ? e.message : "Panik tuşu ayarlanamadı.");
+    }
+  };
+
+  const handleGistPush = async () => {
+    setSyncingGist(true);
+    setGistMsg(null);
+    try {
+      const res = await pushBackupToGist(gistToken, gistId);
+      setGistId(res.gistId);
+      setLastSyncAt(res.updatedAt);
+      setGistMsg(`Yedek buluta yüklendi (Gist ID: ${res.gistId}).`);
+    } catch (e) {
+      setGistMsg(e instanceof Error ? e.message : "Buluta yüklenemedi.");
+    } finally {
+      setSyncingGist(false);
+    }
+  };
+
+  const handleGistPull = async (mode: "merge" | "replace") => {
+    setSyncingGist(true);
+    setGistMsg(null);
+    try {
+      setGistConfig({ token: gistToken.trim(), gistId: gistId.trim(), lastSyncAt });
+      const count = await pullBackupFromGist(gistToken, gistId, mode);
+      setLastSyncAt(Date.now());
+      setGistMsg(`${count} içerik buluttan geri yüklendi.`);
+    } catch (e) {
+      setGistMsg(e instanceof Error ? e.message : "Buluttan okunamadı.");
+    } finally {
+      setSyncingGist(false);
     }
   };
 
@@ -538,6 +590,111 @@ export function SettingsModal({
               Kapatınca sistem tepsisine küçült
             </label>
           )}
+          <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-xs text-fg">
+            <input
+              type="checkbox"
+              checked={spoilerGuard}
+              onChange={(e) => {
+                setSpoilerGuardState(e.target.checked);
+                setSpoilerGuard(e.target.checked);
+                setSavedMsg(
+                  e.target.checked ? "Spoiler koruması açıldı." : "Spoiler koruması kapatıldı.",
+                );
+              }}
+              className="accent-[var(--accent)]"
+            />
+            İzlenmemiş bölüm özetlerini gizle (Spoiler Koruması)
+          </label>
+          {isTauriRuntime() && (
+            <div className="mt-3 space-y-2">
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-fg">
+                <input
+                  type="checkbox"
+                  checked={discordRpc}
+                  onChange={(e) => {
+                    setDiscordRpcState(e.target.checked);
+                    setDiscordRpcEnabled(e.target.checked);
+                    setSavedMsg(
+                      e.target.checked
+                        ? "Discord Rich Presence etkinleştirildi."
+                        : "Discord Rich Presence kapatıldı.",
+                    );
+                  }}
+                  className="accent-[var(--accent)]"
+                />
+                Discord Rich Presence’ta izlediğimi göster
+              </label>
+              {discordRpc && (
+                <div className="flex items-center gap-2 pl-5">
+                  <input
+                    value={discordClientId}
+                    onChange={(e) => setDiscordClientIdState(e.target.value)}
+                    onBlur={() => setDiscordClientId(discordClientId)}
+                    placeholder="Discord Client ID"
+                    className="w-56 rounded-lg border border-line bg-surface px-2.5 py-1 font-mono text-[11px] text-fg focus:border-accent focus:outline-none"
+                  />
+                  <span className="text-[11px] text-muted">Uygulama ID</span>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        <section className="mt-6 border-t border-line pt-5">
+          <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+            <Cloud className="h-3.5 w-3.5 text-accent" /> Bulut Yedekleme (GitHub Gist)
+          </h3>
+          <p className="mt-1 text-xs text-muted">
+            Listeni cihazlar arasında taşımak için kişisel GitHub Token (sadece <code className="text-fg">gist</code> yetkili) kullan.
+          </p>
+          <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
+            <input
+              type="password"
+              value={gistToken}
+              onChange={(e) => setGistToken(e.target.value)}
+              placeholder="ghp_... GitHub Token"
+              className="rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+            />
+            <input
+              value={gistId}
+              onChange={(e) => setGistId(e.target.value)}
+              placeholder="Gist ID (ilk yedekte boş bırak)"
+              className="rounded-xl border border-line bg-surface px-3 py-2 font-mono text-xs text-fg focus:border-accent focus:outline-none"
+            />
+          </div>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={syncingGist}
+              onClick={() => void handleGistPush()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:brightness-110 disabled:opacity-60"
+            >
+              {syncingGist && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Buluta Yedekle
+            </button>
+            <button
+              type="button"
+              disabled={syncingGist || !gistId.trim()}
+              onClick={() => void handleGistPull("merge")}
+              className="rounded-xl border border-line bg-surface-2 px-3 py-1.5 text-xs text-fg hover:border-accent disabled:opacity-50"
+            >
+              Buluttan Birleştir
+            </button>
+            <button
+              type="button"
+              disabled={syncingGist || !gistId.trim()}
+              onClick={() => void handleGistPull("replace")}
+              className="rounded-xl border border-line bg-surface-2 px-3 py-1.5 text-xs text-muted hover:border-danger/50 hover:text-danger disabled:opacity-50"
+            >
+              Üzerine Yaz
+            </button>
+            {lastSyncAt && (
+              <span className="ml-auto text-[11px] text-muted">
+                Son senkron: {new Date(lastSyncAt).toLocaleString("tr-TR")}
+              </span>
+            )}
+          </div>
+          {gistMsg && <p className="mt-2 text-xs text-accent">{gistMsg}</p>}
         </section>
 
         {providers.length > 0 && (

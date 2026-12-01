@@ -1,5 +1,6 @@
 pub mod aggregator;
 pub mod cast;
+pub mod discord_rpc;
 pub mod dns;
 pub mod iptv;
 pub mod live;
@@ -463,6 +464,27 @@ async fn latest_release() -> Result<LatestRelease, String> {
 }
 
 #[tauri::command]
+async fn discord_set_activity(
+    client_id: String,
+    details: String,
+    state_text: String,
+    start_ts: Option<i64>,
+    end_ts: Option<i64>,
+) -> Result<(), String> {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        discord_rpc::set_activity(&client_id, &details, &state_text, start_ts, end_ts);
+    })
+    .await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn discord_clear_activity() -> Result<(), String> {
+    let _ = tauri::async_runtime::spawn_blocking(discord_rpc::clear_activity).await;
+    Ok(())
+}
+
+#[tauri::command]
 fn open_external_player(player: String, url: String) -> Result<(), String> {
     let trimmed = url.trim();
     if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
@@ -747,6 +769,8 @@ pub fn run() {
             extract_movie_stream,
             extract_episode_stream,
             latest_release,
+            discord_set_activity,
+            discord_clear_activity,
             open_external_player,
             panic_shortcut,
             set_panic_shortcut,

@@ -32,6 +32,8 @@ import {
 import {
   getAudioBoost,
   getAudioPref,
+  getDiscordClientId,
+  getDiscordRpcEnabled,
   getMediaLangMemory,
   getNightMode,
   getSecondarySubLangPref,
@@ -810,11 +812,39 @@ export function HlsPlayerModal({
         audioNodesRef.current = null;
       }
       if (isTauriRuntime()) {
+        void desktopApi.discordClearActivity();
         void getCurrentWindow().setFullscreen(false).catch(() => {});
         void getCurrentWindow().setAlwaysOnTop(false).catch(() => {});
       }
     };
   }, []);
+
+  // Discord Rich Presence
+  useEffect(() => {
+    if (!isTauriRuntime() || !getDiscordRpcEnabled()) return;
+    if (!playing) {
+      void desktopApi.discordClearActivity();
+      return;
+    }
+    const nowSec = Math.floor(Date.now() / 1000);
+    const v = videoRef.current;
+    const rem = v && Number.isFinite(v.duration) && v.duration > v.currentTime
+      ? Math.floor(v.duration - v.currentTime)
+      : 0;
+    const stateText =
+      request.season && request.episode
+        ? `S${request.season}E${request.episode} · İzliyor`
+        : request.mediaType === "tv"
+          ? "Dizi İzliyor"
+          : "Film İzliyor";
+    void desktopApi.discordSetActivity({
+      clientId: getDiscordClientId(),
+      details: request.title,
+      stateText,
+      startTs: nowSec,
+      endTs: rem > 0 ? nowSec + rem : undefined,
+    });
+  }, [playing, request.title, request.season, request.episode, request.mediaType]);
 
   // Ses yükseltme (%100–%200) ve gece modu kompresörü (sadece ihtiyaç olduğunda bağla)
   useEffect(() => {
