@@ -1,0 +1,231 @@
+import { tmdbSearch, type TmdbMediaType } from "./tmdb";
+import {
+  getTrackerSnapshot,
+  itemKey,
+  setItemReview,
+  setItemStatus,
+  type TrackerState,
+  type WatchStatus,
+} from "./tracker";
+
+export interface ExternalEntry {
+  tmdbId?: number;
+  type: TmdbMediaType;
+  title: string;
+  year?: string;
+  status: WatchStatus;
+  userRating?: number;
+  note?: string;
+}
+
+function escapeCsvCell(val: string | number | undefined): string {
+  const str = val === undefined ? "" : String(val);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function exportTrackerCsv(state: TrackerState): string {
+  const header = "tmdbID,Type,Title,Year,Status,Rating10,WatchedDate,Review";
+  const rows = Object.values(state.list)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .map((item) =>
+      [
+        item.id,
+        item.type,
+        item.originalTitle || item.title,
+        item.year ?? "",
+        item.status,
+        item.userRating ?? "",
+        new Date(item.updatedAt).toISOString().slice(0, 10),
+        item.note ?? "",
+      ]
+        .map(escapeCsvCell)
+        .join(","),
+    );
+  return [header, ...rows].join("\n");
+}
+
+export function parseCsvRows(raw: string): Record<string, string>[] {
+  const text = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\n") {
+      row.push(cell);
+      if (row.some((c) => c.trim().length > 0)) rows.push(row);
+      row = [];
+      cell = "";
+    } else {
+      cell += ch;
+    }
+  }
+  row.push(cell);
+  if (row.some((c) => c.trim().length > 0)) rows.push(row);
+
+  if (rows.length < 2) return [];
+  const headers = rows[0].map((h) => h.trim());
+  return rows.slice(1).map((cols) => {
+    const record: Record<string, string> = {};
+    headers.forEach((h, idx) => {
+      record[h] = (cols[idx] ?? "").trim();
+    });
+    return record;
+  });
+}
+
+function normalizeRating10(raw: string | number | undefined, maxScale: 5 | 10): number | undefined {
+  const num = typeof raw === "number" ? raw : Number(String(raw ?? "").trim());
+  if (!Number.isFinite(num) || num <= 0) return undefined;
+  const scaled = maxScale === 5 ? Math.round(num * 2) : Math.round(num);
+  return Math.min(10, Math.max(1, scaled));
+}
+
+export function parseExternalCollection(raw: string, filename = ""): ExternalEntry[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+
+  if (filename.toLowerCase().endsWith(".json") || trimmed.startsWith("[") || trimmed.startsWith("{")) {
+    const parsed = JSON.parse(trimmed) as unknown;
+    const list = Array.isArray(parsed) ? parsed : [];
+    const out: ExternalEntry[] = [];
+    for (const item of list) {
+      if (!item || typeof item !== "object") continue;
+      const obj = item as Record<string, unknown>;
+      const media = (obj.movie ?? obj.show) as Record<string, unknown> | undefined;
+      if (!media || typeof media.title !== "string") continue;
+      const ids = (media.ids ?? {}) as Record<string, unknown>;
+      const tmdbId =
+        typeof ids.tmdb === "number" && Number.isFinite(ids.tmdb) ? ids.tmdb : undefined;
+      out.push({
+        tmdbId,
+        type: obj.show ? "tv" : "movie",
+        title: media.title,
+        year: typeof media.year === "number" ? String(media.year) : undefined,
+        status: "done",
+        userRating: normalizeRating10(obj.rating as number | undefined, 10),
+      });
+    }
+    return out;
+  }
+
+  const rows = parseCsvRows(trimmed);
+  const out: ExternalEntry[] = [];
+  for (const r of rows) {
+    const title = r.Title || r.Name || r.title || r.name;
+    if (!title) continue;
+    const rawId = Number(r.tmdbID || r.tmdbId || r.TMDB);
+    const tmdbId = Number.isInteger(rawId) && rawId > 0 ? rawId : undefined;
+    const rawType = (r.Type || r.type || "").toLowerCase();
+    const type: TmdbMediaType = rawType === "tv" || rawType === "series" ? "tv" : "movie";
+    const statusRaw = (r.Status || r.status || "").toLowerCase();
+    const status: WatchStatus =
+      statusRaw === "plan" || statusRaw === "watching" || statusRaw === "done"
+        ? statusRaw
+        : "done";
+
+    const userRating = r.Rating10
+      ? normalizeRating10(r.Rating10, 10)
+      : normalizeRating10(r.Rating, 5);
+
+    out.push({
+      tmdbId,
+      type,
+      title,
+      year: r.Year || r.year || undefined,
+      status,
+      userRating,
+      note: r.Review || r.review || undefined,
+    });
+  }
+  return out;
+}
+
+export async function importExternalEntries(
+  entries: ExternalEntry[],
+): Promise<{ imported: number; skipped: number }> {
+  const existing = getTrackerSnapshot().list;
+  let imported = 0;
+  let skipped = 0;
+
+  const capped = entries.slice(0, 150);
+  for (let i = 0; i < capped.length; i += 5) {
+    const batch = capped.slice(i, i + 5);
+    await Promise.all(
+      batch.map(async (entry) => {
+        let id = entry.tmdbId;
+        let type = entry.type;
+        let poster: string | null = null;
+        let title = entry.title;
+        let rating: number | undefined;
+
+        if (!id) {
+          try {
+            const hits = await tmdbSearch(entry.title);
+            const match =
+              hits.find(
+                (h) =>
+                  h.type === entry.type &&
+                  (!entry.year || h.year === entry.year),
+              ) ??
+              hits.find((h) => h.type === entry.type) ??
+              hits[0];
+            if (!match) {
+              skipped += 1;
+              return;
+            }
+            id = match.id;
+            type = match.type;
+            poster = match.poster;
+            title = match.title;
+            rating = match.rating;
+          } catch {
+            skipped += 1;
+            return;
+          }
+        }
+
+        const k = itemKey(type, id);
+        if (existing[k]) {
+          skipped += 1;
+          return;
+        }
+
+        const base = {
+          id,
+          type,
+          title,
+          year: entry.year,
+          poster,
+          rating,
+        };
+        setItemStatus(base, entry.status);
+        if (entry.userRating || entry.note) {
+          setItemReview(base, entry.userRating, entry.note);
+        }
+        imported += 1;
+      }),
+    );
+  }
+
+  return { imported, skipped };
+}

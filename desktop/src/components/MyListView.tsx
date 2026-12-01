@@ -1,5 +1,6 @@
-import { Download, FolderPlus, Heart, Search, Trash2, Upload, Wifi } from "lucide-react";
+import { Download, FileSpreadsheet, FolderPlus, Heart, Loader2, Search, Trash2, Upload, Wifi } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
+import { exportTrackerCsv, importExternalEntries, parseExternalCollection } from "@/lib/external-import";
 import { useT } from "@/lib/i18n";
 import { desktopApi, isTauriRuntime } from "@/lib/tauri-api";
 import type { TmdbCard } from "@/lib/tmdb";
@@ -38,7 +39,9 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
   const [importError, setImportError] = useState<string | null>(null);
   const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
   const [transferOpen, setTransferOpen] = useState(false);
+  const [importingExternal, setImportingExternal] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const externalFileRef = useRef<HTMLInputElement>(null);
 
   const allItems = Object.values(tracker.list).sort((a, b) => b.updatedAt - a.updatedAt);
 
@@ -86,25 +89,52 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
     });
   }, [isStatusTab, allItems, tab, selectedCustomList, tracker.list, searchText, typeFilter, sortBy]);
 
-  const handleExport = async () => {
-    const filename = `mozkantracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    const json = exportTrackerJson();
+  const saveOrDownload = async (filename: string, content: string, mime: string, downloadedMsg: string) => {
     if (isTauriRuntime()) {
       try {
-        const savedPath = await desktopApi.saveBackup(filename, json);
-        setNotice(`Yedek kaydedildi: ${savedPath}`);
+        const savedPath = await desktopApi.saveBackup(filename, content);
+        setNotice(`Dosya kaydedildi: ${savedPath}`);
         return;
       } catch {
         // Masaüstü klasörüne yazılamazsa tarayıcı indirmesine düş
       }
     }
-    const blob = new Blob([json], { type: "application/json" });
+    const blob = new Blob([content], { type: mime });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = filename;
     a.click();
     URL.revokeObjectURL(a.href);
-    setNotice("Yedek dosyası indirildi.");
+    setNotice(downloadedMsg);
+  };
+
+  const handleExport = async () => {
+    const filename = `mozkantracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    await saveOrDownload(filename, exportTrackerJson(), "application/json", "Yedek dosyası indirildi.");
+  };
+
+  const handleExportCsv = async () => {
+    const filename = `mozkantracker-list-${new Date().toISOString().slice(0, 10)}.csv`;
+    await saveOrDownload(filename, exportTrackerCsv(tracker), "text/csv;charset=utf-8", "CSV dosyası indirildi.");
+  };
+
+  const handleExternalImport = async (file: File) => {
+    setImportError(null);
+    setNotice(null);
+    setImportingExternal(true);
+    try {
+      const entries = parseExternalCollection(await file.text(), file.name);
+      if (entries.length === 0) {
+        setImportError("Dosyada içe aktarılabilir film veya dizi bulunamadı.");
+        return;
+      }
+      const { imported, skipped } = await importExternalEntries(entries);
+      setNotice(`${imported} içerik içe aktarıldı (${skipped} atlandı).`);
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Dış liste içe aktarılamadı.");
+    } finally {
+      setImportingExternal(false);
+    }
   };
 
   const handleImport = async (file: File) => {
@@ -132,7 +162,7 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setTransferOpen(true)}
@@ -146,6 +176,26 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
             className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-accent/50"
           >
             <Download className="h-3.5 w-3.5" /> JSON İndir
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleExportCsv()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-accent/50"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" /> CSV İndir
+          </button>
+          <button
+            type="button"
+            disabled={importingExternal}
+            onClick={() => externalFileRef.current?.click()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-accent/50 disabled:opacity-50"
+          >
+            {importingExternal ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Upload className="h-3.5 w-3.5" />
+            )}{" "}
+            Letterboxd / Trakt
           </button>
           <select
             value={importMode}
@@ -171,6 +221,17 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
             onChange={(e) => {
               const f = e.target.files?.[0];
               if (f) void handleImport(f);
+              e.target.value = "";
+            }}
+          />
+          <input
+            ref={externalFileRef}
+            type="file"
+            accept=".csv,.json,text/csv,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handleExternalImport(f);
               e.target.value = "";
             }}
           />

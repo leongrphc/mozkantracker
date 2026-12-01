@@ -7,13 +7,20 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Release version (e.g. 0.2.0)"
+        description: "Release version (e.g. 0.3.0)"
         required: false
         type: string
 
 jobs:
-  release-windows:
-    runs-on: windows-latest
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+          - os: macos-latest
+          - os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     permissions:
       contents: write
     steps:
@@ -24,6 +31,12 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: desktop/package-lock.json
+
+      - name: Install Tauri Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libgtk-3-dev
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -76,13 +89,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          NO_STRIP: ${{ runner.os == 'Linux' }}
         with:
           projectPath: desktop
           args: --config src-tauri/tauri.release.conf.json
           includeUpdaterJson: true
           tagName: v__VERSION__
           releaseName: "mozkantracker Desktop v__VERSION__"
-          releaseBody: "İndirmek için aşağıdaki Windows kurulum paketini kullanın veya mevcut kurulumdan Ayarlar -> Güncellemeleri Denetle üzerinden otomatik güncelleyin."
+          releaseBody: "Windows, macOS ve Linux kurulum paketlerini aşağıdan indirebilir veya mevcut kurulumdan Ayarlar -> Güncellemeleri Denetle üzerinden otomatik güncelleyebilirsiniz."
           releaseDraft: false
           prerelease: false
 
@@ -91,11 +105,12 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NO_STRIP: ${{ runner.os == 'Linux' }}
         with:
           projectPath: desktop
           includeUpdaterJson: false
           tagName: v__VERSION__
           releaseName: "mozkantracker Desktop v__VERSION__"
-          releaseBody: "Kurulum için aşağıdaki Windows kurulum paketini indirin."
+          releaseBody: "Kurulum için işletim sisteminize uygun paketi indirin."
           releaseDraft: false
           prerelease: false
