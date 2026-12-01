@@ -1,9 +1,17 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { StreamVariant, SubtitleTrack } from "../tauri-api";
 import {
+  applyPlaybackProfile,
+  getAudioPref,
+  getMediaLangMemory,
+  getPlaybackProfile,
+  getSecondarySubLangPref,
+  getSubtitleLangPref,
   markSourceFailed,
   markSourceWorking,
+  pickBestAudioTrackIndex,
   pickBestSubtitleIndex,
+  setMediaLangMemory,
   sortSources,
 } from "../player-prefs";
 
@@ -78,5 +86,34 @@ describe("player-prefs", () => {
 
     markSourceWorking(sDub);
     expect(sortSources([sSub, sDub], "dub")[0].label).toContain("Dublaj");
+  });
+
+  it("picks best audio track based on pref and original language", () => {
+    const tracks = [
+      { name: "Spanish", lang: "es" },
+      { name: "English", lang: "en" },
+      { name: "Türkçe", lang: "tr" },
+    ];
+    expect(pickBestAudioTrackIndex(tracks, "sub", "en")).toBe(1);
+    expect(pickBestAudioTrackIndex(tracks, "dub", "en")).toBe(2);
+    expect(pickBestAudioTrackIndex(tracks, "sub", "tr")).toBe(2);
+    expect(pickBestAudioTrackIndex(tracks, "sub", "ja")).toBe(1);
+  });
+
+  it("applies playback profiles and stores per-media language memory", () => {
+    expect(getAudioPref()).toBe("sub");
+    expect(getPlaybackProfile()).toBe("orig_tr");
+
+    applyPlaybackProfile("dual_tr_en");
+    expect(getPlaybackProfile()).toBe("dual_tr_en");
+    expect(getSubtitleLangPref()).toBe("tr");
+    expect(getSecondarySubLangPref()).toBe("en");
+
+    applyPlaybackProfile("tr_dub");
+    expect(getAudioPref()).toBe("dub");
+    expect(getSubtitleLangPref()).toBe("off");
+
+    setMediaLangMemory("tv:1399", { audioPref: "dub", subLang: "off" });
+    expect(getMediaLangMemory("tv:1399")).toEqual({ audioPref: "dub", subLang: "off" });
   });
 });

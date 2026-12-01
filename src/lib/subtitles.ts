@@ -10,6 +10,28 @@ export interface SubtitleRequest {
   origin?: string | null;
 }
 
+export interface WyzieCandidate {
+  id: string;
+  label: string;
+  language: string;
+  source: string;
+  hearingImpaired: boolean;
+  url: string;
+}
+
+const ALLOWED_SUB_HOSTS = ["wyzie.io", "wyzie.ru", "opensubtitles.org", "subdl.com"];
+
+export function isAllowedSubtitleHost(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return ALLOWED_SUB_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Oynatıcıya verilecek altyazı proxy adresi. Yalnızca WYZIE_KEY tanımlıysa
  * döner; aksi halde null olur ve mevcut kaynak davranışı değişmez.
@@ -60,6 +82,66 @@ export function toVtt(input: string): string {
   return `WEBVTT\n\n${body}\n`;
 }
 
+export async function fetchSubtitleUrlAsVtt(rawUrl: string): Promise<string | null> {
+  if (!isAllowedSubtitleHost(rawUrl)) return null;
+  const parsed = new URL(rawUrl);
+  if (parsed.hostname.endsWith("wyzie.io") || parsed.hostname.endsWith("wyzie.ru")) {
+    parsed.searchParams.set("to", "vtt");
+  }
+  const file = await fetch(parsed.toString(), { cache: "no-store" });
+  if (!file.ok) return null;
+  return toVtt(decodeSubtitle(new Uint8Array(await file.arrayBuffer())));
+}
+
+interface RawWyzieItem {
+  id?: string | number;
+  url?: string;
+  display?: string;
+  language?: string;
+  source?: string;
+  isHearingImpaired?: boolean;
+}
+
+export async function searchWyzieSubtitles(
+  req: Required<Pick<SubtitleRequest, "tmdbId" | "type">> &
+    Pick<SubtitleRequest, "season" | "episode" | "lang">,
+  key: string,
+): Promise<WyzieCandidate[]> {
+  const params = new URLSearchParams({
+    id: String(req.tmdbId),
+    language: req.lang ?? "tr",
+    format: "srt",
+    key,
+  });
+  if (req.type === "tv") {
+    params.set("season", String(req.season ?? 1));
+    params.set("episode", String(req.episode ?? 1));
+  }
+
+  const res = await fetch(`${WYZIE_SEARCH}?${params}`, {
+    headers: { "User-Agent": "mozkantracker/1.0" },
+    cache: "no-store",
+  });
+  if (!res.ok) return [];
+
+  const data = (await res.json()) as unknown;
+  const rawList = (Array.isArray(data) ? data : [data]) as RawWyzieItem[];
+  const out: WyzieCandidate[] = [];
+  for (let i = 0; i < rawList.length && out.length < 12; i++) {
+    const item = rawList[i];
+    if (!item?.url || !isAllowedSubtitleHost(item.url)) continue;
+    out.push({
+      id: String(item.id ?? i),
+      label: item.display || item.language || req.lang || "tr",
+      language: item.language || req.lang || "tr",
+      source: item.source || "wyzie",
+      hearingImpaired: Boolean(item.isHearingImpaired),
+      url: item.url,
+    });
+  }
+  return out;
+}
+
 export async function fetchWyzieSubtitle(
   req: Required<Pick<SubtitleRequest, "tmdbId" | "type">> &
     Pick<SubtitleRequest, "season" | "episode" | "lang">,
@@ -89,9 +171,5 @@ export async function fetchWyzieSubtitle(
     | undefined;
   if (!item?.url) return null;
 
-  const fileUrl = `${item.url}${item.url.includes("?") ? "&" : "?"}to=vtt`;
-  const file = await fetch(fileUrl, { cache: "no-store" });
-  if (!file.ok) return null;
-
-  return toVtt(decodeSubtitle(new Uint8Array(await file.arrayBuffer())));
+  return fetchSubtitleUrlAsVtt(item.url);
 }

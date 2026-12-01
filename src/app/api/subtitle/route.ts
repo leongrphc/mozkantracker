@@ -1,6 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { rateLimit } from "@/lib/rate-limit";
-import { fetchWyzieSubtitle } from "@/lib/subtitles";
+import {
+  fetchSubtitleUrlAsVtt,
+  fetchWyzieSubtitle,
+  isAllowedSubtitleHost,
+  searchWyzieSubtitles,
+} from "@/lib/subtitles";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -25,13 +30,32 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  const sp = req.nextUrl.searchParams;
+  const fileUrl = sp.get("file")?.trim();
+  if (fileUrl) {
+    if (!isAllowedSubtitleHost(fileUrl)) return error(400, "Invalid subtitle host");
+    try {
+      const vtt = await fetchSubtitleUrlAsVtt(fileUrl);
+      if (!vtt) return error(404, "No subtitle found");
+      return new NextResponse(vtt, {
+        headers: {
+          ...CORS,
+          "Content-Type": "text/vtt; charset=utf-8",
+          "Cache-Control": "public, max-age=86400, s-maxage=86400",
+        },
+      });
+    } catch {
+      return error(502, "Subtitle provider error");
+    }
+  }
+
   const key = process.env.WYZIE_KEY;
   if (!key) return error(404, "Subtitle service not configured");
 
-  const sp = req.nextUrl.searchParams;
   const tmdbId = Number(sp.get("tmdb"));
   const type = sp.get("type") === "tv" ? "tv" : "movie";
   const lang = (sp.get("lang") ?? "tr").toLowerCase();
+  const mode = sp.get("mode");
   if (!Number.isInteger(tmdbId) || tmdbId <= 0) return error(400, "Invalid id");
   if (!/^[a-z]{2,3}(-[a-z]{2})?$/.test(lang)) return error(400, "Invalid lang");
 
@@ -48,6 +72,34 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    if (mode === "list") {
+      const candidates = await searchWyzieSubtitles(
+        {
+          tmdbId,
+          type,
+          season: type === "tv" ? season : undefined,
+          episode: type === "tv" ? episode : undefined,
+          lang,
+        },
+        key,
+      );
+      const origin = req.nextUrl.origin;
+      const items = candidates.map((c) => ({
+        id: c.id,
+        label: c.label,
+        language: c.language,
+        source: c.source,
+        hearingImpaired: c.hearingImpaired,
+        vttUrl: `${origin}/api/subtitle?file=${encodeURIComponent(c.url)}`,
+      }));
+      return NextResponse.json(items, {
+        headers: {
+          ...CORS,
+          "Cache-Control": "public, max-age=3600, s-maxage=3600",
+        },
+      });
+    }
+
     const vtt = await fetchWyzieSubtitle(
       {
         tmdbId,

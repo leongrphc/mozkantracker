@@ -87,6 +87,7 @@ export interface TmdbCard {
   type: TmdbMediaType;
   title: string;
   originalTitle?: string;
+  originalLanguage?: string;
   year?: string;
   poster: string | null;
   backdrop?: string | null;
@@ -142,6 +143,7 @@ export interface TmdbDetail {
   type: TmdbMediaType;
   title: string;
   originalTitle: string;
+  originalLanguage?: string;
   tagline?: string;
   overview: string;
   year?: string;
@@ -181,6 +183,7 @@ interface RawMedia {
   name?: string;
   original_title?: string;
   original_name?: string;
+  original_language?: string;
   poster_path?: string | null;
   backdrop_path?: string | null;
   release_date?: string;
@@ -199,6 +202,7 @@ function mapCard(r: RawMedia, fallbackType: TmdbMediaType): TmdbCard {
     type,
     title: r.title || r.name || "İsimsiz",
     originalTitle: r.original_title || r.original_name,
+    originalLanguage: r.original_language,
     year: date ? date.slice(0, 4) : undefined,
     poster: tmdbImg(r.poster_path, "w342"),
     backdrop: tmdbImg(r.backdrop_path, "w780"),
@@ -299,6 +303,7 @@ export async function tmdbDetail(type: TmdbMediaType, id: number): Promise<TmdbD
     type,
     title: data.title || data.name || "İsimsiz",
     originalTitle: data.original_title || data.original_name || data.title || data.name || "",
+    originalLanguage: data.original_language,
     tagline: data.tagline,
     overview: data.overview || "",
     year: date ? date.slice(0, 4) : undefined,

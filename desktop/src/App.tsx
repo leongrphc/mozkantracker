@@ -310,6 +310,7 @@ export function App() {
     setPlayReq({
       title: card.title,
       originalTitle: card.originalTitle,
+      originalLanguage: card.originalLanguage,
       tmdbId: card.id,
       mediaType: card.type,
       season: card.type === "tv" ? (prog?.season ?? 1) : undefined,

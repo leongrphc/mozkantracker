@@ -1,5 +1,6 @@
-import { Upload } from "lucide-react";
-import { useRef } from "react";
+import { Loader2, Search, Upload } from "lucide-react";
+import { useRef, useState } from "react";
+import type { OnlineSubtitle } from "@/lib/online-subs";
 import type {
   AudioPref,
   SubtitleBg,
@@ -9,6 +10,9 @@ import type {
 interface PlayerSettingsMenuProps {
   audioPref: AudioPref;
   onAudioPrefChange: (pref: AudioPref) => void;
+  audioTracks: { index: number; label: string }[];
+  activeAudioTrack: number;
+  onAudioTrackChange: (trackIdx: number) => void;
   levels: { index: number; height: number }[];
   activeLevel: number;
   onQualityChange: (levelIdx: number) => void;
@@ -18,6 +22,9 @@ interface PlayerSettingsMenuProps {
   externalSubName: string | null;
   onUploadExternalSub: (file: File) => void;
   onClearExternalSub: () => void;
+  canSearchOnlineSub: boolean;
+  onSearchOnlineSub: (lang: string) => Promise<OnlineSubtitle[]>;
+  onSelectOnlineSub: (sub: OnlineSubtitle) => void;
   subSize: SubtitleSize;
   onSubSizeChange: (size: SubtitleSize) => void;
   subBg: SubtitleBg;
@@ -31,6 +38,9 @@ interface PlayerSettingsMenuProps {
 export function PlayerSettingsMenu({
   audioPref,
   onAudioPrefChange,
+  audioTracks,
+  activeAudioTrack,
+  onAudioTrackChange,
   levels,
   activeLevel,
   onQualityChange,
@@ -40,6 +50,9 @@ export function PlayerSettingsMenu({
   externalSubName,
   onUploadExternalSub,
   onClearExternalSub,
+  canSearchOnlineSub,
+  onSearchOnlineSub,
+  onSelectOnlineSub,
   subSize,
   onSubSizeChange,
   subBg,
@@ -50,9 +63,22 @@ export function PlayerSettingsMenu({
   onSleepMinChange,
 }: PlayerSettingsMenuProps) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const [onlineLang, setOnlineLang] = useState("tr");
+  const [onlineSearching, setOnlineSearching] = useState(false);
+  const [onlineResults, setOnlineResults] = useState<OnlineSubtitle[] | null>(null);
+
+  const runOnlineSearch = async () => {
+    setOnlineSearching(true);
+    try {
+      const list = await onSearchOnlineSub(onlineLang);
+      setOnlineResults(list);
+    } finally {
+      setOnlineSearching(false);
+    }
+  };
 
   return (
-    <div className="absolute bottom-20 right-5 z-30 w-76 space-y-3 rounded-2xl border border-line bg-surface/95 p-4 text-xs shadow-2xl backdrop-blur">
+    <div className="absolute bottom-20 right-5 z-30 max-h-[75vh] w-80 space-y-3 overflow-y-auto rounded-2xl border border-line bg-surface/95 p-4 text-xs shadow-2xl backdrop-blur">
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
           Ses / Altyazı Önceliği
@@ -60,9 +86,9 @@ export function PlayerSettingsMenu({
         <div className="mt-1.5 grid grid-cols-3 gap-1">
           {(
             [
-              ["any", "Varsayılan"],
               ["sub", "Altyazı"],
               ["dub", "Dublaj"],
+              ["any", "Varsayılan"],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -80,6 +106,25 @@ export function PlayerSettingsMenu({
           ))}
         </div>
       </div>
+
+      {audioTracks.length > 1 && (
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+            Ses Kanalı
+          </p>
+          <select
+            value={activeAudioTrack}
+            onChange={(e) => onAudioTrackChange(Number(e.target.value))}
+            className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-fg"
+          >
+            {audioTracks.map((t) => (
+              <option key={t.index} value={t.index}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {levels.length > 0 && (
         <div>
@@ -161,6 +206,62 @@ export function PlayerSettingsMenu({
         {externalSubName && (
           <p className="truncate text-[11px] text-accent">Yüklü: {externalSubName}</p>
         )}
+
+        {canSearchOnlineSub && (
+          <div className="space-y-1.5 pt-1">
+            <div className="flex items-center gap-1.5">
+              <select
+                value={onlineLang}
+                onChange={(e) => setOnlineLang(e.target.value)}
+                className="rounded-lg border border-line bg-surface-2 px-2 py-1 text-[11px] text-fg"
+              >
+                <option value="tr">Türkçe</option>
+                <option value="en">İngilizce</option>
+                <option value="de">Almanca</option>
+                <option value="fr">Fransızca</option>
+                <option value="es">İspanyolca</option>
+              </select>
+              <button
+                type="button"
+                disabled={onlineSearching}
+                onClick={() => void runOnlineSearch()}
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-[11px] text-fg hover:border-accent disabled:opacity-60"
+              >
+                {onlineSearching ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Search className="h-3 w-3 text-accent" />
+                )}
+                Online Altyazı Ara
+              </button>
+            </div>
+            {onlineResults !== null && (
+              <div className="max-h-28 space-y-1 overflow-y-auto rounded-lg border border-line/70 bg-bg/60 p-1.5">
+                {onlineResults.length === 0 ? (
+                  <p className="py-1 text-center text-[11px] text-muted">Altyazı bulunamadı.</p>
+                ) : (
+                  onlineResults.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectOnlineSub(item)}
+                      className="flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-[11px] hover:bg-surface-2"
+                    >
+                      <span className="truncate text-fg">
+                        {item.label} · {item.source}
+                      </span>
+                      {item.hearingImpaired && (
+                        <span className="shrink-0 rounded bg-surface-2 px-1 text-[10px] text-muted">
+                          HI
+                        </span>
+                      )}
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {hasSubtitles && (
@@ -216,7 +317,7 @@ export function PlayerSettingsMenu({
           </div>
 
           <div className="flex items-center justify-between">
-            <span className="text-muted">Altyazı Senkron</span>
+            <span className="text-muted">Altyazı Senkron (G/H)</span>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -225,7 +326,7 @@ export function PlayerSettingsMenu({
               >
                 -0.5s
               </button>
-              <span className="w-11 text-center tabular-nums text-accent">
+              <span className="w-12 text-center tabular-nums text-accent">
                 {subOffset > 0 ? `+${subOffset}s` : `${subOffset}s`}
               </span>
               <button

@@ -22,6 +22,7 @@ const GROUPS = [
       { key: "← / →", desc: "10 saniye geri / ileri sar" },
       { key: "↑ / ↓", desc: "Ses seviyesini artır / azalt" },
       { key: "C", desc: "Altyazıyı aç / kapat" },
+      { key: "G / H", desc: "Altyazı senkronunu 0.25s geri / ileri al" },
       { key: "F", desc: "Tam ekran aç / kapat" },
       { key: "M", desc: "Sesi kapat / aç" },
       { key: "Çift Tık", desc: "Video alanında tam ekran" },

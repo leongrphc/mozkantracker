@@ -21,21 +21,31 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  fetchOnlineSubtitleVtt,
+  searchOnlineSubtitles,
+  type OnlineSubtitle,
+} from "@/lib/online-subs";
 import {
   getAudioPref,
+  getMediaLangMemory,
   getSubtitleBg,
   getSubtitleLangPref,
   getSubtitleSize,
   markSourceFailed,
   markSourceWorking,
+  pickBestAudioTrackIndex,
   pickBestSubtitleIndex,
   setAudioPref,
+  setMediaLangMemory,
   setSubtitleBg,
   setSubtitleSize,
   sortSources,
+  subtitleTrackMatchesLang,
   type AudioPref,
   type SubtitleBg,
+  type SubtitleLangPref,
   type SubtitleSize,
 } from "@/lib/player-prefs";
 import {
@@ -44,6 +54,7 @@ import {
   playableSources,
   type ScraperMediaItem,
   type StreamVariant,
+  type SubtitleTrack,
 } from "@/lib/tauri-api";
 import type { TmdbMediaType } from "@/lib/tmdb";
 import {
@@ -59,6 +70,7 @@ import { SubtitleOverlay } from "./player/SubtitleOverlay";
 export interface PlayRequest {
   title: string;
   originalTitle?: string;
+  originalLanguage?: string;
   tmdbId?: number;
   mediaType?: TmdbMediaType;
   season?: number;
@@ -105,6 +117,10 @@ export function HlsPlayerModal({
   onClose,
   onSwitchRequest,
 }: HlsPlayerModalProps) {
+  const mediaKey =
+    request.tmdbId && request.mediaType ? `${request.mediaType}:${request.tmdbId}` : null;
+  const mediaMem = useMemo(() => getMediaLangMemory(mediaKey), [mediaKey]);
+
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -139,11 +155,17 @@ export function HlsPlayerModal({
   const [osd, setOsd] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
-  // Kalite, hız, altyazı ve tercihler
+  // Kalite, ses, hız, altyazı ve tercihler
   const [levels, setLevels] = useState<{ index: number; height: number }[]>([]);
   const [activeLevel, setActiveLevel] = useState<number>(-1);
+  const [audioTracks, setAudioTracks] = useState<{ index: number; label: string }[]>([]);
+  const [activeAudioTrack, setActiveAudioTrack] = useState<number>(0);
+  const [hlsSubTracks, setHlsSubTracks] = useState<SubtitleTrack[]>([]);
+  const [hlsCues, setHlsCues] = useState<SubtitleCue[]>([]);
   const [playbackRate, setPlaybackRate] = useState(1);
-  const [audioPref, setAudioPrefState] = useState<AudioPref>(getAudioPref);
+  const [audioPref, setAudioPrefState] = useState<AudioPref>(
+    () => mediaMem?.audioPref ?? getAudioPref(),
+  );
   const [activeSub, setActiveSub] = useState<number>(0);
   const [cues, setCues] = useState<SubtitleCue[]>([]);
   const [externalSub, setExternalSub] = useState<{ name: string; cues: SubtitleCue[] } | null>(null);
@@ -156,6 +178,10 @@ export function HlsPlayerModal({
   const [autoNextSec, setAutoNextSec] = useState<number | null>(null);
 
   const activeSource = sources[activeIdx] ?? null;
+  const combinedSubtitles = useMemo(
+    () => [...(activeSource?.subtitles ?? []), ...hlsSubTracks],
+    [activeSource, hlsSubTracks],
+  );
   const nextEp = request.nextEpisode ?? inferredNext;
   const showNextBanner =
     Boolean(nextEp && onSwitchRequest) &&
@@ -189,6 +215,9 @@ export function HlsPlayerModal({
       setAutoNextSec(null);
       matchIdxRef.current = idx;
       setMatchIdx(idx);
+
+      const effectiveAudio =
+        request.originalLanguage === "tr" ? "dub" : audioPref;
 
       const tryFailoverOrError = (fallbackMessage: string) => {
         const list = matchesRef.current;
@@ -224,7 +253,7 @@ export function HlsPlayerModal({
             setInferredNext({ season: nxt.season, episode: nxt.episode, title: nxt.title });
           }
           const stream = await desktopApi.episodeStream(detailed, ep, forceRefresh);
-          const list = sortSources(playableSources(stream), audioPref);
+          const list = sortSources(playableSources(stream), effectiveAudio);
           if (!list.length) {
             tryFailoverOrError("Çalışan bir video akışı bulunamadı.");
             return;
@@ -234,7 +263,7 @@ export function HlsPlayerModal({
         } else {
           setStatus(`${matched.providerName} · ${matched.title} akışları çözülüyor…`);
           const stream = await desktopApi.movieStream(matched, forceRefresh);
-          const list = sortSources(playableSources(stream), audioPref);
+          const list = sortSources(playableSources(stream), effectiveAudio);
           if (!list.length) {
             tryFailoverOrError("Çalışan bir video akışı bulunamadı.");
             return;
@@ -356,6 +385,10 @@ export function HlsPlayerModal({
 
     setLevels([]);
     setActiveLevel(-1);
+    setAudioTracks([]);
+    setActiveAudioTrack(0);
+    setHlsSubTracks([]);
+    setHlsCues([]);
     setSubOffset(0);
 
     const url = activeSource.streamUrl;
@@ -392,6 +425,7 @@ export function HlsPlayerModal({
         enableWorker: true,
       });
       hlsRef.current = hls;
+      hls.subtitleDisplay = false;
       hls.loadSource(url);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
@@ -406,13 +440,31 @@ export function HlsPlayerModal({
       });
       hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_evt, data) => {
         if (!data.audioTracks.length) return;
-        const pref = getAudioPref();
-        if (pref === "any") return;
-        const idx = data.audioTracks.findIndex((t) => {
-          const text = `${t.name} ${t.lang ?? ""}`.toLocaleLowerCase("tr-TR");
-          return pref === "dub" ? /\btr\b|türk|turk/.test(text) : !/\btr\b|türk|turk/.test(text);
-        });
-        if (idx >= 0) hls.audioTrack = idx;
+        const mapped = data.audioTracks.map((t, index) => ({
+          index,
+          label: t.name || t.lang || `Ses ${index + 1}`,
+        }));
+        setAudioTracks(mapped);
+        const idx = pickBestAudioTrackIndex(
+          data.audioTracks,
+          mediaMem?.audioPref ?? getAudioPref(),
+          request.originalLanguage,
+        );
+        if (idx >= 0) {
+          hls.audioTrack = idx;
+          setActiveAudioTrack(idx);
+        } else {
+          setActiveAudioTrack(hls.audioTrack >= 0 ? hls.audioTrack : 0);
+        }
+      });
+      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_evt, data) => {
+        const mapped: SubtitleTrack[] = data.subtitleTracks.map((t, idx) => ({
+          file: `hls:${idx}`,
+          label: t.name || t.lang || `Gömülü ${idx + 1}`,
+          language: t.lang ?? "",
+          default: Boolean(t.default),
+        }));
+        setHlsSubTracks(mapped);
       });
       hls.on(Hls.Events.ERROR, (_evt, data) => {
         if (data.fatal) handleFatalFailure();
@@ -437,21 +489,118 @@ export function HlsPlayerModal({
         hlsRef.current = null;
       }
     };
-  }, [activeSource, activeIdx, sources.length, request.resumeAt, loadForMatch]);
+  }, [
+    activeSource,
+    activeIdx,
+    sources.length,
+    request.resumeAt,
+    request.originalLanguage,
+    mediaMem?.audioPref,
+    loadForMatch,
+  ]);
 
+  // Kaynak ve gömülü altyazılar güncellendiğinde en uygun altyazıyı seç + gerekirse online yedek çek
   useEffect(() => {
-    const subs = activeSource?.subtitles ?? [];
-    const best = pickBestSubtitleIndex(subs, getSubtitleLangPref());
+    const desiredLang = mediaMem?.subLang ?? getSubtitleLangPref();
+    const best = pickBestSubtitleIndex(
+      combinedSubtitles,
+      desiredLang,
+      request.originalLanguage,
+      !mediaMem?.subLang,
+    );
     setActiveSub(best);
     if (best >= 0) lastSubIdxRef.current = best;
-  }, [activeSource]);
 
+    const hasDesiredTrack =
+      desiredLang === "off" ||
+      (request.originalLanguage === "tr" && desiredLang === "tr" && !mediaMem?.subLang) ||
+      combinedSubtitles.some((s) => subtitleTrackMatchesLang(s, desiredLang));
+
+    if (
+      activeSource &&
+      !hasDesiredTrack &&
+      !externalSub &&
+      request.tmdbId &&
+      request.mediaType
+    ) {
+      let alive = true;
+      void searchOnlineSubtitles({
+        tmdbId: request.tmdbId,
+        mediaType: request.mediaType,
+        season: request.season,
+        episode: request.episode,
+        lang: desiredLang,
+      }).then(async (list) => {
+        if (!alive || !list.length) return;
+        const vtt = await fetchOnlineSubtitleVtt(list[0].vttUrl);
+        if (!alive || !vtt) return;
+        const parsed = parseSubtitleText(vtt);
+        if (parsed.length > 0) {
+          setExternalSub({ name: `${list[0].label} (Online)`, cues: parsed });
+        }
+      });
+      return () => {
+        alive = false;
+      };
+    }
+  }, [
+    activeSource,
+    combinedSubtitles,
+    mediaMem?.subLang,
+    request.originalLanguage,
+    request.tmdbId,
+    request.mediaType,
+    request.season,
+    request.episode,
+    externalSub,
+  ]);
+
+  // Seçili altyazı harici VTT ise indir, HLS gömülü ise textTracks üzerinden oku
   useEffect(() => {
-    const sub = activeSub >= 0 ? activeSource?.subtitles[activeSub] : null;
+    const sub = activeSub >= 0 ? combinedSubtitles[activeSub] : null;
     if (!sub?.file) {
       setCues([]);
+      setHlsCues([]);
+      if (hlsRef.current) hlsRef.current.subtitleTrack = -1;
       return;
     }
+
+    if (sub.file.startsWith("hls:")) {
+      setCues([]);
+      const hlsIdx = Number(sub.file.slice(4));
+      if (hlsRef.current && Number.isFinite(hlsIdx)) {
+        hlsRef.current.subtitleTrack = hlsIdx;
+      }
+      const video = videoRef.current;
+      if (!video) return;
+      const syncTextTracks = () => {
+        const tracks = video.textTracks;
+        for (let i = 0; i < tracks.length; i++) {
+          const t = tracks[i];
+          if (i === hlsIdx) {
+            t.mode = "hidden";
+            const list: SubtitleCue[] = [];
+            if (t.cues) {
+              for (let c = 0; c < t.cues.length; c++) {
+                const cue = t.cues[c] as VTTCue;
+                if (cue.text) {
+                  list.push({ start: cue.startTime, end: cue.endTime, text: cue.text });
+                }
+              }
+            }
+            setHlsCues(list);
+          } else {
+            t.mode = "disabled";
+          }
+        }
+      };
+      syncTextTracks();
+      const timer = window.setInterval(syncTextTracks, 1000);
+      return () => window.clearInterval(timer);
+    }
+
+    if (hlsRef.current) hlsRef.current.subtitleTrack = -1;
+    setHlsCues([]);
     const ctrl = new AbortController();
     fetch(sub.file, { signal: ctrl.signal })
       .then((res) => (res.ok ? res.text() : ""))
@@ -462,9 +611,9 @@ export function HlsPlayerModal({
         if (!ctrl.signal.aborted) setCues([]);
       });
     return () => ctrl.abort();
-  }, [activeSub, activeSource]);
+  }, [activeSub, combinedSubtitles]);
 
-  const activeCues = externalSub ? externalSub.cues : cues;
+  const activeCues = externalSub ? externalSub.cues : hlsCues.length ? hlsCues : cues;
   const activeSubtitleText =
     externalSub || activeSub >= 0 ? cueAt(activeCues, currentTime - subOffset) : "";
 
@@ -621,10 +770,11 @@ export function HlsPlayerModal({
         if (externalSub) {
           setExternalSub(null);
           flashOsd("Harici altyazı kapatıldı");
-        } else if (activeSource?.subtitles.length) {
+        } else if (combinedSubtitles.length) {
           if (activeSub >= 0) {
             lastSubIdxRef.current = activeSub;
             setActiveSub(-1);
+            setMediaLangMemory(mediaKey, { subLang: "off" });
             flashOsd("Altyazı Kapalı");
           } else {
             const restore = lastSubIdxRef.current >= 0 ? lastSubIdxRef.current : 0;
@@ -633,6 +783,18 @@ export function HlsPlayerModal({
           }
         }
         pokeControls();
+      } else if (e.key.toLowerCase() === "g") {
+        setSubOffset((o) => {
+          const next = Math.round((o - 0.25) * 100) / 100;
+          flashOsd(`Altyazı Senkron: ${next > 0 ? `+${next}s` : `${next}s`}`);
+          return next;
+        });
+      } else if (e.key.toLowerCase() === "h") {
+        setSubOffset((o) => {
+          const next = Math.round((o + 0.25) * 100) / 100;
+          flashOsd(`Altyazı Senkron: ${next > 0 ? `+${next}s` : `${next}s`}`);
+          return next;
+        });
       } else if (e.key.toLowerCase() === "f") {
         toggleFullscreen();
       } else if (e.key.toLowerCase() === "m") {
@@ -653,8 +815,9 @@ export function HlsPlayerModal({
     pokeControls,
     flashOsd,
     externalSub,
-    activeSource,
+    combinedSubtitles.length,
     activeSub,
+    mediaKey,
   ]);
 
   const handleTimeUpdate = () => {
@@ -729,14 +892,43 @@ export function HlsPlayerModal({
     }
   };
 
+  const handleSelectOnlineSub = async (sub: OnlineSubtitle) => {
+    const vtt = await fetchOnlineSubtitleVtt(sub.vttUrl);
+    if (!vtt) {
+      flashOsd("Altyazı indirilemedi");
+      return;
+    }
+    const parsed = parseSubtitleText(vtt);
+    if (!parsed.length) {
+      flashOsd("Altyazı boş");
+      return;
+    }
+    setExternalSub({ name: `${sub.label} (${sub.source})`, cues: parsed });
+    const langCode = sub.language.toLowerCase().slice(0, 2);
+    if (langCode === "tr" || langCode === "en" || langCode === "de" || langCode === "fr" || langCode === "es") {
+      setMediaLangMemory(mediaKey, { subLang: langCode as SubtitleLangPref });
+    }
+    flashOsd(`Altyazı yüklendi: ${sub.label}`);
+  };
+
   const handleQualityChange = (levelIdx: number) => {
     setActiveLevel(levelIdx);
     if (hlsRef.current) hlsRef.current.currentLevel = levelIdx;
   };
 
+  const handleAudioTrackChange = (trackIdx: number) => {
+    setActiveAudioTrack(trackIdx);
+    if (hlsRef.current) hlsRef.current.audioTrack = trackIdx;
+    const label = audioTracks.find((t) => t.index === trackIdx)?.label ?? "";
+    const inferredPref: AudioPref = /\btr\b|türk|turk/i.test(label) ? "dub" : "sub";
+    setMediaLangMemory(mediaKey, { audioPref: inferredPref });
+    if (label) flashOsd(`Ses: ${label}`);
+  };
+
   const handleAudioPrefChange = (pref: AudioPref) => {
     setAudioPrefState(pref);
     setAudioPref(pref);
+    setMediaLangMemory(mediaKey, { audioPref: pref });
     setSources((prev) => sortSources(prev, pref));
     setActiveIdx(0);
   };
@@ -996,6 +1188,9 @@ export function HlsPlayerModal({
           <PlayerSettingsMenu
             audioPref={audioPref}
             onAudioPrefChange={handleAudioPrefChange}
+            audioTracks={audioTracks}
+            activeAudioTrack={activeAudioTrack}
+            onAudioTrackChange={handleAudioTrackChange}
             levels={levels}
             activeLevel={activeLevel}
             onQualityChange={handleQualityChange}
@@ -1004,16 +1199,27 @@ export function HlsPlayerModal({
               setPlaybackRate(rate);
               flashOsd(`Hız ${rate}x`);
             }}
-            hasSubtitles={Boolean(externalSub || activeSource?.subtitles.length)}
+            hasSubtitles={Boolean(externalSub || combinedSubtitles.length)}
             externalSubName={externalSub?.name ?? null}
             onUploadExternalSub={(file) => void loadExternalSubtitleFile(file)}
             onClearExternalSub={() => setExternalSub(null)}
+            canSearchOnlineSub={Boolean(request.tmdbId && request.mediaType)}
+            onSearchOnlineSub={(lang) =>
+              searchOnlineSubtitles({
+                tmdbId: request.tmdbId!,
+                mediaType: request.mediaType!,
+                season: request.season,
+                episode: request.episode,
+                lang,
+              })
+            }
+            onSelectOnlineSub={(sub) => void handleSelectOnlineSub(sub)}
             subSize={subSize}
             onSubSizeChange={handleSubSizeChange}
             subBg={subBg}
             onSubBgChange={handleSubBgChange}
             subOffset={subOffset}
-            onSubOffsetDelta={(d) => setSubOffset((o) => Math.round((o + d) * 10) / 10)}
+            onSubOffsetDelta={(d) => setSubOffset((o) => Math.round((o + d) * 100) / 100)}
             sleepMin={sleepMin}
             onSleepMinChange={setSleepMin}
           />
@@ -1149,7 +1355,22 @@ export function HlsPlayerModal({
                 </button>
               )}
 
-              {activeSource && activeSource.subtitles.length > 0 && !externalSub && (
+              {audioTracks.length > 1 && (
+                <select
+                  value={activeAudioTrack}
+                  onChange={(e) => handleAudioTrackChange(Number(e.target.value))}
+                  className="max-w-[130px] rounded-lg border border-line bg-surface/80 px-2 py-1 text-xs text-fg focus:outline-none"
+                  title="Ses dili"
+                >
+                  {audioTracks.map((t) => (
+                    <option key={t.index} value={t.index}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {combinedSubtitles.length > 0 && !externalSub && (
                 <div className="flex items-center gap-1 rounded-lg border border-line bg-surface/80 px-2 py-1 text-xs">
                   <Subtitles className="h-3.5 w-3.5 text-accent" />
                   <select
@@ -1157,12 +1378,21 @@ export function HlsPlayerModal({
                     onChange={(e) => {
                       const val = Number(e.target.value);
                       setActiveSub(val);
-                      if (val >= 0) lastSubIdxRef.current = val;
+                      if (val >= 0) {
+                        lastSubIdxRef.current = val;
+                        const sub = combinedSubtitles[val];
+                        const lang = sub?.language.toLowerCase().slice(0, 2);
+                        if (lang === "tr" || lang === "en" || lang === "de" || lang === "fr" || lang === "es") {
+                          setMediaLangMemory(mediaKey, { subLang: lang });
+                        }
+                      } else {
+                        setMediaLangMemory(mediaKey, { subLang: "off" });
+                      }
                     }}
                     className="bg-transparent text-xs text-fg focus:outline-none"
                   >
                     <option value={-1}>Kapalı</option>
-                    {activeSource.subtitles.map((sub, i) => (
+                    {combinedSubtitles.map((sub, i) => (
                       <option key={`${sub.file}-${i}`} value={i}>
                         {sub.label || sub.language || `Altyazı ${i + 1}`}
                       </option>

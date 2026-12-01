@@ -291,6 +291,7 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                     onPlay({
                       title: detail.title,
                       originalTitle: detail.originalTitle,
+                      originalLanguage: detail.originalLanguage,
                       tmdbId: detail.id,
                       mediaType: detail.type,
                       season: detail.type === "tv" ? (savedProgress?.season ?? 1) : undefined,
@@ -592,6 +593,7 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                           onPlay({
                             title: detail.title,
                             originalTitle: detail.originalTitle,
+                            originalLanguage: detail.originalLanguage,
                             tmdbId: detail.id,
                             mediaType: "tv",
                             season: ep.season_number,

@@ -4,20 +4,39 @@ export type AudioPref = "any" | "sub" | "dub";
 export type SubtitleLangPref = "tr" | "en" | "de" | "fr" | "es" | "auto" | "off";
 export type SubtitleSize = "sm" | "md" | "lg" | "xl";
 export type SubtitleBg = "dark" | "soft" | "transparent";
+export type PlaybackProfile = "orig_tr" | "tr_dub" | "orig_en" | "dual_tr_en" | "custom";
+
+export interface MediaLangMemory {
+  audioPref?: AudioPref;
+  subLang?: SubtitleLangPref;
+  secondarySubLang?: SubtitleLangPref;
+}
 
 const AUDIO_KEY = "mozkantracker.desktop.audio_pref";
 const SUB_LANG_KEY = "mozkantracker.desktop.sub_lang_pref";
+const SECONDARY_SUB_KEY = "mozkantracker.desktop.secondary_sub_lang";
 const SUB_SIZE_KEY = "mozkantracker.desktop.sub_size";
 const SUB_BG_KEY = "mozkantracker.desktop.sub_bg";
+const MEDIA_MEM_KEY = "mozkantracker.desktop.media_lang_memory";
 const DISABLED_PROVIDERS_KEY = "mozkantracker.desktop.disabled_providers";
 const MINIMIZE_TRAY_KEY = "mozkantracker.desktop.minimize_to_tray";
 const HEALTH_KEY = "mozkantracker.desktop.source_health";
 const FAIL_TTL_MS = 2 * 60 * 60 * 1000;
 
+export const PLAYBACK_PROFILE_OPTIONS: {
+  id: Exclude<PlaybackProfile, "custom">;
+  label: string;
+}[] = [
+  { id: "orig_tr", label: "Orijinal + TR Altyazı" },
+  { id: "tr_dub", label: "Türkçe Dublaj" },
+  { id: "orig_en", label: "Orijinal + EN Altyazı" },
+  { id: "dual_tr_en", label: "Çift Altyazı (TR + EN)" },
+];
+
 export const AUDIO_PREF_OPTIONS: { value: AudioPref; label: string }[] = [
-  { value: "any", label: "Otomatik (En İyi Kaynak)" },
   { value: "sub", label: "Orijinal Dil (Altyazılı)" },
   { value: "dub", label: "Türkçe Dublaj" },
+  { value: "any", label: "Otomatik (En İyi Kaynak)" },
 ];
 
 export const SUBTITLE_LANG_OPTIONS: { value: SubtitleLangPref; label: string }[] = [
@@ -32,15 +51,14 @@ export const SUBTITLE_LANG_OPTIONS: { value: SubtitleLangPref; label: string }[]
 
 export function getAudioPref(): AudioPref {
   const v = localStorage.getItem(AUDIO_KEY);
-  return v === "sub" || v === "dub" ? v : "any";
+  return v === "any" || v === "dub" ? v : "sub";
 }
 
 export function setAudioPref(pref: AudioPref) {
   localStorage.setItem(AUDIO_KEY, pref);
 }
 
-export function getSubtitleLangPref(): SubtitleLangPref {
-  const v = localStorage.getItem(SUB_LANG_KEY);
+function parseSubLang(v: string | null, fallback: SubtitleLangPref): SubtitleLangPref {
   if (
     v === "tr" ||
     v === "en" ||
@@ -52,26 +70,151 @@ export function getSubtitleLangPref(): SubtitleLangPref {
   ) {
     return v;
   }
-  return "tr";
+  return fallback;
+}
+
+export function getSubtitleLangPref(): SubtitleLangPref {
+  return parseSubLang(localStorage.getItem(SUB_LANG_KEY), "tr");
 }
 
 export function setSubtitleLangPref(pref: SubtitleLangPref) {
   localStorage.setItem(SUB_LANG_KEY, pref);
 }
 
+export function getSecondarySubLangPref(): SubtitleLangPref {
+  return parseSubLang(localStorage.getItem(SECONDARY_SUB_KEY), "off");
+}
+
+export function setSecondarySubLangPref(pref: SubtitleLangPref) {
+  localStorage.setItem(SECONDARY_SUB_KEY, pref);
+}
+
+export function getPlaybackProfile(): PlaybackProfile {
+  const audio = getAudioPref();
+  const sub = getSubtitleLangPref();
+  const sec = getSecondarySubLangPref();
+  if (audio === "sub" && sub === "tr" && sec === "off") return "orig_tr";
+  if (audio === "dub" && sub === "off" && sec === "off") return "tr_dub";
+  if (audio === "sub" && sub === "en" && sec === "off") return "orig_en";
+  if (audio === "sub" && sub === "tr" && sec === "en") return "dual_tr_en";
+  return "custom";
+}
+
+export function applyPlaybackProfile(profile: Exclude<PlaybackProfile, "custom">) {
+  if (profile === "orig_tr") {
+    setAudioPref("sub");
+    setSubtitleLangPref("tr");
+    setSecondarySubLangPref("off");
+  } else if (profile === "tr_dub") {
+    setAudioPref("dub");
+    setSubtitleLangPref("off");
+    setSecondarySubLangPref("off");
+  } else if (profile === "orig_en") {
+    setAudioPref("sub");
+    setSubtitleLangPref("en");
+    setSecondarySubLangPref("off");
+  } else {
+    setAudioPref("sub");
+    setSubtitleLangPref("tr");
+    setSecondarySubLangPref("en");
+  }
+}
+
+function readMediaMemMap(): Record<string, MediaLangMemory> {
+  try {
+    const raw = localStorage.getItem(MEDIA_MEM_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, MediaLangMemory>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getMediaLangMemory(mediaKey: string | null | undefined): MediaLangMemory | null {
+  if (!mediaKey) return null;
+  return readMediaMemMap()[mediaKey] ?? null;
+}
+
+export function setMediaLangMemory(mediaKey: string | null | undefined, patch: MediaLangMemory) {
+  if (!mediaKey) return;
+  const map = readMediaMemMap();
+  const next = { ...map[mediaKey], ...patch };
+  delete map[mediaKey];
+  map[mediaKey] = next;
+  const entries = Object.entries(map);
+  const trimmed = entries.length > 100 ? Object.fromEntries(entries.slice(-100)) : map;
+  localStorage.setItem(MEDIA_MEM_KEY, JSON.stringify(trimmed));
+}
+
 const LANG_MATCHERS: Record<Exclude<SubtitleLangPref, "auto" | "off">, RegExp> = {
-  tr: /\btr\b|türk|turk/i,
-  en: /\ben\b|eng|ingiliz|english/i,
-  de: /\bde\b|ger|deu|almanca|german/i,
-  fr: /\bfr\b|fre|fra|fransız|french/i,
-  es: /\bes\b|spa|ispanyol|spanish/i,
+  tr: /\btr\b|türk|turk|\btur\b/i,
+  en: /\ben\b|\beng\b|ingiliz|english/i,
+  de: /\bde\b|\bger\b|\bdeu\b|almanca|german/i,
+  fr: /\bfr\b|\bfre\b|\bfra\b|fransız|french/i,
+  es: /\bes\b|\bspa\b|ispanyol|spanish/i,
 };
+
+const AUDIO_ISO_MATCHERS: Record<string, RegExp> = {
+  tr: /\btr\b|\btur\b|türk|turk/i,
+  en: /\ben\b|\beng\b|english|ingiliz/i,
+  ja: /\bja\b|\bjpn\b|japanese|japon/i,
+  ko: /\bko\b|\bkor\b|korean|kore/i,
+  es: /\bes\b|\bspa\b|spanish|ispanyol/i,
+  fr: /\bfr\b|\bfre\b|\bfra\b|french|fransız/i,
+  de: /\bde\b|\bger\b|\bdeu\b|german|alman/i,
+  it: /\bit\b|\bita\b|italian|italyan/i,
+  ru: /\bru\b|\brus\b|russian|rus/i,
+};
+
+export function pickBestAudioTrackIndex(
+  tracks: { name?: string; lang?: string }[],
+  pref: AudioPref,
+  originalLanguage?: string,
+): number {
+  if (!tracks.length) return -1;
+  const textOf = (t: { name?: string; lang?: string }) =>
+    `${t.name ?? ""} ${t.lang ?? ""}`.toLocaleLowerCase("tr-TR");
+  const isTr = (t: { name?: string; lang?: string }) => AUDIO_ISO_MATCHERS.tr.test(textOf(t));
+
+  if (originalLanguage === "tr" || pref === "dub") {
+    const trIdx = tracks.findIndex(isTr);
+    if (trIdx >= 0) return trIdx;
+    return -1;
+  }
+
+  if (pref === "sub") {
+    const origRe = originalLanguage ? AUDIO_ISO_MATCHERS[originalLanguage.toLowerCase()] : undefined;
+    if (origRe) {
+      const idx = tracks.findIndex((t) => origRe.test(textOf(t)));
+      if (idx >= 0) return idx;
+    }
+    const enIdx = tracks.findIndex((t) => AUDIO_ISO_MATCHERS.en.test(textOf(t)));
+    if (enIdx >= 0) return enIdx;
+    const origWord = tracks.findIndex((t) => /orig|orijinal/i.test(textOf(t)));
+    if (origWord >= 0) return origWord;
+    const nonTr = tracks.findIndex((t) => !isTr(t));
+    if (nonTr >= 0) return nonTr;
+  }
+
+  return -1;
+}
+
+export function subtitleTrackMatchesLang(
+  track: SubtitleTrack,
+  lang: SubtitleLangPref,
+): boolean {
+  if (lang === "off") return false;
+  if (lang === "auto") return true;
+  return LANG_MATCHERS[lang].test(`${track.label} ${track.language}`);
+}
 
 export function pickBestSubtitleIndex(
   subs: SubtitleTrack[],
   pref = getSubtitleLangPref(),
+  originalLanguage?: string,
+  skipForNative = false,
 ): number {
   if (!subs.length || pref === "off") return -1;
+  if (skipForNative && originalLanguage === "tr" && pref === "tr") return -1;
 
   const isForced = (s: SubtitleTrack) => /forced|zorunlu/i.test(s.label);
   const textOf = (s: SubtitleTrack) => `${s.label} ${s.language}`;
