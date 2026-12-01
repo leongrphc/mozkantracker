@@ -6,8 +6,6 @@
 //! POST eder. Uç tek bir aktarımı kabul eder, PIN yanlışsa reddeder ve 10
 //! dakika sonra kendiliğinden kapanır.
 
-use std::collections::hash_map::RandomState;
-use std::hash::{BuildHasher, Hasher};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::sync::Arc;
 use std::time::Duration;
@@ -56,14 +54,9 @@ pub(crate) fn lan_ipv4() -> Result<Ipv4Addr, String> {
 }
 
 fn random_pin() -> String {
-    let mut h = RandomState::new().build_hasher();
-    h.write_u128(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos(),
-    );
-    format!("{:04}", h.finish() % 10_000)
+    let mut buf = [0u8; 4];
+    let _ = getrandom::getrandom(&mut buf);
+    format!("{:04}", u32::from_le_bytes(buf) % 10_000)
 }
 
 async fn accept(

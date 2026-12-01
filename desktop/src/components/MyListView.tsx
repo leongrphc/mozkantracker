@@ -30,6 +30,8 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
   const [tab, setTab] = useState<string>("watching");
   const [newListName, setNewListName] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
   const [transferOpen, setTransferOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -76,11 +78,17 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
   };
 
   const handleImport = async (file: File) => {
+    setImportError(null);
+    setNotice(null);
     try {
-      const count = importTrackerJson(await file.text());
-      setNotice(`${count} içerik başarıyla geri yüklendi.`);
-    } catch {
-      setNotice("Geçersiz yedek dosyası.");
+      const count = importTrackerJson(await file.text(), importMode);
+      setNotice(
+        importMode === "merge"
+          ? `${count} içerik mevcut listeyle birleştirildi.`
+          : `${count} içerik başarıyla geri yüklendi.`,
+      );
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Geçersiz yedek dosyası.");
     }
   };
 
@@ -109,6 +117,15 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
           >
             <Download className="h-3.5 w-3.5" /> JSON İndir
           </button>
+          <select
+            value={importMode}
+            onChange={(e) => setImportMode(e.target.value as "merge" | "replace")}
+            className="rounded-xl border border-line bg-surface px-2.5 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+            title="Yedek yükleme modu"
+          >
+            <option value="merge">Birleştir</option>
+            <option value="replace">Üzerine Yaz</option>
+          </select>
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
@@ -133,6 +150,11 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
       {notice && (
         <p className="mt-3 rounded-lg border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-accent">
           {notice}
+        </p>
+      )}
+      {importError && (
+        <p className="mt-3 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
+          {importError}
         </p>
       )}
 

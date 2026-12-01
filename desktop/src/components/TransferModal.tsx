@@ -32,12 +32,12 @@ export function TransferModal({ onClose, onImported }: TransferModalProps) {
           void desktopApi.transferReceivePoll().then((payload) => {
             if (!alive || !payload) return;
             try {
-              const count = importTrackerJson(payload);
-              setMsg(`${count} içerik Wi-Fi üzerinden başarıyla alındı!`);
+              const count = importTrackerJson(payload, "merge");
+              setMsg(`${count} içerik Wi-Fi üzerinden mevcut listeyle birleştirildi!`);
               onImported(count);
               if (pollTimer) window.clearInterval(pollTimer);
-            } catch {
-              setErr("Alınan veri okunamadı.");
+            } catch (err) {
+              setErr(err instanceof Error ? err.message : "Alınan veri okunamadı.");
             }
           });
         }, 1200);

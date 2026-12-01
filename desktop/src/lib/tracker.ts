@@ -360,13 +360,206 @@ export function toggleInCustomList(
   });
 }
 
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function isStringArray(v: unknown): v is string[] {
+  return Array.isArray(v) && v.every((x) => typeof x === "string");
+}
+
+export function validateBackupPayload(raw: unknown): TrackerState {
+  if (!isPlainObject(raw)) {
+    throw new Error("Yedek dosyası geçerli bir JSON nesnesi değil.");
+  }
+  const hasKnownKey =
+    "list" in raw || "watched" in raw || "progress" in raw || "customLists" in raw;
+  if (!hasKnownKey) {
+    throw new Error("Yedek dosyası beklenen mozkantracker yapısını içermiyor.");
+  }
+
+  const cleanList: Record<string, TrackedItem> = {};
+  if (raw.list !== undefined) {
+    if (!isPlainObject(raw.list)) throw new Error("Yedekteki 'list' alanı bozuk.");
+    for (const [k, v] of Object.entries(raw.list)) {
+      if (!isPlainObject(v)) throw new Error(`Liste öğesi bozuk: ${k}`);
+      if (typeof v.id !== "number" || !Number.isFinite(v.id)) {
+        throw new Error(`Geçersiz medya kimliği: ${k}`);
+      }
+      if (v.type !== "movie" && v.type !== "tv") {
+        throw new Error(`Geçersiz medya türü: ${k}`);
+      }
+      if (typeof v.title !== "string" || !v.title.trim()) {
+        throw new Error(`Eksik başlık: ${k}`);
+      }
+      if (v.status !== "plan" && v.status !== "watching" && v.status !== "done") {
+        throw new Error(`Geçersiz izleme durumu: ${k}`);
+      }
+      cleanList[k] = {
+        id: v.id,
+        type: v.type,
+        title: v.title,
+        originalTitle: typeof v.originalTitle === "string" ? v.originalTitle : undefined,
+        year: typeof v.year === "string" ? v.year : undefined,
+        poster: typeof v.poster === "string" || v.poster === null ? v.poster : null,
+        rating: typeof v.rating === "number" && Number.isFinite(v.rating) ? v.rating : undefined,
+        runtime: typeof v.runtime === "number" && Number.isFinite(v.runtime) ? v.runtime : undefined,
+        totalEpisodes:
+          typeof v.totalEpisodes === "number" && Number.isFinite(v.totalEpisodes)
+            ? v.totalEpisodes
+            : undefined,
+        status: v.status,
+        userRating:
+          typeof v.userRating === "number" && Number.isFinite(v.userRating)
+            ? v.userRating
+            : undefined,
+        note: typeof v.note === "string" ? v.note : undefined,
+        addedAt: typeof v.addedAt === "number" && Number.isFinite(v.addedAt) ? v.addedAt : Date.now(),
+        updatedAt:
+          typeof v.updatedAt === "number" && Number.isFinite(v.updatedAt) ? v.updatedAt : Date.now(),
+      };
+    }
+  }
+
+  const cleanWatched: Record<string, string[]> = {};
+  if (raw.watched !== undefined) {
+    if (!isPlainObject(raw.watched)) throw new Error("Yedekteki 'watched' alanı bozuk.");
+    for (const [k, v] of Object.entries(raw.watched)) {
+      if (!isStringArray(v)) throw new Error(`Bölüm listesi bozuk: ${k}`);
+      cleanWatched[k] = Array.from(new Set(v));
+    }
+  }
+
+  const cleanProgress: Record<string, PlaybackProgress> = {};
+  if (raw.progress !== undefined) {
+    if (!isPlainObject(raw.progress)) throw new Error("Yedekteki 'progress' alanı bozuk.");
+    for (const [k, v] of Object.entries(raw.progress)) {
+      if (!isPlainObject(v)) throw new Error(`İlerleme kaydı bozuk: ${k}`);
+      if (
+        typeof v.position !== "number" ||
+        !Number.isFinite(v.position) ||
+        typeof v.duration !== "number" ||
+        !Number.isFinite(v.duration)
+      ) {
+        throw new Error(`Geçersiz oynatma süresi: ${k}`);
+      }
+      cleanProgress[k] = {
+        position: v.position,
+        duration: v.duration,
+        season: typeof v.season === "number" && Number.isFinite(v.season) ? v.season : undefined,
+        episode: typeof v.episode === "number" && Number.isFinite(v.episode) ? v.episode : undefined,
+        updatedAt:
+          typeof v.updatedAt === "number" && Number.isFinite(v.updatedAt) ? v.updatedAt : Date.now(),
+      };
+    }
+  }
+
+  let cleanCustomLists: CustomList[] = defaultLists();
+  if (raw.customLists !== undefined) {
+    if (!Array.isArray(raw.customLists)) throw new Error("Yedekteki 'customLists' alanı bozuk.");
+    const parsedLists: CustomList[] = [];
+    for (const entry of raw.customLists) {
+      if (!isPlainObject(entry)) throw new Error("Özel liste öğesi bozuk.");
+      if (typeof entry.id !== "string" || typeof entry.name !== "string" || !isStringArray(entry.items)) {
+        throw new Error("Özel liste alanları eksik veya hatalı.");
+      }
+      parsedLists.push({
+        id: entry.id,
+        name: entry.name,
+        items: Array.from(new Set(entry.items)),
+        createdAt:
+          typeof entry.createdAt === "number" && Number.isFinite(entry.createdAt)
+            ? entry.createdAt
+            : 0,
+      });
+    }
+    cleanCustomLists = normalize({ customLists: parsedLists }).customLists;
+  }
+
+  return {
+    list: cleanList,
+    watched: cleanWatched,
+    progress: cleanProgress,
+    customLists: cleanCustomLists,
+  };
+}
+
+function mergeStates(base: TrackerState, incoming: TrackerState): TrackerState {
+  const mergedList: Record<string, TrackedItem> = { ...base.list };
+  for (const [k, item] of Object.entries(incoming.list)) {
+    const prev = mergedList[k];
+    if (!prev || item.updatedAt >= prev.updatedAt) {
+      mergedList[k] = {
+        ...prev,
+        ...item,
+        userRating: item.userRating ?? prev?.userRating,
+        note: item.note ?? prev?.note,
+      };
+    }
+  }
+
+  const mergedWatched: Record<string, string[]> = { ...base.watched };
+  for (const [k, eps] of Object.entries(incoming.watched)) {
+    mergedWatched[k] = Array.from(new Set([...(mergedWatched[k] ?? []), ...eps]));
+  }
+
+  const mergedProgress: Record<string, PlaybackProgress> = { ...base.progress };
+  for (const [k, prog] of Object.entries(incoming.progress)) {
+    const prev = mergedProgress[k];
+    if (!prev || prog.updatedAt >= prev.updatedAt) {
+      mergedProgress[k] = prog;
+    }
+  }
+
+  const byId = new Map<string, CustomList>();
+  for (const l of base.customLists) {
+    byId.set(l.id, { ...l, items: [...l.items] });
+  }
+  for (const l of incoming.customLists) {
+    const existing = byId.get(l.id);
+    if (!existing) {
+      byId.set(l.id, { ...l, items: [...l.items] });
+    } else {
+      const seen = new Set(existing.items);
+      const union = [...existing.items];
+      for (const item of l.items) {
+        if (!seen.has(item)) {
+          seen.add(item);
+          union.push(item);
+        }
+      }
+      byId.set(l.id, { ...existing, items: union });
+    }
+  }
+
+  return {
+    list: mergedList,
+    watched: mergedWatched,
+    progress: mergedProgress,
+    customLists: Array.from(byId.values()),
+  };
+}
+
 export function exportTrackerJson(): string {
   return JSON.stringify(read(), null, 2);
 }
 
-export function importTrackerJson(raw: string): number {
-  const parsed = JSON.parse(raw) as Partial<TrackerState>;
-  const normalized = normalize(parsed);
-  write(normalized);
-  return Object.keys(normalized.list).length;
+export function importTrackerJson(
+  raw: string,
+  mode: "replace" | "merge" = "replace",
+): number {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("Geçersiz JSON formatı.");
+  }
+  const incoming = validateBackupPayload(parsed);
+  if (mode === "merge") {
+    const merged = mergeStates(read(), incoming);
+    write(merged);
+    return Object.keys(incoming.list).length;
+  }
+  write(incoming);
+  return Object.keys(incoming.list).length;
 }
