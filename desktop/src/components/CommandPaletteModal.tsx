@@ -3,6 +3,7 @@ import {
   Bookmark,
   Calendar,
   Compass,
+  Dices,
   EyeOff,
   Home,
   Loader2,
@@ -44,6 +45,7 @@ interface CommandPaletteModalProps {
   onNavigate: (tab: CommandNavTab) => void;
   onSelectMedia: (card: TmdbCard) => void;
   onOpenSettings: () => void;
+  onOpenRoulette?: () => void;
 }
 
 export function CommandPaletteModal({
@@ -51,6 +53,7 @@ export function CommandPaletteModal({
   onNavigate,
   onSelectMedia,
   onOpenSettings,
+  onOpenRoulette,
 }: CommandPaletteModalProps) {
   const tracker = useTracker();
   const { profiles, active } = useProfiles();
@@ -104,6 +107,9 @@ export function CommandPaletteModal({
       { id: "nav-bot", section: "Gezinme", label: "İçerik Öneri Robotu", hint: "6", icon: Sparkles, run: () => onNavigate("robot") },
       { id: "nav-live", section: "Gezinme", label: "Canlı TV & IPTV", hint: "7", icon: Radio, run: () => onNavigate("live") },
       { id: "act-settings", section: "Eylemler", label: "Ayarları Aç", icon: Settings, run: onOpenSettings },
+      ...(onOpenRoulette
+        ? [{ id: "act-roulette", section: "Eylemler", label: "Ne İzlesem? Çarkını Aç", icon: Dices, run: onOpenRoulette }]
+        : []),
       {
         id: "act-spoiler",
         section: "Eylemler",
@@ -165,7 +171,7 @@ export function CommandPaletteModal({
       }));
 
     return [...filteredActions, ...trackedMatches, ...tmdbItems];
-  }, [query, profiles, active.id, tracker.list, tmdbHits, onNavigate, onOpenSettings, onSelectMedia]);
+  }, [query, profiles, active.id, tracker.list, tmdbHits, onNavigate, onOpenSettings, onOpenRoulette, onSelectMedia]);
 
   useEffect(() => {
     setActiveIdx(0);

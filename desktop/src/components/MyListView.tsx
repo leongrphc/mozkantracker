@@ -1,4 +1,4 @@
-import { Download, FileSpreadsheet, FolderPlus, Heart, Loader2, Search, Trash2, Upload, Wifi } from "lucide-react";
+import { Dices, Download, FileSpreadsheet, FolderPlus, Heart, Loader2, Search, Trash2, Upload, Wifi } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { exportTrackerCsv, importExternalEntries, parseExternalCollection } from "@/lib/external-import";
 import { useT } from "@/lib/i18n";
@@ -20,6 +20,7 @@ import { TransferModal } from "./TransferModal";
 
 interface MyListViewProps {
   onSelectMedia: (item: TmdbCard) => void;
+  onOpenRoulette?: () => void;
 }
 
 function formatDuration(minutes: number): string {
@@ -28,7 +29,7 @@ function formatDuration(minutes: number): string {
   return `${Math.floor(h / 24)} gün ${h % 24} saat`;
 }
 
-export function MyListView({ onSelectMedia }: MyListViewProps) {
+export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
   const t = useT();
   const density = useCardDensity();
   const tracker = useTracker();
@@ -165,6 +166,15 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onOpenRoulette && allItems.length > 0 && (
+            <button
+              type="button"
+              onClick={onOpenRoulette}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-xs font-semibold text-accent-ink hover:brightness-110"
+            >
+              <Dices className="h-3.5 w-3.5" /> Ne İzlesem?
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setTransferOpen(true)}

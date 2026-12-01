@@ -46,6 +46,9 @@ const OnboardingModal = lazy(() =>
 const RobotView = lazy(() =>
   import("./components/RobotView").then((m) => ({ default: m.RobotView })),
 );
+const RouletteModal = lazy(() =>
+  import("./components/RouletteModal").then((m) => ({ default: m.RouletteModal })),
+);
 const SearchResultsView = lazy(() =>
   import("./components/SearchResultsView").then((m) => ({ default: m.SearchResultsView })),
 );
@@ -110,6 +113,7 @@ export function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [rouletteOpen, setRouletteOpen] = useState(false);
   const [tmdbTick, setTmdbTick] = useState(0);
   const [availableUpdate, setAvailableUpdate] = useState<AvailableUpdate | null>(null);
 
@@ -293,7 +297,8 @@ export function App() {
         target?.isContentEditable;
 
       if (e.key === "Escape") {
-        if (onboardingOpen) setOnboardingOpen(false);
+        if (rouletteOpen) setRouletteOpen(false);
+        else if (onboardingOpen) setOnboardingOpen(false);
         else if (paletteOpen) setPaletteOpen(false);
         else if (shortcutsOpen) setShortcutsOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
@@ -336,7 +341,7 @@ export function App() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mouseup", onMouseUp);
     };
-  }, [playReq, onboardingOpen, paletteOpen, shortcutsOpen, settingsOpen, historyStack.length, goBack]);
+  }, [playReq, rouletteOpen, onboardingOpen, paletteOpen, shortcutsOpen, settingsOpen, historyStack.length, goBack]);
 
   useEffect(() => {
     if (tab !== "discover" || !hasTmdbKey()) return;
@@ -614,7 +619,10 @@ export function App() {
               onPlayScraper={setPlayReq}
             />
           ) : tab === "list" ? (
-            <MyListView onSelectMedia={openMedia} />
+            <MyListView
+              onSelectMedia={openMedia}
+              onOpenRoulette={() => setRouletteOpen(true)}
+            />
           ) : tab === "stats" ? (
             <StatsView onSelectMedia={openMedia} />
           ) : tab === "calendar" ? (
@@ -877,6 +885,14 @@ export function App() {
               openMedia(card);
             }}
             onOpenSettings={() => setSettingsOpen(true)}
+            onOpenRoulette={() => setRouletteOpen(true)}
+          />
+        )}
+        {rouletteOpen && (
+          <RouletteModal
+            onClose={() => setRouletteOpen(false)}
+            onSelectMedia={openMedia}
+            onPlay={setPlayReq}
           />
         )}
       </Suspense>
