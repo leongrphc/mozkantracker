@@ -40,7 +40,11 @@ import {
   type ProviderHealth,
   type ProviderInfo,
 } from "@/lib/tauri-api";
-import { getTmdbCredential, setTmdbCredential } from "@/lib/tmdb";
+import {
+  getTmdbCredential,
+  hasPersonalTmdbKey,
+  setTmdbCredential,
+} from "@/lib/tmdb";
 import { resetTrackerCache } from "@/lib/tracker";
 import {
   checkForAppUpdate,
@@ -170,7 +174,11 @@ export function SettingsModal({
 
   const saveTmdb = () => {
     setTmdbCredential(tmdbKey);
-    setSavedMsg("TMDB anahtarı kaydedildi.");
+    setSavedMsg(
+      tmdbKey.trim()
+        ? "Kişisel TMDB anahtarı kaydedildi."
+        : "Kişisel anahtar temizlendi; hazır sunucu kullanılıyor.",
+    );
     onTmdbUpdated();
   };
 
@@ -205,11 +213,25 @@ export function SettingsModal({
         )}
 
         <section className="mt-6">
-          <label className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
-            <KeyRound className="h-3.5 w-3.5 text-accent" /> TMDB API Anahtarı veya Read Token
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+              <KeyRound className="h-3.5 w-3.5 text-accent" /> TMDB API Anahtarı (İsteğe Bağlı)
+            </label>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                hasPersonalTmdbKey()
+                  ? "bg-accent/15 text-accent"
+                  : "bg-good/15 text-good"
+              }`}
+            >
+              {hasPersonalTmdbKey()
+                ? "Kişisel anahtar aktif"
+                : "Hazır sunucu aktif (anahtar gerekmez)"}
+            </span>
+          </div>
           <p className="mt-1 text-xs text-muted">
-            Keşfet, Türkiye “Nerede izlenir?”, oyuncu sayfaları, takvim ve öneri robotu için gereklidir.
+            Uygulama hazır sunucu üzerinden anahtarsız çalışır. İstersen kendi ücretsiz TMDB
+            anahtarını girip doğrudan kendi kotanla bağlanabilirsin.
           </p>
           <div className="mt-2 flex gap-2">
             <input

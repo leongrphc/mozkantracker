@@ -16,9 +16,9 @@ Kurulum paketi (`.exe` / `.msi`) üretmek için:
 npm run tauri:build
 ```
 
-## TMDB Anahtarı
+## TMDB Anahtarı (İsteğe Bağlı)
 
-Uygulama içindeki **Ayarlar** ekranından TMDB Read Token veya API Key girebilir, ya da `desktop/.env` dosyasına ekleyebilirsiniz:
+Uygulama varsayılan olarak yerleşik `mozkantracker.vercel.app/api/tmdb` proxy'si ve 24 saatlik yerel disk önbelleğiyle anahtarsız çalışır. İsterseniz **Ayarlar** ekranından kendi TMDB Read Token veya API Key'inizi girerek ya da `desktop/.env` dosyasına ekleyerek doğrudan kendi kotanızla bağlanabilirsiniz:
 
 ```env
 VITE_TMDB_READ_TOKEN=eyJhbGciOi...

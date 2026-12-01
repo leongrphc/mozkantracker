@@ -3,6 +3,9 @@ import { desktopApi, isTauriRuntime } from "./tauri-api";
 const API = "https://api.themoviedb.org/3";
 const IMG = "https://image.tmdb.org/t/p";
 const KEY_STORAGE = "mozkantracker.desktop.tmdb_key";
+export const TMDB_PROXY_URL = (
+  import.meta.env.VITE_TMDB_PROXY_URL || "https://mozkantracker.vercel.app/api/tmdb"
+).trim();
 
 export type TmdbMediaType = "movie" | "tv";
 
@@ -21,8 +24,12 @@ export function setTmdbCredential(val: string) {
   else localStorage.setItem(KEY_STORAGE, clean);
 }
 
-export function hasTmdbKey(): boolean {
+export function hasPersonalTmdbKey(): boolean {
   return Boolean(getTmdbCredential());
+}
+
+export function hasTmdbKey(): boolean {
+  return hasPersonalTmdbKey() || Boolean(TMDB_PROXY_URL);
 }
 
 export function tmdbImg(
@@ -37,7 +44,6 @@ async function tmdbFetch<T>(
   params: Record<string, string | number | undefined> = {},
 ): Promise<T> {
   const cred = getTmdbCredential();
-  if (!cred) throw new Error("TMDB API anahtarı veya Read Token tanımlı değil.");
 
   const stringParams: Record<string, string> = { language: "tr-TR" };
   for (const [k, v] of Object.entries(params)) {
@@ -46,6 +52,20 @@ async function tmdbFetch<T>(
 
   if (isTauriRuntime()) {
     return desktopApi.tmdbRequest<T>(cred, path, stringParams);
+  }
+
+  if (!cred) {
+    if (!TMDB_PROXY_URL) {
+      throw new Error("TMDB API anahtarı veya hazır sunucu adresi tanımlı değil.");
+    }
+    const url = new URL(TMDB_PROXY_URL);
+    url.searchParams.set("path", path);
+    for (const [k, v] of Object.entries(stringParams)) {
+      url.searchParams.set(k, v);
+    }
+    const res = await fetch(url.toString());
+    if (!res.ok) throw new Error(`TMDB sunucu hatası (${res.status})`);
+    return (await res.json()) as T;
   }
 
   const isBearer = cred.length > 40 || cred.startsWith("eyJ");

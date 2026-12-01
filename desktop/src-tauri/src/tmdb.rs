@@ -10,8 +10,16 @@ use tokio::sync::Mutex;
 
 const CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const REQUEST_GAP: Duration = Duration::from_millis(100);
+const DEFAULT_PROXY_URL: &str = "https://mozkantracker.vercel.app/api/tmdb";
 
 static LAST_REQUEST: OnceLock<Mutex<Instant>> = OnceLock::new();
+
+fn validate_path(path: &str) -> Result<(), String> {
+    if !path.starts_with('/') || path.contains("..") {
+        return Err("geçersiz TMDB yolu".into());
+    }
+    Ok(())
+}
 
 fn cache_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
     app.path().app_cache_dir().ok().map(|dir| dir.join("tmdb"))
@@ -19,12 +27,12 @@ fn cache_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
 
 fn cache_file(
     app: &tauri::AppHandle,
-    key: &str,
+    namespace: &str,
     path: &str,
     params: &BTreeMap<String, String>,
 ) -> Option<PathBuf> {
     let mut hasher = Md5::new();
-    hasher.update(key.as_bytes());
+    hasher.update(namespace.as_bytes());
     hasher.update(path.as_bytes());
     for (key, value) in params {
         hasher.update(key.as_bytes());
@@ -62,10 +70,9 @@ pub async fn request(
     path: String,
     params: BTreeMap<String, String>,
 ) -> Result<Value, String> {
-    if !path.starts_with('/') || path.contains("..") {
-        return Err("geçersiz TMDB yolu".into());
-    }
-    let key = if key.trim().is_empty() {
+    validate_path(&path)?;
+
+    let direct_key = if key.trim().is_empty() {
         option_env!("TMDB_API_KEY")
             .unwrap_or_default()
             .trim()
@@ -73,11 +80,14 @@ pub async fn request(
     } else {
         key.trim().to_string()
     };
-    if key.is_empty() {
-        return Err("TMDB anahtarı bulunamadı".into());
-    }
 
-    let file = cache_file(app, &key, &path, &params);
+    let namespace = if direct_key.is_empty() {
+        "proxy"
+    } else {
+        direct_key.as_str()
+    };
+
+    let file = cache_file(app, namespace, &path, &params);
     if let Some(file) = &file {
         if let Some(data) = cache_read(file) {
             return Ok(data);
@@ -99,19 +109,26 @@ pub async fn request(
         .lock()
         .await = Instant::now();
 
-    let is_bearer = key.len() > 40 || key.starts_with("eyJ");
-    let url = format!("https://api.themoviedb.org/3{path}");
-    let mut request = crate::net::client().get(&url);
-    if is_bearer {
-        request = request
-            .bearer_auth(&key)
-            .header(reqwest::header::ACCEPT, "application/json");
+    let request = if direct_key.is_empty() {
+        crate::net::client()
+            .get(DEFAULT_PROXY_URL)
+            .header(reqwest::header::ACCEPT, "application/json")
+            .query(&[("path", path.as_str())])
+            .query(&params)
     } else {
-        request = request.query(&params).query(&[("api_key", key)]);
-    }
-    if is_bearer {
-        request = request.query(&params);
-    }
+        let is_bearer = direct_key.len() > 40 || direct_key.starts_with("eyJ");
+        let url = format!("https://api.themoviedb.org/3{path}");
+        let mut req = crate::net::client().get(&url);
+        if is_bearer {
+            req = req
+                .bearer_auth(&direct_key)
+                .header(reqwest::header::ACCEPT, "application/json")
+                .query(&params);
+        } else {
+            req = req.query(&params).query(&[("api_key", direct_key)]);
+        }
+        req
+    };
 
     let response = request.send().await.map_err(|e| format!("TMDB {e}"))?;
     if !response.status().is_success() {
@@ -125,4 +142,16 @@ pub async fn request(
         cache_write(&file, &data);
     }
     Ok(data)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_path;
+
+    #[test]
+    fn rejects_invalid_tmdb_paths() {
+        assert!(validate_path("/trending/all/week").is_ok());
+        assert!(validate_path("trending/all/week").is_err());
+        assert!(validate_path("/movie/../account").is_err());
+    }
 }

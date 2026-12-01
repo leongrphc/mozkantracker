@@ -1,0 +1,45 @@
+const ALLOWED_PATH_PATTERNS = [
+  /^\/trending\/(all|movie|tv)\/(day|week)$/,
+  /^\/search\/(multi|movie|tv)$/,
+  /^\/discover\/(movie|tv)$/,
+  /^\/(movie|tv)\/\d+$/,
+  /^\/tv\/\d+\/season\/\d+$/,
+  /^\/person\/\d+$/,
+];
+
+export const ALLOWED_TMDB_PARAMS = new Set([
+  "language",
+  "query",
+  "include_adult",
+  "page",
+  "watch_region",
+  "with_watch_providers",
+  "with_genres",
+  "sort_by",
+  "vote_average.gte",
+  "vote_count.gte",
+  "primary_release_year",
+  "first_air_date_year",
+  "append_to_response",
+]);
+
+export function isAllowedTmdbPath(path: string): boolean {
+  if (!path.startsWith("/") || path.includes("..") || /[?#\s]/.test(path)) {
+    return false;
+  }
+  return ALLOWED_PATH_PATTERNS.some((re) => re.test(path));
+}
+
+export function sanitizeTmdbParams(searchParams: URLSearchParams): URLSearchParams {
+  const out = new URLSearchParams();
+  for (const [k, v] of searchParams.entries()) {
+    if (!ALLOWED_TMDB_PARAMS.has(k)) continue;
+    const clean = v.trim();
+    if (!clean) continue;
+    out.set(k, clean.slice(0, 160));
+  }
+  if (!out.has("language")) {
+    out.set("language", "tr-TR");
+  }
+  return out;
+}
