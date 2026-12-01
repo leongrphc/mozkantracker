@@ -11,6 +11,8 @@
     "main"
   ],
   "permissions": [
-    "process:allow-restart"
+    "core:default",
+    "process:allow-restart",
+    "updater:default"
   ]
 }

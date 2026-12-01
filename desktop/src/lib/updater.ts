@@ -1,0 +1,138 @@
+import { getVersion } from "@tauri-apps/api/app";
+import { relaunch } from "@tauri-apps/plugin-process";
+import { check } from "@tauri-apps/plugin-updater";
+import { desktopApi, isTauriRuntime, type ReleaseAsset } from "./tauri-api";
+
+export const AUTO_UPDATE_KEY = "mozkantracker.desktop.auto_check_updates";
+
+export interface UpdateProgress {
+  phase: "downloading" | "installing";
+  downloaded: number;
+  total?: number;
+  percent?: number;
+}
+
+export type UpdateCheckResult =
+  | { kind: "up-to-date"; currentVersion: string }
+  | {
+      kind: "tauri-update";
+      currentVersion: string;
+      version: string;
+      notes: string;
+      date?: string;
+      install: (onProgress: (p: UpdateProgress) => void) => Promise<void>;
+    }
+  | {
+      kind: "manual-release";
+      currentVersion: string;
+      version: string;
+      notes: string;
+      pageUrl: string;
+      downloadUrl?: string;
+    };
+
+export function getAutoCheckUpdates(): boolean {
+  try {
+    return localStorage.getItem(AUTO_UPDATE_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+export function setAutoCheckUpdates(enabled: boolean) {
+  localStorage.setItem(AUTO_UPDATE_KEY, enabled ? "1" : "0");
+}
+
+export function compareVersions(a: string, b: string): number {
+  const parse = (v: string) =>
+    v
+      .trim()
+      .replace(/^v/i, "")
+      .split("-")[0]
+      .split(".")
+      .map((n) => Number.parseInt(n, 10) || 0);
+  const pa = parse(a);
+  const pb = parse(b);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+export function pickWindowsInstallerUrl(assets: ReleaseAsset[]): string | undefined {
+  const valid = assets.filter((a) => !a.name.toLowerCase().endsWith(".sig"));
+  const exe = valid.find((a) => a.name.toLowerCase().endsWith(".exe"));
+  if (exe) return exe.url;
+  const msi = valid.find((a) => a.name.toLowerCase().endsWith(".msi"));
+  return msi?.url;
+}
+
+export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
+  const currentVersion = isTauriRuntime()
+    ? await getVersion().catch(() => "0.1.0")
+    : "0.1.0";
+
+  if (isTauriRuntime()) {
+    try {
+      const update = await check();
+      if (update) {
+        return {
+          kind: "tauri-update",
+          currentVersion,
+          version: update.version,
+          notes: update.body ?? "",
+          date: update.date,
+          install: async (onProgress) => {
+            let downloaded = 0;
+            let total: number | undefined;
+            await update.downloadAndInstall((evt) => {
+              if (evt.event === "Started") {
+                total = evt.data.contentLength;
+                onProgress({
+                  phase: "downloading",
+                  downloaded: 0,
+                  total,
+                  percent: total ? 0 : undefined,
+                });
+              } else if (evt.event === "Progress") {
+                downloaded += evt.data.chunkLength;
+                onProgress({
+                  phase: "downloading",
+                  downloaded,
+                  total,
+                  percent: total ? Math.min(100, Math.round((downloaded / total) * 100)) : undefined,
+                });
+              } else if (evt.event === "Finished") {
+                onProgress({
+                  phase: "installing",
+                  downloaded,
+                  total,
+                  percent: 100,
+                });
+              }
+            });
+            await relaunch();
+          },
+        };
+      }
+      return { kind: "up-to-date", currentVersion };
+    } catch {
+      // latest.json yoksa veya imzasız sürüm yayınlandıysa GitHub Releases API'ye düş
+    }
+  }
+
+  const rel = await desktopApi.latestRelease();
+  if (compareVersions(rel.version, currentVersion) > 0) {
+    return {
+      kind: "manual-release",
+      currentVersion,
+      version: rel.version,
+      notes: rel.notes,
+      pageUrl: rel.pageUrl,
+      downloadUrl: pickWindowsInstallerUrl(rel.assets),
+    };
+  }
+  return { kind: "up-to-date", currentVersion };
+}

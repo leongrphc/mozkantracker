@@ -37,5 +37,13 @@
       "icons/128x128@2x.png",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIxOEM1N0Y0MTcwNjg3NTIKUldSU2h3WVg5RmVNc2VGSXNJWDNGb1p0YkNQV05TVHc2MGVpc21Nc0RJZXlXY1BVNnp3QnVmZGcK",
+      "endpoints": [
+        "https://github.com/leongrphc/mozkantracker/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

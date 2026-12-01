@@ -37,19 +37,38 @@ import {
 import {
   desktopApi,
   isTauriRuntime,
-  type LatestRelease,
   type ProviderHealth,
   type ProviderInfo,
 } from "@/lib/tauri-api";
 import { getTmdbCredential, setTmdbCredential } from "@/lib/tmdb";
 import { resetTrackerCache } from "@/lib/tracker";
+import {
+  checkForAppUpdate,
+  getAutoCheckUpdates,
+  setAutoCheckUpdates,
+  type UpdateCheckResult,
+  type UpdateProgress,
+} from "@/lib/updater";
+
+type AvailableUpdate = Exclude<UpdateCheckResult, { kind: "up-to-date" }>;
 
 interface SettingsModalProps {
   onClose: () => void;
   onTmdbUpdated: () => void;
+  initialUpdate?: AvailableUpdate | null;
+  onUpdateFound?: (update: AvailableUpdate | null) => void;
 }
 
-export function SettingsModal({ onClose, onTmdbUpdated }: SettingsModalProps) {
+function formatMb(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function SettingsModal({
+  onClose,
+  onTmdbUpdated,
+  initialUpdate = null,
+  onUpdateFound,
+}: SettingsModalProps) {
   const { profiles, active } = useProfiles();
   const [tmdbKey, setTmdbKey] = useState(getTmdbCredential());
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
@@ -63,8 +82,11 @@ export function SettingsModal({ onClose, onTmdbUpdated }: SettingsModalProps) {
   const [defaultAudio, setDefaultAudio] = useState<AudioPref>(getAudioPref);
   const [defaultSubLang, setDefaultSubLang] = useState<SubtitleLangPref>(getSubtitleLangPref);
   const [appVersion, setAppVersion] = useState("0.1.0");
+  const [autoCheckUpdates, setAutoCheckUpdatesState] = useState(getAutoCheckUpdates);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
-  const [updateInfo, setUpdateInfo] = useState<LatestRelease | null>(null);
+  const [updateResult, setUpdateResult] = useState<AvailableUpdate | null>(initialUpdate);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -75,31 +97,41 @@ export function SettingsModal({ onClose, onTmdbUpdated }: SettingsModalProps) {
     }
   }, []);
 
-  const compareVersions = (a: string, b: string) => {
-    const pa = a.split(".").map((n) => Number(n) || 0);
-    const pb = b.split(".").map((n) => Number(n) || 0);
-    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-      const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
-      if (diff !== 0) return diff;
-    }
-    return 0;
-  };
+  useEffect(() => {
+    if (initialUpdate) setUpdateResult(initialUpdate);
+  }, [initialUpdate]);
 
   const checkUpdates = async () => {
     setCheckingUpdate(true);
     setUpdateMsg(null);
-    setUpdateInfo(null);
     try {
-      const rel = await desktopApi.latestRelease();
-      if (compareVersions(rel.version, appVersion) > 0) {
-        setUpdateInfo(rel);
+      const res = await checkForAppUpdate();
+      if (res.kind === "up-to-date") {
+        setUpdateResult(null);
+        onUpdateFound?.(null);
+        setUpdateMsg(`Uygulama güncel (v${res.currentVersion}).`);
       } else {
-        setUpdateMsg(`Uygulama güncel (v${appVersion}).`);
+        setUpdateResult(res);
+        onUpdateFound?.(res);
       }
     } catch (e) {
       setUpdateMsg(e instanceof Error ? e.message : "Güncellemeler denetlenemedi.");
     } finally {
       setCheckingUpdate(false);
+    }
+  };
+
+  const installTauriUpdate = async () => {
+    if (updateResult?.kind !== "tauri-update" || installingUpdate) return;
+    setInstallingUpdate(true);
+    setUpdateMsg(null);
+    setUpdateProgress({ phase: "downloading", downloaded: 0 });
+    try {
+      await updateResult.install((p) => setUpdateProgress(p));
+    } catch (e) {
+      setUpdateMsg(e instanceof Error ? e.message : "Güncelleme kurulamadı.");
+      setUpdateProgress(null);
+      setInstallingUpdate(false);
     }
   };
 
@@ -416,7 +448,7 @@ export function SettingsModal({ onClose, onTmdbUpdated }: SettingsModalProps) {
               </div>
               <button
                 type="button"
-                disabled={checkingUpdate}
+                disabled={checkingUpdate || installingUpdate}
                 onClick={() => void checkUpdates()}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 py-1.5 text-xs text-fg hover:border-accent disabled:opacity-60"
               >
@@ -424,23 +456,101 @@ export function SettingsModal({ onClose, onTmdbUpdated }: SettingsModalProps) {
                 Güncellemeleri Denetle
               </button>
             </div>
+
+            <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-fg">
+              <input
+                type="checkbox"
+                checked={autoCheckUpdates}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setAutoCheckUpdatesState(next);
+                  setAutoCheckUpdates(next);
+                }}
+                className="accent-[var(--accent)]"
+              />
+              Açılışta güncellemeleri otomatik denetle
+            </label>
+
             {updateMsg && <p className="mt-2 text-xs text-muted">{updateMsg}</p>}
-            {updateInfo && (
-              <div className="mt-3 rounded-xl border border-accent/40 bg-accent/10 p-3 text-xs">
+
+            {updateResult && updateResult.kind === "tauri-update" && (
+              <div className="mt-3 rounded-xl border border-accent/40 bg-accent/10 p-3.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-accent">Yeni sürüm: v{updateInfo.version}</span>
-                  <a
-                    href={updateInfo.pageUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-accent underline"
+                  <span className="font-semibold text-accent">
+                    Yeni sürüm hazır: v{updateResult.version}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={installingUpdate}
+                    onClick={() => void installTauriUpdate()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 font-semibold text-accent-ink hover:brightness-110 disabled:opacity-60"
                   >
-                    İndir <ExternalLink className="h-3 w-3" />
-                  </a>
+                    {installingUpdate && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {installingUpdate ? "Güncelleniyor…" : "İndir ve Güncelle"}
+                  </button>
                 </div>
-                {updateInfo.notes && (
-                  <p className="mt-1.5 line-clamp-3 whitespace-pre-line text-fg/80">
-                    {updateInfo.notes}
+
+                {updateProgress && (
+                  <div className="mt-3 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-fg/85">
+                      <span>
+                        {updateProgress.phase === "installing"
+                          ? "Kuruluyor ve yeniden başlatılıyor…"
+                          : "İndiriliyor…"}
+                      </span>
+                      <span className="tabular-nums">
+                        {updateProgress.total
+                          ? `${formatMb(updateProgress.downloaded)} / ${formatMb(updateProgress.total)} (%${updateProgress.percent ?? 0})`
+                          : formatMb(updateProgress.downloaded)}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+                      <div
+                        className="h-full bg-accent transition-all duration-150"
+                        style={{ width: `${updateProgress.percent ?? 100}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {updateResult.notes && (
+                  <p className="mt-2 line-clamp-4 whitespace-pre-line text-fg/80">
+                    {updateResult.notes}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {updateResult && updateResult.kind === "manual-release" && (
+              <div className="mt-3 rounded-xl border border-accent/40 bg-accent/10 p-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-accent">
+                    Yeni sürüm: v{updateResult.version}
+                  </span>
+                  <div className="flex items-center gap-3">
+                    {updateResult.downloadUrl && (
+                      <a
+                        href={updateResult.downloadUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 font-semibold text-accent-ink"
+                      >
+                        <Download className="h-3 w-3" /> Kurulumu İndir
+                      </a>
+                    )}
+                    <a
+                      href={updateResult.pageUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-accent underline"
+                    >
+                      Sürüm Sayfası <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                </div>
+                {updateResult.notes && (
+                  <p className="mt-2 line-clamp-3 whitespace-pre-line text-fg/80">
+                    {updateResult.notes}
                   </p>
                 )}
               </div>

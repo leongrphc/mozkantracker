@@ -3,6 +3,7 @@ import {
   Bookmark,
   Calendar,
   Compass,
+  Download,
   Home,
   Keyboard,
   Loader2,
@@ -41,6 +42,13 @@ import {
   type TmdbMediaType,
 } from "./lib/tmdb";
 import { itemKey, useTracker } from "./lib/tracker";
+import {
+  checkForAppUpdate,
+  getAutoCheckUpdates,
+  type UpdateCheckResult,
+} from "./lib/updater";
+
+type AvailableUpdate = Exclude<UpdateCheckResult, { kind: "up-to-date" }>;
 
 type NavTab = "home" | "discover" | "list" | "calendar" | "robot" | "live";
 type HistoryEntry = { type: TmdbMediaType; id: number };
@@ -61,6 +69,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [tmdbTick, setTmdbTick] = useState(0);
+  const [availableUpdate, setAvailableUpdate] = useState<AvailableUpdate | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<TmdbCard[] | null>(null);
@@ -105,7 +114,27 @@ export function App() {
     }).then((fn) => {
       unlisten = fn;
     });
-    return () => unlisten?.();
+    return () => {
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isTauriRuntime() || !getAutoCheckUpdates()) return;
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void checkForAppUpdate()
+        .then((res) => {
+          if (alive && res.kind !== "up-to-date") {
+            setAvailableUpdate(res);
+          }
+        })
+        .catch(() => {});
+    }, 4000);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
   }, []);
 
   const loadHome = useCallback(async () => {
@@ -348,6 +377,16 @@ export function App() {
         </nav>
 
         <div className="space-y-2 border-t border-line pt-4">
+          {availableUpdate && (
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="flex w-full items-center gap-2 rounded-xl border border-accent/50 bg-accent/15 px-3 py-2 text-xs font-medium text-accent transition hover:bg-accent/25"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Yeni sürüm: v{availableUpdate.version}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShortcutsOpen(true)}
@@ -586,6 +625,8 @@ export function App() {
         <SettingsModal
           onClose={() => setSettingsOpen(false)}
           onTmdbUpdated={() => setTmdbTick((n) => n + 1)}
+          initialUpdate={availableUpdate}
+          onUpdateFound={setAvailableUpdate}
         />
       )}
       {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}

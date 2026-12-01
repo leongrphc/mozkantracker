@@ -45,6 +45,7 @@ tauri-plugin-notification = "2"
 # Self-update on Windows, macOS and Linux (Android updates through the APK, see MainActivity).
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-process = "2"
+tauri-plugin-updater = "2"
 # Panic key: a system-wide shortcut hides the window even when it has no focus.
 tauri-plugin-global-shortcut = "2"
 
