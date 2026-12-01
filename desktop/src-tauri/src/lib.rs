@@ -462,6 +462,60 @@ async fn latest_release() -> Result<LatestRelease, String> {
     })
 }
 
+#[tauri::command]
+fn open_external_player(player: String, url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
+        return Err("Geçersiz akış adresi.".into());
+    }
+    if player != "vlc" && player != "mpv" {
+        return Err("Desteklenmeyen oynatıcı.".into());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let mut candidates = vec![format!("{player}.exe")];
+        if player == "vlc" {
+            candidates.push(r"C:\Program Files\VideoLAN\VLC\vlc.exe".into());
+            candidates.push(r"C:\Program Files (x86)\VideoLAN\VLC\vlc.exe".into());
+        } else {
+            candidates.push(r"C:\Program Files\mpv\mpv.exe".into());
+        }
+        for bin in &candidates {
+            if std::process::Command::new(bin).arg(trimmed).spawn().is_ok() {
+                return Ok(());
+            }
+        }
+        Err(format!("{player} bulunamadı. Kurulu olduğundan emin olun."))
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let app_name = if player == "vlc" { "VLC" } else { "mpv" };
+        if std::process::Command::new("open")
+            .args(["-a", app_name, trimmed])
+            .spawn()
+            .is_ok()
+        {
+            return Ok(());
+        }
+        return std::process::Command::new(&player)
+            .arg(trimmed)
+            .spawn()
+            .map(|_| ())
+            .map_err(|_| format!("{player} bulunamadı. Kurulu olduğundan emin olun."));
+    }
+
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+    {
+        std::process::Command::new(&player)
+            .arg(trimmed)
+            .spawn()
+            .map(|_| ())
+            .map_err(|_| format!("{player} bulunamadı. Kurulu olduğundan emin olun."))
+    }
+}
+
 /// The registered panic shortcut ("F9"), shown in the UI; `None` on mobile or
 /// when no shortcut could be registered.
 #[derive(Default)]
@@ -693,6 +747,7 @@ pub fn run() {
             extract_movie_stream,
             extract_episode_stream,
             latest_release,
+            open_external_player,
             panic_shortcut,
             set_panic_shortcut,
             live_channels,

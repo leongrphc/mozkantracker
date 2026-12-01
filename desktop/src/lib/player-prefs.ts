@@ -7,6 +7,7 @@ export type SubtitleBg = "dark" | "soft" | "transparent";
 export type SubtitleColor = "white" | "yellow" | "cyan";
 export type SubtitlePos = "low" | "mid" | "high";
 export type SubtitleOutline = "normal" | "heavy";
+export type VideoFitMode = "contain" | "cover" | "zoom";
 export type PlaybackProfile = "orig_tr" | "tr_dub" | "orig_en" | "dual_tr_en" | "custom";
 
 export interface MediaLangMemory {
@@ -26,6 +27,13 @@ const SUB_OUTLINE_KEY = "mozkantracker.desktop.sub_outline";
 const MEDIA_MEM_KEY = "mozkantracker.desktop.media_lang_memory";
 const DISABLED_PROVIDERS_KEY = "mozkantracker.desktop.disabled_providers";
 const MINIMIZE_TRAY_KEY = "mozkantracker.desktop.minimize_to_tray";
+const VIDEO_FIT_KEY = "mozkantracker.desktop.video_fit";
+const AUDIO_BOOST_KEY = "mozkantracker.desktop.audio_boost";
+const NIGHT_MODE_KEY = "mozkantracker.desktop.night_mode";
+const SPOILER_GUARD_KEY = "mozkantracker.desktop.spoiler_guard";
+const DISCORD_RPC_KEY = "mozkantracker.desktop.discord_rpc";
+const DISCORD_CLIENT_ID_KEY = "mozkantracker.desktop.discord_client_id";
+export const DEFAULT_DISCORD_CLIENT_ID = "1312841264004268122";
 const HEALTH_KEY = "mozkantracker.desktop.source_health";
 const FAIL_TTL_MS = 2 * 60 * 60 * 1000;
 
@@ -322,6 +330,60 @@ export function getMinimizeToTray(): boolean {
 
 export function setMinimizeToTrayPref(enabled: boolean) {
   localStorage.setItem(MINIMIZE_TRAY_KEY, enabled ? "1" : "0");
+}
+
+export function getVideoFitMode(): VideoFitMode {
+  const v = localStorage.getItem(VIDEO_FIT_KEY);
+  return v === "cover" || v === "zoom" ? v : "contain";
+}
+
+export function setVideoFitMode(mode: VideoFitMode) {
+  localStorage.setItem(VIDEO_FIT_KEY, mode);
+}
+
+export function getAudioBoost(): number {
+  const n = Number(localStorage.getItem(AUDIO_BOOST_KEY));
+  return Number.isFinite(n) && n >= 1 && n <= 2 ? n : 1;
+}
+
+export function setAudioBoost(boost: number) {
+  const clamped = Math.min(2, Math.max(1, Math.round(boost * 100) / 100));
+  localStorage.setItem(AUDIO_BOOST_KEY, String(clamped));
+}
+
+export function getNightMode(): boolean {
+  return localStorage.getItem(NIGHT_MODE_KEY) === "1";
+}
+
+export function setNightMode(enabled: boolean) {
+  localStorage.setItem(NIGHT_MODE_KEY, enabled ? "1" : "0");
+}
+
+export function getSpoilerGuard(): boolean {
+  return localStorage.getItem(SPOILER_GUARD_KEY) === "1";
+}
+
+export function setSpoilerGuard(enabled: boolean) {
+  localStorage.setItem(SPOILER_GUARD_KEY, enabled ? "1" : "0");
+}
+
+export function getDiscordRpcEnabled(): boolean {
+  return localStorage.getItem(DISCORD_RPC_KEY) === "1";
+}
+
+export function setDiscordRpcEnabled(enabled: boolean) {
+  localStorage.setItem(DISCORD_RPC_KEY, enabled ? "1" : "0");
+}
+
+export function getDiscordClientId(): string {
+  const custom = localStorage.getItem(DISCORD_CLIENT_ID_KEY)?.trim();
+  return custom || DEFAULT_DISCORD_CLIENT_ID;
+}
+
+export function setDiscordClientId(id: string) {
+  const cleaned = id.trim();
+  if (cleaned) localStorage.setItem(DISCORD_CLIENT_ID_KEY, cleaned);
+  else localStorage.removeItem(DISCORD_CLIENT_ID_KEY);
 }
 
 function healthKey(v: StreamVariant): string {

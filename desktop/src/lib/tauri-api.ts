@@ -284,6 +284,9 @@ export const desktopApi = {
 
   latestRelease: () => invoke<LatestRelease>("latest_release"),
 
+  openExternalPlayer: (player: "vlc" | "mpv", url: string) =>
+    invoke<void>("open_external_player", { player, url }),
+
   tvPageStart: (code: string) => invoke<string>("tv_page_start", { code }),
   tvPageStop: () => invoke<void>("tv_page_stop"),
   tvPageClients: () => invoke<TvClient[]>("tv_page_clients"),

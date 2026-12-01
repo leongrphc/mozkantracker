@@ -8,6 +8,7 @@ import {
   Minimize2,
   Moon,
   Pause,
+  PictureInPicture2,
   Pin,
   PinOff,
   Play,
@@ -29,8 +30,10 @@ import {
   type OnlineSubtitle,
 } from "@/lib/online-subs";
 import {
+  getAudioBoost,
   getAudioPref,
   getMediaLangMemory,
+  getNightMode,
   getSecondarySubLangPref,
   getSubtitleBg,
   getSubtitleColor,
@@ -38,18 +41,22 @@ import {
   getSubtitleOutline,
   getSubtitlePos,
   getSubtitleSize,
+  getVideoFitMode,
   markSourceFailed,
   markSourceWorking,
   pickBestAudioTrackIndex,
   pickBestSubtitleIndex,
+  setAudioBoost,
   setAudioPref,
   setMediaLangMemory,
+  setNightMode,
   setSecondarySubLangPref,
   setSubtitleBg,
   setSubtitleColor,
   setSubtitleOutline,
   setSubtitlePos,
   setSubtitleSize,
+  setVideoFitMode,
   sortSources,
   subtitleTrackMatchesLang,
   type AudioPref,
@@ -59,6 +66,7 @@ import {
   type SubtitleOutline,
   type SubtitlePos,
   type SubtitleSize,
+  type VideoFitMode,
 } from "@/lib/player-prefs";
 import {
   desktopApi,
@@ -144,6 +152,12 @@ export function HlsPlayerModal({
   const matchIdxRef = useRef(0);
   const autoFailCountRef = useRef(0);
   const lastSubIdxRef = useRef<number>(0);
+  const outroDismissedRef = useRef(false);
+  const audioNodesRef = useRef<{
+    ctx: AudioContext;
+    gain: GainNode;
+    comp: DynamicsCompressorNode;
+  } | null>(null);
 
   const [status, setStatus] = useState<string>("Kaynaklar taranıyor…");
   const [error, setError] = useState<string | null>(null);
@@ -198,12 +212,28 @@ export function HlsPlayerModal({
   const [inferredNext, setInferredNext] = useState<PlayRequest["nextEpisode"] | null>(null);
   const [autoNextSec, setAutoNextSec] = useState<number | null>(null);
   const [skipSegments, setSkipSegments] = useState<SkipSegment[]>([]);
+  const [audioBoost, setAudioBoostState] = useState<number>(getAudioBoost);
+  const [nightMode, setNightModeState] = useState<boolean>(getNightMode);
+  const [videoFit, setVideoFitState] = useState<VideoFitMode>(getVideoFitMode);
+  const [activeHeight, setActiveHeight] = useState<number>(0);
+  const [pipActive, setPipActive] = useState(false);
 
   const activeSource = sources[activeIdx] ?? null;
   const activeSkipSegment = useMemo(
-    () => skipSegments.find((s) => currentTime >= s.start && currentTime < s.end - 1) ?? null,
+    () =>
+      skipSegments.find(
+        (s) => s.kind !== "outro" && currentTime >= s.start && currentTime < s.end - 1,
+      ) ?? null,
     [skipSegments, currentTime],
   );
+  const inOutroSegment = useMemo(
+    () =>
+      skipSegments.some(
+        (s) => s.kind === "outro" && currentTime >= s.start && currentTime < s.end,
+      ),
+    [skipSegments, currentTime],
+  );
+  const bufferAhead = Math.max(0, Math.round(buffered - currentTime));
   const combinedSubtitles = useMemo(
     () => [...(activeSource?.subtitles ?? []), ...hlsSubTracks],
     [activeSource, hlsSubTracks],
@@ -239,6 +269,7 @@ export function HlsPlayerModal({
       setMarkedWatched(false);
       setInferredNext(null);
       setAutoNextSec(null);
+      outroDismissedRef.current = false;
       matchIdxRef.current = idx;
       setMatchIdx(idx);
 
@@ -317,6 +348,7 @@ export function HlsPlayerModal({
       autoFailCountRef.current = 0;
       setMatchIdx(0);
       setAutoNextSec(null);
+      outroDismissedRef.current = false;
 
       if (request.directUrl) {
         setSources([
@@ -431,6 +463,7 @@ export function HlsPlayerModal({
 
     setLevels([]);
     setActiveLevel(-1);
+    setActiveHeight(0);
     setAudioTracks([]);
     setActiveAudioTrack(0);
     setHlsSubTracks([]);
@@ -464,6 +497,21 @@ export function HlsPlayerModal({
       }
     };
 
+    let ready = false;
+    const clearWatchdog = () => {
+      ready = true;
+      window.clearTimeout(watchdog);
+    };
+    const watchdog = window.setTimeout(() => {
+      if (ready) return;
+      if (activeIdx + 1 < sources.length || matchIdxRef.current + 1 < matchesRef.current.length) {
+        flashOsd("Kaynak yanıt vermedi, sıradaki deneniyor…");
+        handleFatalFailure();
+      }
+    }, 8000);
+
+    video.addEventListener("canplay", clearWatchdog, { once: true });
+
     if (isHls && Hls.isSupported()) {
       const hls = new Hls({
         maxBufferLength: 60,
@@ -475,14 +523,23 @@ export function HlsPlayerModal({
       hls.loadSource(url);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, (_evt, data) => {
+        clearWatchdog();
         markSourceWorking(activeSource);
         const lvls = data.levels
           .map((l, index) => ({ index, height: l.height }))
           .filter((l) => l.height > 0);
         setLevels(lvls);
+        if (lvls.length > 0) {
+          const top = Math.max(...lvls.map((l) => l.height));
+          setActiveHeight(top);
+        }
         applyResume();
         video.playbackRate = playbackRateRef.current;
         void video.play().catch(() => {});
+      });
+      hls.on(Hls.Events.LEVEL_SWITCHED, (_evt, data) => {
+        const h = hls.levels[data.level]?.height ?? 0;
+        if (h > 0) setActiveHeight(h);
       });
       hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_evt, data) => {
         if (!data.audioTracks.length) return;
@@ -520,7 +577,9 @@ export function HlsPlayerModal({
       video.addEventListener(
         "loadedmetadata",
         () => {
+          clearWatchdog();
           markSourceWorking(activeSource);
+          if (video.videoHeight > 0) setActiveHeight(video.videoHeight);
           applyResume();
           video.playbackRate = playbackRateRef.current;
         },
@@ -530,6 +589,8 @@ export function HlsPlayerModal({
     }
 
     return () => {
+      window.clearTimeout(watchdog);
+      video.removeEventListener("canplay", clearWatchdog);
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;
@@ -543,6 +604,7 @@ export function HlsPlayerModal({
     request.originalLanguage,
     mediaMem?.audioPref,
     loadForMatch,
+    flashOsd,
   ]);
 
   // Kaynak ve gömülü altyazılar güncellendiğinde en uygun altyazıyı seç + gerekirse online yedek çek
@@ -732,16 +794,67 @@ export function HlsPlayerModal({
 
   useEffect(() => {
     const onFs = () => setFullscreen(Boolean(document.fullscreenElement));
+    const video = videoRef.current;
+    const onEnterPip = () => setPipActive(true);
+    const onLeavePip = () => setPipActive(false);
     document.addEventListener("fullscreenchange", onFs);
+    video?.addEventListener("enterpictureinpicture", onEnterPip);
+    video?.addEventListener("leavepictureinpicture", onLeavePip);
     return () => {
       document.removeEventListener("fullscreenchange", onFs);
+      video?.removeEventListener("enterpictureinpicture", onEnterPip);
+      video?.removeEventListener("leavepictureinpicture", onLeavePip);
       if (osdTimerRef.current) window.clearTimeout(osdTimerRef.current);
+      if (audioNodesRef.current) {
+        void audioNodesRef.current.ctx.close().catch(() => {});
+        audioNodesRef.current = null;
+      }
       if (isTauriRuntime()) {
         void getCurrentWindow().setFullscreen(false).catch(() => {});
         void getCurrentWindow().setAlwaysOnTop(false).catch(() => {});
       }
     };
   }, []);
+
+  // Ses yükseltme (%100–%200) ve gece modu kompresörü (sadece ihtiyaç olduğunda bağla)
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (!audioNodesRef.current && audioBoost <= 1 && !nightMode) return;
+
+    try {
+      if (!audioNodesRef.current) {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const source = ctx.createMediaElementSource(video);
+        const comp = ctx.createDynamicsCompressor();
+        const gain = ctx.createGain();
+        source.connect(comp);
+        comp.connect(gain);
+        gain.connect(ctx.destination);
+        audioNodesRef.current = { ctx, gain, comp };
+      }
+
+      const { ctx, gain, comp } = audioNodesRef.current;
+      if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+      gain.gain.value = audioBoost;
+      if (nightMode) {
+        comp.threshold.value = -24;
+        comp.knee.value = 30;
+        comp.ratio.value = 12;
+        comp.attack.value = 0.003;
+        comp.release.value = 0.25;
+      } else {
+        comp.threshold.value = 0;
+        comp.ratio.value = 1;
+      }
+    } catch {
+      // Ses grafiği oluşturulamazsa standart video sesine devam et
+    }
+  }, [audioBoost, nightMode, activeSource]);
 
   const flushProgress = useCallback(() => {
     const video = videoRef.current;
@@ -801,6 +914,20 @@ export function HlsPlayerModal({
     flashOsd(next ? "Üstte Sabitlendi" : "Sabitleme Kaldırıldı");
   }, [pinned, flashOsd]);
 
+  const togglePip = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video || !document.pictureInPictureEnabled) return;
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+      } else {
+        await video.requestPictureInPicture();
+      }
+    } catch {
+      flashOsd("Mini pencere açılamadı");
+    }
+  }, [flashOsd]);
+
   const goNextEpisode = useCallback(() => {
     if (!nextEp || !onSwitchRequest) return;
     onSwitchRequest({
@@ -812,6 +939,25 @@ export function HlsPlayerModal({
       scraperItem: matches[matchIdx] ?? request.scraperItem,
     });
   }, [nextEp, onSwitchRequest, request, matches, matchIdx]);
+
+  // Jenerik / son 30 sn başladığında sıradaki bölüm geri sayımını otomatik başlat
+  useEffect(() => {
+    if (!nextEp || !onSwitchRequest || status || error || outroDismissedRef.current) return;
+    if (autoNextSec !== null) return;
+    const nearEnd = duration > 180 && duration - currentTime <= 30 && duration - currentTime > 1;
+    if (inOutroSegment || nearEnd) {
+      setAutoNextSec(10);
+    }
+  }, [
+    nextEp,
+    onSwitchRequest,
+    status,
+    error,
+    autoNextSec,
+    inOutroSegment,
+    duration,
+    currentTime,
+  ]);
 
   useEffect(() => {
     if (autoNextSec === null) return;
@@ -936,6 +1082,16 @@ export function HlsPlayerModal({
         });
       } else if (e.key.toLowerCase() === "f") {
         toggleFullscreen();
+      } else if (e.key.toLowerCase() === "z") {
+        setVideoFitState((prev) => {
+          const next: VideoFitMode =
+            prev === "contain" ? "cover" : prev === "cover" ? "zoom" : "contain";
+          setVideoFitMode(next);
+          flashOsd(
+            next === "contain" ? "Oran: Sığdır" : next === "cover" ? "Oran: Doldur" : "Oran: Yakınlaştır",
+          );
+          return next;
+        });
       } else if (e.key.toLowerCase() === "m") {
         video.muted = !video.muted;
         setMuted(video.muted);
@@ -1118,6 +1274,36 @@ export function HlsPlayerModal({
     setMediaLangMemory(mediaKey, { secondarySubLang: lang });
   };
 
+  const handleAudioBoostChange = (boost: number) => {
+    setAudioBoostState(boost);
+    setAudioBoost(boost);
+    flashOsd(`Ses Düzeyi %${Math.round(boost * 100)}`);
+  };
+
+  const handleNightModeChange = (enabled: boolean) => {
+    setNightModeState(enabled);
+    setNightMode(enabled);
+    flashOsd(enabled ? "Gece Modu Açık" : "Gece Modu Kapalı");
+  };
+
+  const handleVideoFitChange = (mode: VideoFitMode) => {
+    setVideoFitState(mode);
+    setVideoFitMode(mode);
+  };
+
+  const handleOpenExternalPlayer = (player: "vlc" | "mpv") => {
+    if (!activeSource) return;
+    void desktopApi
+      .openExternalPlayer(player, activeSource.streamUrl)
+      .then(() => {
+        videoRef.current?.pause();
+        flashOsd(`${player.toUpperCase()} içinde açıldı`);
+      })
+      .catch((err) => {
+        flashOsd(err instanceof Error ? err.message : `${player} açılamadı`);
+      });
+  };
+
   return (
     <div
       ref={containerRef}
@@ -1155,9 +1341,14 @@ export function HlsPlayerModal({
             ) : null}
           </h2>
           {activeSource && (
-            <p className="truncate text-xs text-muted">
-              {activeSource.label} {activeSource.quality ? `· ${activeSource.quality}` : ""}
-            </p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted">
+              <span className="truncate">{activeSource.label}</span>
+              <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] text-fg/85">
+                {activeHeight > 0 ? `${activeHeight}p` : activeSource.quality || "Akış"} ·{" "}
+                {activeSource.isHls ? "HLS" : "MP4"}
+                {bufferAhead > 0 ? ` · +${bufferAhead}s` : ""}
+              </span>
+            </div>
           )}
         </div>
 
@@ -1232,7 +1423,7 @@ export function HlsPlayerModal({
       </div>
 
       {/* Video alanı */}
-      <div className="relative flex flex-1 items-center justify-center bg-black">
+      <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-black">
         {dragOver && (
           <div className="pointer-events-none absolute inset-4 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-accent bg-black/75 text-sm font-medium text-accent">
             Altyazı eklemek için .srt veya .vtt dosyasını bırakın
@@ -1304,7 +1495,13 @@ export function HlsPlayerModal({
           }}
           onSeeked={handleTimeUpdate}
           onTimeUpdate={handleTimeUpdate}
-          className={`relative z-0 h-full w-full object-contain ${status || error ? "hidden" : "block"}`}
+          className={`relative z-0 h-full w-full transition-transform duration-300 ${
+            videoFit === "cover"
+              ? "object-cover"
+              : videoFit === "zoom"
+                ? "scale-[1.15] object-cover"
+                : "object-contain"
+          } ${status || error ? "hidden" : "block"}`}
         />
 
         {osd && !status && !error && (
@@ -1355,7 +1552,10 @@ export function HlsPlayerModal({
             {autoNextSec !== null && (
               <button
                 type="button"
-                onClick={() => setAutoNextSec(null)}
+                onClick={() => {
+                  outroDismissedRef.current = true;
+                  setAutoNextSec(null);
+                }}
                 className="rounded-xl border border-line px-3 py-2 text-xs text-muted hover:text-fg"
               >
                 İptal
@@ -1430,6 +1630,14 @@ export function HlsPlayerModal({
             onSubOffsetDelta={(d) => setSubOffset((o) => Math.round((o + d) * 100) / 100)}
             sleepMin={sleepMin}
             onSleepMinChange={setSleepMin}
+            audioBoost={audioBoost}
+            onAudioBoostChange={handleAudioBoostChange}
+            nightMode={nightMode}
+            onNightModeChange={handleNightModeChange}
+            videoFit={videoFit}
+            onVideoFitChange={handleVideoFitChange}
+            canOpenExternal={isTauriRuntime() && Boolean(activeSource)}
+            onOpenExternalPlayer={handleOpenExternalPlayer}
           />
         )}
       </div>
@@ -1617,6 +1825,19 @@ export function HlsPlayerModal({
                   title="TV / Chromecast’e yansıt"
                 >
                   <Cast className="h-4 w-4" />
+                </button>
+              )}
+
+              {typeof document !== "undefined" && document.pictureInPictureEnabled && (
+                <button
+                  type="button"
+                  onClick={() => void togglePip()}
+                  className={`rounded-lg p-2 transition ${
+                    pipActive ? "bg-accent text-accent-ink" : "text-fg/90 hover:bg-white/10"
+                  }`}
+                  title="Resim İçinde Resim (PiP)"
+                >
+                  <PictureInPicture2 className="h-4 w-4" />
                 </button>
               )}
 

@@ -1,5 +1,5 @@
 export interface SkipSegment {
-  kind: "intro" | "recap";
+  kind: "intro" | "recap" | "outro";
   start: number;
   end: number;
 }
@@ -12,6 +12,8 @@ interface RawSegment {
 interface IntroDbResponse {
   intro?: RawSegment[];
   recap?: RawSegment[];
+  outro?: RawSegment[];
+  credits?: RawSegment[];
 }
 
 export async function fetchSkipSegments(opts: {
@@ -22,7 +24,7 @@ export async function fetchSkipSegments(opts: {
 }): Promise<SkipSegment[]> {
   if (!opts.tmdbId) return [];
   const ctrl = new AbortController();
-  const timer = window.setTimeout(() => ctrl.abort(), 3000);
+  const timer = globalThis.setTimeout(() => ctrl.abort(), 3000);
   try {
     const url = new URL("https://api.theintrodb.org/v1/media");
     url.searchParams.set("tmdb_id", String(opts.tmdbId));
@@ -52,10 +54,12 @@ export async function fetchSkipSegments(opts: {
     };
     pushList(data.recap, "recap");
     pushList(data.intro, "intro");
+    pushList(data.outro, "outro");
+    pushList(data.credits, "outro");
     return out;
   } catch {
     return [];
   } finally {
-    window.clearTimeout(timer);
+    globalThis.clearTimeout(timer);
   }
 }

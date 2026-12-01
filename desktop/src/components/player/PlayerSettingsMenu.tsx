@@ -1,4 +1,4 @@
-import { Loader2, Search, Upload } from "lucide-react";
+import { ExternalLink, Loader2, Search, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import type { OnlineSubtitle } from "@/lib/online-subs";
 import {
@@ -10,6 +10,7 @@ import {
   type SubtitleOutline,
   type SubtitlePos,
   type SubtitleSize,
+  type VideoFitMode,
 } from "@/lib/player-prefs";
 
 interface PlayerSettingsMenuProps {
@@ -49,6 +50,14 @@ interface PlayerSettingsMenuProps {
   onSubOffsetDelta: (delta: number) => void;
   sleepMin: number;
   onSleepMinChange: (min: number) => void;
+  audioBoost: number;
+  onAudioBoostChange: (boost: number) => void;
+  nightMode: boolean;
+  onNightModeChange: (enabled: boolean) => void;
+  videoFit: VideoFitMode;
+  onVideoFitChange: (mode: VideoFitMode) => void;
+  canOpenExternal: boolean;
+  onOpenExternalPlayer: (player: "vlc" | "mpv") => void;
 }
 
 export function PlayerSettingsMenu({
@@ -88,6 +97,14 @@ export function PlayerSettingsMenu({
   onSubOffsetDelta,
   sleepMin,
   onSleepMinChange,
+  audioBoost,
+  onAudioBoostChange,
+  nightMode,
+  onNightModeChange,
+  videoFit,
+  onVideoFitChange,
+  canOpenExternal,
+  onOpenExternalPlayer,
 }: PlayerSettingsMenuProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [onlineLang, setOnlineLang] = useState("tr");
@@ -467,6 +484,92 @@ export function PlayerSettingsMenu({
             </div>
           </div>
         </>
+      )}
+
+      <div>
+        <div className="flex items-center justify-between">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+            Ses Yükseltme & Gece Modu
+          </p>
+          <button
+            type="button"
+            onClick={() => onNightModeChange(!nightMode)}
+            className={`rounded-lg px-2 py-0.5 text-[11px] font-medium ${
+              nightMode
+                ? "bg-accent text-accent-ink"
+                : "bg-surface-2 text-muted hover:text-fg"
+            }`}
+            title="Diyalogları öne çıkarıp yüksek patlamaları dengeler"
+          >
+            Gece Modu {nightMode ? "Açık" : "Kapalı"}
+          </button>
+        </div>
+        <div className="mt-1.5 grid grid-cols-4 gap-1">
+          {[1, 1.25, 1.5, 2].map((b) => (
+            <button
+              key={b}
+              type="button"
+              onClick={() => onAudioBoostChange(b)}
+              className={`rounded-lg py-1 font-medium ${
+                audioBoost === b
+                  ? "bg-accent text-accent-ink"
+                  : "bg-surface-2 text-muted hover:text-fg"
+              }`}
+            >
+              %{Math.round(b * 100)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+          Görüntü Oranı (Z)
+        </p>
+        <div className="mt-1.5 grid grid-cols-3 gap-1">
+          {(
+            [
+              ["contain", "Sığdır"],
+              ["cover", "Doldur"],
+              ["zoom", "Yakınlaştır"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onVideoFitChange(id)}
+              className={`rounded-lg py-1 font-medium ${
+                videoFit === id
+                  ? "bg-accent text-accent-ink"
+                  : "bg-surface-2 text-muted hover:text-fg"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {canOpenExternal && (
+        <div className="flex items-center justify-between border-t border-line/70 pt-2">
+          <span className="text-muted">Harici Oynatıcı</span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onOpenExternalPlayer("vlc")}
+              className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-[11px] text-fg hover:border-accent"
+            >
+              <ExternalLink className="h-3 w-3" /> VLC
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenExternalPlayer("mpv")}
+              className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-[11px] text-fg hover:border-accent"
+            >
+              <ExternalLink className="h-3 w-3" /> MPV
+            </button>
+          </div>
+        </div>
       )}
 
       <div className="flex items-center justify-between">
