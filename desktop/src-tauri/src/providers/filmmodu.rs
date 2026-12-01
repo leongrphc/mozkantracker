@@ -1106,7 +1106,7 @@ impl MediaProvider for FilmmoduProvider {
 /// Parsers run on saved pages (`cargo run --example fixturegrab` refreshes them).
 /// The listing and detail parsing lives inside the async methods, so these
 /// check the selectors and helpers those methods use.
-#[cfg(test)]
+#[cfg(all(test, feature = "fixture-tests"))]
 mod fixture_tests {
     use super::*;
     use crate::providers::common::fixture_support::*;

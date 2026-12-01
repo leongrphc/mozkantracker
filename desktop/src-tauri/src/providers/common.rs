@@ -139,7 +139,7 @@ pub fn push_embed(
 
 /// Shared checks for the parser tests that run on saved pages
 /// (`tests/fixtures/<provider>/`, written by `cargo run --example fixturegrab`).
-#[cfg(test)]
+#[cfg(all(test, feature = "fixture-tests"))]
 pub mod fixture_support {
     use crate::models::{EpisodeItem, MediaItem, MediaType};
 

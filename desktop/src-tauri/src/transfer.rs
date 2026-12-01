@@ -193,3 +193,17 @@ pub async fn send(code: &str, payload: String) -> Result<(), String> {
         s => Err(format!("Aktarım başarısız: HTTP {s}")),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::random_pin;
+
+    #[test]
+    fn random_pin_is_four_digits() {
+        for _ in 0..20 {
+            let pin = random_pin();
+            assert_eq!(pin.len(), 4);
+            assert!(pin.chars().all(|c| c.is_ascii_digit()));
+        }
+    }
+}

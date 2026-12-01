@@ -1,0 +1,104 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  exportTrackerJson,
+  getTrackerSnapshot,
+  importTrackerJson,
+  resetTrackerCache,
+  setItemReview,
+  setItemStatus,
+  setSeasonWatched,
+} from "../tracker";
+
+function makeMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear: () => store.clear(),
+    getItem: (k) => store.get(k) ?? null,
+    key: (i) => Array.from(store.keys())[i] ?? null,
+    removeItem: (k) => {
+      store.delete(k);
+    },
+    setItem: (k, v) => {
+      store.set(k, v);
+    },
+  };
+}
+
+describe("tracker store & backup validation", () => {
+  beforeEach(() => {
+    Object.defineProperty(globalThis, "localStorage", {
+      value: makeMemoryStorage(),
+      configurable: true,
+    });
+    resetTrackerCache();
+  });
+
+  it("marks and unmarks an entire season and saves personal review", () => {
+    const show = { id: 101, type: "tv" as const, title: "Test Show", poster: null };
+    setSeasonWatched(show, 1, [1, 2, 3], true);
+    expect(getTrackerSnapshot().watched["tv:101"]).toEqual(["s1e1", "s1e2", "s1e3"]);
+
+    setSeasonWatched(show, 1, [1, 2, 3], false);
+    expect(getTrackerSnapshot().watched["tv:101"]).toEqual([]);
+
+    setItemReview(show, 9, "Çok iyi sezon");
+    const saved = getTrackerSnapshot().list["tv:101"];
+    expect(saved.userRating).toBe(9);
+    expect(saved.note).toBe("Çok iyi sezon");
+  });
+
+  it("rejects malformed or wrong-schema backup payloads", () => {
+    expect(() => importTrackerJson("{bad json")).toThrow();
+    expect(() => importTrackerJson(JSON.stringify({ unrelated: 123 }))).toThrow();
+    expect(() =>
+      importTrackerJson(
+        JSON.stringify({
+          list: { "movie:1": { id: "not-a-number", type: "movie", title: "X", status: "done" } },
+        }),
+      ),
+    ).toThrow();
+  });
+
+  it("merges incoming backups preserving newer items and unioning watched episodes", () => {
+    const show = { id: 42, type: "tv" as const, title: "Dizi", poster: null };
+    setItemStatus(show, "watching");
+    setSeasonWatched(show, 1, [1, 2], true);
+
+    const incoming = JSON.stringify({
+      list: {
+        "tv:42": {
+          id: 42,
+          type: "tv",
+          title: "Dizi",
+          status: "done",
+          addedAt: 100,
+          updatedAt: Date.now() + 60_000,
+        },
+        "movie:7": {
+          id: 7,
+          type: "movie",
+          title: "Yeni Film",
+          status: "plan",
+          addedAt: 200,
+          updatedAt: 200,
+        },
+      },
+      watched: {
+        "tv:42": ["s1e2", "s1e3"],
+      },
+    });
+
+    const count = importTrackerJson(incoming, "merge");
+    expect(count).toBe(2);
+    const snap = getTrackerSnapshot();
+    expect(snap.list["tv:42"].status).toBe("done");
+    expect(snap.list["movie:7"].title).toBe("Yeni Film");
+    expect(snap.watched["tv:42"]).toEqual(["s1e1", "s1e2", "s1e3"]);
+
+    const exported = exportTrackerJson();
+    expect(JSON.parse(exported).list["movie:7"].title).toBe("Yeni Film");
+  });
+});

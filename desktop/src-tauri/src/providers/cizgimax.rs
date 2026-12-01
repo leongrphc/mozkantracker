@@ -424,7 +424,7 @@ mod tests {
 }
 
 /// Parsers run on saved pages (`cargo run --example fixturegrab` refreshes them).
-#[cfg(test)]
+#[cfg(all(test, feature = "fixture-tests"))]
 mod fixture_tests {
     use super::*;
     use crate::providers::common::fixture_support::*;

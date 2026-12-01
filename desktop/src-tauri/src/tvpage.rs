@@ -234,3 +234,17 @@ pub async fn session() -> Value {
         "error": if alive { client.and_then(|c| c.error.clone()) } else { Some("Televizyon sayfası kapandı".to_string()) },
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::device_name;
+
+    #[test]
+    fn device_name_detects_tv_platforms() {
+        assert_eq!(device_name("Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0)"), "Samsung TV");
+        assert_eq!(device_name("Mozilla/5.0 (Web0S; Linux/SmartTV)"), "LG TV");
+        assert_eq!(device_name("Mozilla/5.0 (Linux; Android 11; AFTMM)"), "Android TV");
+        assert_eq!(device_name("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)"), "iPhone / iPad");
+        assert_eq!(device_name("Mozilla/5.0 (Windows NT 10.0)"), "Tarayıcı");
+    }
+}
