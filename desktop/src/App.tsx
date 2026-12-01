@@ -48,6 +48,7 @@ export function App() {
   const { active: profile } = useProfiles();
   const tracker = useTracker();
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchSeqRef = useRef(0);
 
   const [tab, setTab] = useState<NavTab>("home");
   const [selected, setSelected] = useState<{ type: TmdbMediaType; id: number } | null>(null);
@@ -90,22 +91,15 @@ export function App() {
 
   const loadHome = useCallback(async () => {
     setLoadingHome(true);
-    try {
-      if (hasTmdbKey()) {
-        const items = await tmdbTrending("all");
-        setTrending(items);
-      } else {
-        setTrending([]);
-      }
-      if (isTauriRuntime()) {
-        const pop = await desktopApi.popular(false);
-        setScraperPopular(pop.slice(0, 24));
-      }
-    } catch {
-      // Hata durumunda mevcut veriyi koru
-    } finally {
-      setLoadingHome(false);
-    }
+    const tmdbTask = hasTmdbKey()
+      ? tmdbTrending("all").then((items) => setTrending(items))
+      : Promise.resolve().then(() => setTrending([]));
+    const scraperTask = isTauriRuntime()
+      ? desktopApi.popular(false).then((pop) => setScraperPopular(pop.slice(0, 24)))
+      : Promise.resolve();
+
+    await Promise.allSettled([tmdbTask, scraperTask]);
+    setLoadingHome(false);
   }, []);
 
   useEffect(() => {
@@ -161,13 +155,19 @@ export function App() {
   useEffect(() => {
     if (tab !== "discover" || !hasTmdbKey()) return;
     let alive = true;
+    const resolvedSort =
+      discSort === "newest"
+        ? discType === "tv"
+          ? "first_air_date.desc"
+          : "primary_release_date.desc"
+        : discSort;
     setLoadingDisc(true);
     setDiscPage(1);
     tmdbDiscover({
       type: discType,
       genreId: discGenre,
       providerId: discProvider,
-      sortBy: discSort,
+      sortBy: resolvedSort,
       page: 1,
     })
       .then((res) => {
@@ -184,13 +184,19 @@ export function App() {
   const loadMoreDiscover = async () => {
     if (loadingMoreDisc || !hasTmdbKey()) return;
     const nextPage = discPage + 1;
+    const resolvedSort =
+      discSort === "newest"
+        ? discType === "tv"
+          ? "first_air_date.desc"
+          : "primary_release_date.desc"
+        : discSort;
     setLoadingMoreDisc(true);
     try {
       const more = await tmdbDiscover({
         type: discType,
         genreId: discGenre,
         providerId: discProvider,
-        sortBy: discSort,
+        sortBy: resolvedSort,
         page: nextPage,
       });
       setDiscPage(nextPage);
@@ -205,27 +211,31 @@ export function App() {
 
   const runSearch = async (query: string) => {
     const q = query.trim();
+    const seq = ++searchSeqRef.current;
     if (!q) {
       setSearchResults(null);
       setScraperSearch([]);
+      setSearching(false);
       return;
     }
     setSelected(null);
     setSearching(true);
-    try {
-      if (hasTmdbKey()) {
-        const res = await tmdbSearch(q);
-        setSearchResults(res);
-      } else {
-        setSearchResults([]);
-      }
-      if (isTauriRuntime()) {
-        const local = await desktopApi.search(q);
-        setScraperSearch(local.slice(0, 24));
-      }
-    } finally {
-      setSearching(false);
-    }
+    setSearchResults([]);
+    setScraperSearch([]);
+
+    const tmdbTask = hasTmdbKey()
+      ? tmdbSearch(q).then((res) => {
+          if (searchSeqRef.current === seq) setSearchResults(res);
+        })
+      : Promise.resolve();
+    const scraperTask = isTauriRuntime()
+      ? desktopApi.search(q).then((local) => {
+          if (searchSeqRef.current === seq) setScraperSearch(local.slice(0, 24));
+        })
+      : Promise.resolve();
+
+    await Promise.allSettled([tmdbTask, scraperTask]);
+    if (searchSeqRef.current === seq) setSearching(false);
   };
 
   const openMedia = (card: TmdbCard) => {
@@ -531,7 +541,7 @@ export function App() {
                     >
                       <option value="popularity.desc">En Popüler</option>
                       <option value="vote_average.desc">En Yüksek Puanlı</option>
-                      <option value="primary_release_date.desc">En Yeni</option>
+                      <option value="newest">En Yeni</option>
                     </select>
                   </div>
 

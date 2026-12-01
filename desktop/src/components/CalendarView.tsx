@@ -23,15 +23,20 @@ export function CalendarView({ onSelectMedia }: CalendarViewProps) {
   const trackedShows = Object.values(list).filter(
     (i) => i.type === "tv" && (i.status === "watching" || i.status === "plan"),
   );
+  const trackedKey = trackedShows
+    .map((s) => s.id)
+    .sort((a, b) => a - b)
+    .join(",");
 
   useEffect(() => {
-    if (!hasTmdbKey() || trackedShows.length === 0) {
+    if (!hasTmdbKey() || !trackedKey) {
       setEntries([]);
       return;
     }
+    const ids = trackedKey.split(",").map(Number);
     let alive = true;
     setLoading(true);
-    Promise.allSettled(trackedShows.map((s) => tmdbDetail("tv", s.id)))
+    Promise.allSettled(ids.map((id) => tmdbDetail("tv", id)))
       .then((results) => {
         if (!alive) return;
         const upcoming: UpcomingEntry[] = [];
@@ -63,8 +68,7 @@ export function CalendarView({ onSelectMedia }: CalendarViewProps) {
     return () => {
       alive = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trackedShows.length]);
+  }, [trackedKey]);
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-6">

@@ -42,7 +42,11 @@ import {
   type StreamVariant,
 } from "@/lib/tauri-api";
 import type { TmdbMediaType } from "@/lib/tmdb";
-import { savePlaybackProgress, toggleEpisodeWatched } from "@/lib/tracker";
+import {
+  savePlaybackProgress,
+  setItemStatus,
+  toggleEpisodeWatched,
+} from "@/lib/tracker";
 import { cueAt, parseWebVTT, type SubtitleCue } from "@/lib/vtt";
 import { CastModal } from "./CastModal";
 
@@ -99,6 +103,8 @@ export function HlsPlayerModal({
   const hlsRef = useRef<Hls | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const hideTimerRef = useRef<number | null>(null);
+  const playbackRateRef = useRef(1);
+  const lastSavedSecRef = useRef(-1);
 
   const [status, setStatus] = useState<string>("Kaynaklar taranıyor…");
   const [error, setError] = useState<string | null>(null);
@@ -332,7 +338,7 @@ export function HlsPlayerModal({
           .filter((l) => l.height > 0);
         setLevels(lvls);
         applyResume();
-        video.playbackRate = playbackRate;
+        video.playbackRate = playbackRateRef.current;
         void video.play().catch(() => {});
       });
       hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_evt, data) => {
@@ -362,7 +368,7 @@ export function HlsPlayerModal({
         () => {
           markSourceWorking(activeSource);
           applyResume();
-          video.playbackRate = playbackRate;
+          video.playbackRate = playbackRateRef.current;
         },
         { once: true },
       );
@@ -375,7 +381,7 @@ export function HlsPlayerModal({
         hlsRef.current = null;
       }
     };
-  }, [activeSource, activeIdx, sources.length, request.resumeAt, playbackRate]);
+  }, [activeSource, activeIdx, sources.length, request.resumeAt]);
 
   // Kaynak değiştiğinde Ayarlar'daki Varsayılan Altyazı tercihine göre seç
   useEffect(() => {
@@ -405,6 +411,7 @@ export function HlsPlayerModal({
   const activeSubtitleText = cueAt(cues, currentTime - subOffset);
 
   useEffect(() => {
+    playbackRateRef.current = playbackRate;
     if (videoRef.current) videoRef.current.playbackRate = playbackRate;
   }, [playbackRate]);
 
@@ -450,10 +457,33 @@ export function HlsPlayerModal({
     else void containerRef.current?.requestFullscreen();
   }, []);
 
+  const flushProgress = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || !request.tmdbId || !request.mediaType) return;
+    if (!Number.isFinite(video.currentTime) || video.currentTime < 10) return;
+    lastSavedSecRef.current = Math.floor(video.currentTime);
+    savePlaybackProgress(
+      request.mediaType,
+      request.tmdbId,
+      video.currentTime,
+      video.duration,
+      request.season,
+      request.episode,
+    );
+  }, [request.tmdbId, request.mediaType, request.season, request.episode]);
+
+  useEffect(() => {
+    lastSavedSecRef.current = -1;
+    return () => {
+      flushProgress();
+    };
+  }, [flushProgress]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (settingsOpen) setSettingsOpen(false);
+        if (castOpen) setCastOpen(false);
+        else if (settingsOpen) setSettingsOpen(false);
         else onClose();
         return;
       }
@@ -478,7 +508,7 @@ export function HlsPlayerModal({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, settingsOpen, togglePlay, toggleFullscreen, pokeControls]);
+  }, [onClose, castOpen, settingsOpen, togglePlay, toggleFullscreen, pokeControls]);
 
   const handleTimeUpdate = () => {
     const video = videoRef.current;
@@ -491,7 +521,9 @@ export function HlsPlayerModal({
 
     if (!request.tmdbId || !request.mediaType) return;
 
-    if (Math.floor(video.currentTime) % 10 === 0) {
+    const sec = Math.floor(video.currentTime);
+    if (sec >= 10 && Math.abs(sec - lastSavedSecRef.current) >= 10) {
+      lastSavedSecRef.current = sec;
       savePlaybackProgress(
         request.mediaType,
         request.tmdbId,
@@ -502,28 +534,36 @@ export function HlsPlayerModal({
       );
     }
 
-    if (
-      !markedWatched &&
-      request.mediaType === "tv" &&
-      request.season &&
-      request.episode &&
-      video.duration > 120 &&
-      video.currentTime / video.duration >= 0.9
-    ) {
-      setMarkedWatched(true);
-      toggleEpisodeWatched(
-        {
-          id: request.tmdbId,
-          type: "tv",
-          title: request.title,
-          originalTitle: request.originalTitle,
-          poster: request.poster ?? null,
-          runtime: request.runtime,
-        },
-        request.season,
-        request.episode,
-        true,
-      );
+    if (!markedWatched && video.duration > 120 && video.currentTime / video.duration >= 0.9) {
+      if (request.mediaType === "tv" && request.season && request.episode) {
+        setMarkedWatched(true);
+        toggleEpisodeWatched(
+          {
+            id: request.tmdbId,
+            type: "tv",
+            title: request.title,
+            originalTitle: request.originalTitle,
+            poster: request.poster ?? null,
+            runtime: request.runtime,
+          },
+          request.season,
+          request.episode,
+          true,
+        );
+      } else if (request.mediaType === "movie" && video.duration > 300) {
+        setMarkedWatched(true);
+        setItemStatus(
+          {
+            id: request.tmdbId,
+            type: "movie",
+            title: request.title,
+            originalTitle: request.originalTitle,
+            poster: request.poster ?? null,
+            runtime: request.runtime,
+          },
+          "done",
+        );
+      }
     }
   };
 
@@ -693,7 +733,10 @@ export function HlsPlayerModal({
           onClick={togglePlay}
           onDoubleClick={toggleFullscreen}
           onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
+          onPause={() => {
+            setPlaying(false);
+            flushProgress();
+          }}
           onSeeked={handleTimeUpdate}
           onTimeUpdate={handleTimeUpdate}
           className={`relative z-0 h-full w-full object-contain ${status || error ? "hidden" : "block"}`}

@@ -376,7 +376,7 @@ async fn tv_page_session() -> serde_json::Value {
 }
 
 /// Where releases are published; the update check reads the newest one.
-const RELEASES_API: &str = "https://api.github.com/repos/zersjs/ozgurceizle/releases/latest";
+const RELEASES_API: &str = "https://api.github.com/repos/leongrphc/mozkantracker/releases/latest";
 
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -402,7 +402,7 @@ async fn latest_release() -> Result<LatestRelease, String> {
     let resp = net::client()
         .get(RELEASES_API)
         .header("Accept", "application/vnd.github+json")
-        .header("User-Agent", "Ozgurceizle-Updater")
+        .header("User-Agent", "mozkantracker-Updater")
         .send()
         .await
         .map_err(|e| e.to_string())?;
