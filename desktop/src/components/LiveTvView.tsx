@@ -9,10 +9,11 @@ import {
   Tv,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   desktopApi,
   isTauriRuntime,
+  type IptvList,
   type IptvSourceInput,
   type LiveChannel,
   type Programme,
@@ -27,6 +28,7 @@ interface SavedIptvSource {
 
 const IPTV_SOURCES_KEY = "mozkantracker.desktop.iptv_sources";
 const LIVE_FAVS_KEY = "mozkantracker.desktop.live_favs";
+const PAGE_SIZE = 80;
 
 function readSources(): SavedIptvSource[] {
   try {
@@ -54,18 +56,26 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
   const [savedSources, setSavedSources] = useState<SavedIptvSource[]>(readSources);
   const [activeSourceId, setActiveSourceId] = useState<string>("public");
   const [channels, setChannels] = useState<LiveChannel[]>([]);
+  const [account, setAccount] = useState<IptvList["account"]>(null);
+  const [epgUrl, setEpgUrl] = useState<string>("");
   const [epg, setEpg] = useState<Record<string, Programme[]>>({});
   const [favs, setFavs] = useState<string[]>(readFavs);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("Tümü");
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
+  const epgFetchedIdsRef = useRef<Set<string>>(new Set());
+  const epgForceRef = useRef(false);
+  const sentinelRef = useRef<HTMLDivElement>(null);
 
   // IPTV ekleme formu
   const [addOpen, setAddOpen] = useState(false);
-  const [kind, setKind] = useState<"m3u" | "xtream">("m3u");
+  const [kind, setKind] = useState<"m3u" | "m3u_text" | "xtream">("m3u");
   const [srcName, setSrcName] = useState("");
   const [m3uUrl, setM3uUrl] = useState("");
+  const [m3uText, setM3uText] = useState("");
   const [xtServer, setXtServer] = useState("");
   const [xtUser, setXtUser] = useState("");
   const [xtPass, setXtPass] = useState("");
@@ -74,8 +84,13 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
     if (!isTauriRuntime()) return;
     setLoading(true);
     setError(null);
+    setAccount(null);
+    setEpgUrl("");
     setEpg({});
+    epgFetchedIdsRef.current = new Set();
+    epgForceRef.current = force;
     setGroup("Tümü");
+    setVisibleCount(PAGE_SIZE);
     try {
       if (sourceId === "public") {
         const list = await desktopApi.liveChannels(force);
@@ -85,17 +100,8 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
         if (!found) return;
         const res = await desktopApi.iptvLoad(found.input, force);
         setChannels(res.channels);
-        if (res.epgUrl && res.channels.length > 0) {
-          const queries = res.channels.slice(0, 120).map((c) => ({
-            id: c.id,
-            tvgId: c.tvgId,
-            names: [c.tvgName, c.name].filter(Boolean),
-          }));
-          void desktopApi
-            .iptvEpg(res.epgUrl, queries, force)
-            .then(setEpg)
-            .catch(() => {});
-        }
+        setAccount(res.account);
+        setEpgUrl(res.epgUrl);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Kanallar yüklenemedi.");
@@ -110,6 +116,10 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSourceId]);
 
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [group, query, activeSourceId]);
+
   const toggleFav = (id: string) => {
     setFavs((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [id, ...prev];
@@ -123,15 +133,17 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
     const input: IptvSourceInput =
       kind === "m3u"
         ? { kind: "m3u", url: m3uUrl.trim() }
-        : {
-            kind: "xtream",
-            server: xtServer.trim(),
-            username: xtUser.trim(),
-            password: xtPass.trim(),
-          };
+        : kind === "m3u_text"
+          ? { kind: "m3u", text: m3uText.trim() }
+          : {
+              kind: "xtream",
+              server: xtServer.trim(),
+              username: xtUser.trim(),
+              password: xtPass.trim(),
+            };
     const item: SavedIptvSource = {
       id: `iptv_${Date.now().toString(36)}`,
-      name: srcName.trim() || (kind === "m3u" ? "M3U Listem" : "Xtream Listem"),
+      name: srcName.trim() || (kind === "xtream" ? "Xtream Listem" : "M3U Listem"),
       input,
     };
     const next = [...savedSources, item];
@@ -140,6 +152,7 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
     setAddOpen(false);
     setSrcName("");
     setM3uUrl("");
+    setM3uText("");
     setXtServer("");
     setXtUser("");
     setXtPass("");
@@ -153,22 +166,89 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
     if (activeSourceId === id) setActiveSourceId("public");
   };
 
+  const groupCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    counts.set("Tümü", channels.length);
+    let favCount = 0;
+    const favSet = new Set(favs);
+    for (const c of channels) {
+      if (favSet.has(c.id)) favCount += 1;
+      if (c.group) counts.set(c.group, (counts.get(c.group) ?? 0) + 1);
+    }
+    counts.set("Favoriler", favCount);
+    return counts;
+  }, [channels, favs]);
+
   const groups = useMemo(() => {
-    const set = new Set<string>(["Tümü", "Favoriler"]);
-    channels.forEach((c) => {
-      if (c.group) set.add(c.group);
-    });
-    return Array.from(set);
-  }, [channels]);
+    const ordered = ["Tümü", "Favoriler"];
+    for (const key of groupCounts.keys()) {
+      if (key !== "Tümü" && key !== "Favoriler") ordered.push(key);
+    }
+    return ordered;
+  }, [groupCounts]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase("tr-TR");
+    const favSet = new Set(favs);
     return channels.filter((c) => {
-      if (group === "Favoriler" && !favs.includes(c.id)) return false;
+      if (group === "Favoriler" && !favSet.has(c.id)) return false;
       if (group !== "Tümü" && group !== "Favoriler" && c.group !== group) return false;
       return !q || c.name.toLocaleLowerCase("tr-TR").includes(q);
     });
   }, [channels, group, query, favs]);
+
+  const visibleChannels = useMemo(
+    () => filtered.slice(0, visibleCount),
+    [filtered, visibleCount],
+  );
+
+  // Görünür kanallar için EPG'yi talep üzerine çek
+  useEffect(() => {
+    if (!epgUrl || visibleChannels.length === 0 || !isTauriRuntime()) return;
+    const pending = visibleChannels.filter((c) => !epgFetchedIdsRef.current.has(c.id));
+    if (pending.length === 0) return;
+
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      const batch = pending.slice(0, PAGE_SIZE);
+      for (const c of batch) epgFetchedIdsRef.current.add(c.id);
+      const queries = batch.map((c) => ({
+        id: c.id,
+        tvgId: c.tvgId,
+        names: [c.tvgName, c.name].filter(Boolean),
+      }));
+      const force = epgForceRef.current;
+      epgForceRef.current = false;
+      void desktopApi
+        .iptvEpg(epgUrl, queries, force)
+        .then((res) => {
+          if (alive && res) {
+            setEpg((prev) => ({ ...prev, ...res }));
+          }
+        })
+        .catch(() => {});
+    }, 250);
+
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [epgUrl, visibleChannels]);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || visibleCount >= filtered.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisibleCount((n) => Math.min(filtered.length, n + PAGE_SIZE));
+        }
+      },
+      { rootMargin: "240px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visibleCount, filtered.length]);
 
   return (
     <div className="mx-auto max-w-6xl px-6 py-6">
@@ -234,6 +314,34 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
         ))}
       </div>
 
+      {account && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-4 py-2.5 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-medium text-fg">
+            Durum:
+            <span className="rounded bg-good/20 px-2 py-0.5 text-[11px] font-semibold text-good">
+              {account.status || "Aktif"}
+            </span>
+          </span>
+          {account.expiresAt ? (
+            <span className="text-muted">
+              Bitiş:{" "}
+              <strong className="text-fg">
+                {new Date(account.expiresAt * 1000).toLocaleDateString("tr-TR")}
+              </strong>
+            </span>
+          ) : null}
+          {account.maxConnections !== null && (
+            <span className="text-muted">
+              Bağlantı:{" "}
+              <strong className="text-fg">
+                {account.activeConnections ?? 0} / {account.maxConnections}
+              </strong>
+            </span>
+          )}
+          <span className="ml-auto text-muted">{channels.length.toLocaleString("tr-TR")} kanal</span>
+        </div>
+      )}
+
       {!isTauriRuntime() ? (
         <div className="mt-10 rounded-2xl border border-dashed border-line p-10 text-center text-sm text-muted">
           Canlı TV ve IPTV akışları yerel Rust proxy’si üzerinden çalışır. Tauri masaüstü
@@ -253,22 +361,36 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
               />
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {groups.slice(0, 10).map((g) => (
-                <button
-                  key={g}
-                  type="button"
-                  onClick={() => setGroup(g)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                    group === g
-                      ? "bg-accent text-accent-ink"
-                      : "border border-line bg-surface text-muted hover:text-fg"
-                  }`}
-                >
-                  {g}
-                </button>
-              ))}
-            </div>
+            {groups.length > 10 && (
+              <select
+                value={group}
+                onChange={(e) => setGroup(e.target.value)}
+                className="max-w-[240px] rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+              >
+                {groups.map((g) => (
+                  <option key={g} value={g}>
+                    {g} ({groupCounts.get(g) ?? 0})
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
+            {groups.map((g) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setGroup(g)}
+                className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  group === g
+                    ? "bg-accent text-accent-ink"
+                    : "border border-line bg-surface text-muted hover:text-fg"
+                }`}
+              >
+                {g} ({groupCounts.get(g) ?? 0})
+              </button>
+            ))}
           </div>
 
           {error && <p className="mt-4 text-xs text-danger">{error}</p>}
@@ -278,55 +400,69 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
               <Loader2 className="mx-auto h-7 w-7 animate-spin text-accent" />
             </div>
           ) : (
-            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-              {filtered.map((ch) => {
-                const isFav = favs.includes(ch.id);
-                const nowProg = epg[ch.id]?.[0];
-                return (
-                  <div
-                    key={ch.id}
-                    className="group relative flex items-center gap-3 rounded-xl border border-line bg-surface p-3 transition hover:border-accent/60"
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onPlay({
-                          title: ch.name,
-                          directUrl: ch.url,
-                          directLabel: ch.group || "Canlı TV",
-                        })
-                      }
-                      className="flex min-w-0 flex-1 items-center gap-3 text-left"
+            <>
+              <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+                {visibleChannels.map((ch) => {
+                  const isFav = favs.includes(ch.id);
+                  const nowProg = epg[ch.id]?.[0];
+                  return (
+                    <div
+                      key={ch.id}
+                      className="group relative flex items-center gap-3 rounded-xl border border-line bg-surface p-3 transition hover:border-accent/60"
                     >
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-2">
-                        {ch.logo ? (
-                          <img src={ch.logo} alt={ch.name} className="h-9 w-9 object-contain" />
-                        ) : (
-                          <Tv className="h-5 w-5 text-muted" />
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-fg group-hover:text-accent">
-                          {ch.name}
-                        </p>
-                        <p className="truncate text-[11px] text-muted">
-                          {nowProg ? `Şu an: ${nowProg.title}` : ch.group || "Genel"}
-                        </p>
-                      </div>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onPlay({
+                            title: ch.name,
+                            directUrl: ch.url,
+                            directLabel: ch.group || "Canlı TV",
+                          })
+                        }
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                      >
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-surface-2">
+                          {ch.logo ? (
+                            <img src={ch.logo} alt={ch.name} loading="lazy" className="h-9 w-9 object-contain" />
+                          ) : (
+                            <Tv className="h-5 w-5 text-muted" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-fg group-hover:text-accent">
+                            {ch.name}
+                          </p>
+                          <p className="truncate text-[11px] text-muted">
+                            {nowProg ? `Şu an: ${nowProg.title}` : ch.group || "Genel"}
+                          </p>
+                        </div>
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => toggleFav(ch.id)}
-                      className={`p-1.5 ${isFav ? "text-danger" : "text-muted/60 hover:text-fg"}`}
-                      title="Favorilere ekle/çıkar"
-                    >
-                      <Heart className={`h-4 w-4 ${isFav ? "fill-current" : ""}`} />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+                      <button
+                        type="button"
+                        onClick={() => toggleFav(ch.id)}
+                        className={`p-1.5 ${isFav ? "text-danger" : "text-muted/60 hover:text-fg"}`}
+                        title="Favorilere ekle/çıkar"
+                      >
+                        <Heart className={`h-4 w-4 ${isFav ? "fill-current" : ""}`} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {visibleCount < filtered.length && (
+                <div ref={sentinelRef} className="mt-6 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((n) => Math.min(filtered.length, n + PAGE_SIZE))}
+                    className="rounded-xl border border-line bg-surface px-5 py-2 text-xs font-medium text-fg hover:border-accent"
+                  >
+                    Daha Fazla Göster ({visibleChannels.length} / {filtered.length})
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </>
       )}
@@ -345,17 +481,23 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
               </button>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1">
-              {(["m3u", "xtream"] as const).map((k) => (
+            <div className="mt-4 grid grid-cols-3 gap-1 rounded-xl border border-line bg-surface p-1">
+              {(
+                [
+                  ["m3u", "M3U URL"],
+                  ["m3u_text", "M3U Metin"],
+                  ["xtream", "Xtream"],
+                ] as const
+              ).map(([k, label]) => (
                 <button
                   key={k}
                   type="button"
                   onClick={() => setKind(k)}
-                  className={`rounded-lg py-1.5 text-xs font-medium uppercase ${
+                  className={`rounded-lg py-1.5 text-xs font-medium ${
                     kind === k ? "bg-accent text-accent-ink" : "text-muted hover:text-fg"
                   }`}
                 >
-                  {k}
+                  {label}
                 </button>
               ))}
             </div>
@@ -374,6 +516,15 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
                   onChange={(e) => setM3uUrl(e.target.value)}
                   placeholder="https://.../playlist.m3u8"
                   className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+                />
+              ) : kind === "m3u_text" ? (
+                <textarea
+                  required
+                  rows={5}
+                  value={m3uText}
+                  onChange={(e) => setM3uText(e.target.value)}
+                  placeholder="#EXTM3U&#10;#EXTINF:-1,Kanal Adı&#10;https://..."
+                  className="w-full rounded-xl border border-line bg-surface px-3 py-2 font-mono text-[11px] text-fg focus:border-accent focus:outline-none"
                 />
               ) : (
                 <>
