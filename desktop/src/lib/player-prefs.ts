@@ -3,10 +3,12 @@ import type { StreamVariant, SubtitleTrack } from "./tauri-api";
 export type AudioPref = "any" | "sub" | "dub";
 export type SubtitleLangPref = "tr" | "en" | "de" | "fr" | "es" | "auto" | "off";
 export type SubtitleSize = "sm" | "md" | "lg" | "xl";
+export type SubtitleBg = "dark" | "soft" | "transparent";
 
 const AUDIO_KEY = "mozkantracker.desktop.audio_pref";
 const SUB_LANG_KEY = "mozkantracker.desktop.sub_lang_pref";
 const SUB_SIZE_KEY = "mozkantracker.desktop.sub_size";
+const SUB_BG_KEY = "mozkantracker.desktop.sub_bg";
 const HEALTH_KEY = "mozkantracker.desktop.source_health";
 const FAIL_TTL_MS = 2 * 60 * 60 * 1000;
 
@@ -101,6 +103,21 @@ export const SUBTITLE_FONT_PX: Record<SubtitleSize, number> = {
   md: 21,
   lg: 27,
   xl: 34,
+};
+
+export function getSubtitleBg(): SubtitleBg {
+  const v = localStorage.getItem(SUB_BG_KEY);
+  return v === "dark" || v === "soft" || v === "transparent" ? v : "dark";
+}
+
+export function setSubtitleBg(bg: SubtitleBg) {
+  localStorage.setItem(SUB_BG_KEY, bg);
+}
+
+export const SUBTITLE_BG_CLASS: Record<SubtitleBg, string> = {
+  dark: "bg-black/80 shadow-lg",
+  soft: "bg-black/45 shadow-md",
+  transparent: "bg-transparent",
 };
 
 function healthKey(v: StreamVariant): string {

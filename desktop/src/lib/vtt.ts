@@ -13,7 +13,17 @@ function parseTimestamp(raw: string): number {
   return NaN;
 }
 
-export function parseWebVTT(input: string): SubtitleCue[] {
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'");
+}
+
+export function parseSubtitleText(input: string): SubtitleCue[] {
   const text = input.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const blocks = text.split(/\n{2,}/);
   const cues: SubtitleCue[] = [];
@@ -35,18 +45,22 @@ export function parseWebVTT(input: string): SubtitleCue[] {
     const end = parseTimestamp(endRaw);
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
 
-    const body = lines
+    const rawBody = lines
       .slice(timeIdx + 1)
       .join("\n")
       .replace(/<[^>]+>/g, "")
-      .replace(/\{\\[^}]+\}/g, "")
-      .trim();
+      .replace(/\{\\[^}]+\}/g, "");
+    const body = decodeEntities(rawBody).trim();
 
     if (body) cues.push({ start, end, text: body });
   }
 
   cues.sort((a, b) => a.start - b.start);
   return cues;
+}
+
+export function parseWebVTT(input: string): SubtitleCue[] {
+  return parseSubtitleText(input);
 }
 
 export function cueAt(cues: SubtitleCue[], timeSec: number): string {

@@ -8,6 +8,8 @@ import {
   Minimize2,
   Moon,
   Pause,
+  Pin,
+  PinOff,
   Play,
   RefreshCw,
   RotateCcw,
@@ -21,17 +23,19 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  SUBTITLE_FONT_PX,
   getAudioPref,
+  getSubtitleBg,
   getSubtitleLangPref,
   getSubtitleSize,
   markSourceFailed,
   markSourceWorking,
   pickBestSubtitleIndex,
   setAudioPref,
+  setSubtitleBg,
   setSubtitleSize,
   sortSources,
   type AudioPref,
+  type SubtitleBg,
   type SubtitleSize,
 } from "@/lib/player-prefs";
 import {
@@ -47,8 +51,10 @@ import {
   setItemStatus,
   toggleEpisodeWatched,
 } from "@/lib/tracker";
-import { cueAt, parseWebVTT, type SubtitleCue } from "@/lib/vtt";
+import { cueAt, parseSubtitleText, type SubtitleCue } from "@/lib/vtt";
 import { CastModal } from "./CastModal";
+import { PlayerSettingsMenu } from "./player/PlayerSettingsMenu";
+import { SubtitleOverlay } from "./player/SubtitleOverlay";
 
 export interface PlayRequest {
   title: string;
@@ -103,8 +109,13 @@ export function HlsPlayerModal({
   const hlsRef = useRef<Hls | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const hideTimerRef = useRef<number | null>(null);
+  const osdTimerRef = useRef<number | null>(null);
   const playbackRateRef = useRef(1);
   const lastSavedSecRef = useRef(-1);
+  const matchesRef = useRef<ScraperMediaItem[]>([]);
+  const matchIdxRef = useRef(0);
+  const autoFailCountRef = useRef(0);
+  const lastSubIdxRef = useRef<number>(0);
 
   const [status, setStatus] = useState<string>("Kaynaklar taranıyor…");
   const [error, setError] = useState<string | null>(null);
@@ -121,9 +132,12 @@ export function HlsPlayerModal({
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [pinned, setPinned] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [castOpen, setCastOpen] = useState(false);
+  const [osd, setOsd] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
 
   // Kalite, hız, altyazı ve tercihler
   const [levels, setLevels] = useState<{ index: number; height: number }[]>([]);
@@ -132,20 +146,28 @@ export function HlsPlayerModal({
   const [audioPref, setAudioPrefState] = useState<AudioPref>(getAudioPref);
   const [activeSub, setActiveSub] = useState<number>(0);
   const [cues, setCues] = useState<SubtitleCue[]>([]);
+  const [externalSub, setExternalSub] = useState<{ name: string; cues: SubtitleCue[] } | null>(null);
   const [subSize, setSubSizeState] = useState<SubtitleSize>(getSubtitleSize);
+  const [subBg, setSubBgState] = useState<SubtitleBg>(getSubtitleBg);
   const [subOffset, setSubOffset] = useState<number>(0);
   const [sleepMin, setSleepMin] = useState<number>(0);
   const [markedWatched, setMarkedWatched] = useState(false);
   const [inferredNext, setInferredNext] = useState<PlayRequest["nextEpisode"] | null>(null);
+  const [autoNextSec, setAutoNextSec] = useState<number | null>(null);
 
   const activeSource = sources[activeIdx] ?? null;
   const nextEp = request.nextEpisode ?? inferredNext;
   const showNextBanner =
     Boolean(nextEp && onSwitchRequest) &&
-    duration > 90 &&
-    duration - currentTime <= 35 &&
     !status &&
-    !error;
+    !error &&
+    (autoNextSec !== null || (duration > 90 && duration - currentTime <= 35));
+
+  const flashOsd = useCallback((text: string) => {
+    setOsd(text);
+    if (osdTimerRef.current) window.clearTimeout(osdTimerRef.current);
+    osdTimerRef.current = window.setTimeout(() => setOsd(null), 1200);
+  }, []);
 
   const pokeControls = useCallback(() => {
     setControlsVisible(true);
@@ -158,12 +180,27 @@ export function HlsPlayerModal({
   }, [settingsOpen]);
 
   const loadForMatch = useCallback(
-    async (matched: ScraperMediaItem, forceRefresh: boolean) => {
+    async (matched: ScraperMediaItem, forceRefresh: boolean, idx = matchIdxRef.current) => {
       setError(null);
       setSources([]);
       setActiveIdx(0);
       setMarkedWatched(false);
       setInferredNext(null);
+      setAutoNextSec(null);
+      matchIdxRef.current = idx;
+      setMatchIdx(idx);
+
+      const tryFailoverOrError = (fallbackMessage: string) => {
+        const list = matchesRef.current;
+        if (autoFailCountRef.current < 2 && idx + 1 < list.length) {
+          autoFailCountRef.current += 1;
+          const next = list[idx + 1];
+          setStatus(`${matched.providerName} yanıt vermedi, ${next.providerName} deneniyor…`);
+          void loadForMatch(next, false, idx + 1);
+          return;
+        }
+        setError(fallbackMessage);
+      };
 
       try {
         if (request.mediaType === "tv" && request.season && request.episode) {
@@ -177,7 +214,7 @@ export function HlsPlayerModal({
           );
           const ep = epIdx >= 0 ? sortedEps[epIdx] : null;
           if (!ep) {
-            setError(
+            tryFailoverOrError(
               `${detailed.title} (${matched.providerName}) içinde S${request.season}E${request.episode} bulunamadı. Üstten başka bir eşleşme deneyebilirsiniz.`,
             );
             return;
@@ -189,7 +226,7 @@ export function HlsPlayerModal({
           const stream = await desktopApi.episodeStream(detailed, ep, forceRefresh);
           const list = sortSources(playableSources(stream), audioPref);
           if (!list.length) {
-            setError("Çalışan bir video akışı bulunamadı.");
+            tryFailoverOrError("Çalışan bir video akışı bulunamadı.");
             return;
           }
           setSources(list);
@@ -199,14 +236,16 @@ export function HlsPlayerModal({
           const stream = await desktopApi.movieStream(matched, forceRefresh);
           const list = sortSources(playableSources(stream), audioPref);
           if (!list.length) {
-            setError("Çalışan bir video akışı bulunamadı.");
+            tryFailoverOrError("Çalışan bir video akışı bulunamadı.");
             return;
           }
           setSources(list);
           setStatus("");
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Akış çözülürken hata oluştu.");
+        tryFailoverOrError(
+          err instanceof Error ? err.message : "Akış çözülürken hata oluştu.",
+        );
       }
     },
     [request, audioPref],
@@ -218,7 +257,11 @@ export function HlsPlayerModal({
       setSources([]);
       setActiveIdx(0);
       setMatches([]);
+      matchesRef.current = [];
+      matchIdxRef.current = 0;
+      autoFailCountRef.current = 0;
       setMatchIdx(0);
+      setAutoNextSec(null);
 
       if (request.directUrl) {
         setSources([
@@ -244,12 +287,13 @@ export function HlsPlayerModal({
 
       try {
         if (request.scraperItem) {
+          matchesRef.current = [request.scraperItem];
           setMatches([request.scraperItem]);
-          await loadForMatch(request.scraperItem, forceRefresh);
+          await loadForMatch(request.scraperItem, forceRefresh, 0);
           return;
         }
 
-        setStatus(`18 kaynakta “${request.title}” aranıyor…`);
+        setStatus(`Yerel kaynaklarda “${request.title}” aranıyor…`);
         const queries = Array.from(
           new Set([request.title, request.originalTitle].filter(Boolean) as string[]),
         );
@@ -286,9 +330,10 @@ export function HlsPlayerModal({
           return;
         }
 
-        setMatches(ranked.slice(0, 12));
-        setMatchIdx(0);
-        await loadForMatch(ranked[0], forceRefresh);
+        const top = ranked.slice(0, 12);
+        matchesRef.current = top;
+        setMatches(top);
+        await loadForMatch(top[0], forceRefresh, 0);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Akış çözülürken hata oluştu.");
       }
@@ -322,6 +367,24 @@ export function HlsPlayerModal({
       }
     };
 
+    const handleFatalFailure = () => {
+      markSourceFailed(activeSource);
+      if (activeIdx + 1 < sources.length) {
+        setActiveIdx((i) => i + 1);
+      } else if (
+        autoFailCountRef.current < 2 &&
+        matchIdxRef.current + 1 < matchesRef.current.length
+      ) {
+        autoFailCountRef.current += 1;
+        const nextIdx = matchIdxRef.current + 1;
+        const next = matchesRef.current[nextIdx];
+        setStatus(`${next.providerName} kaynağına geçiliyor…`);
+        void loadForMatch(next, false, nextIdx);
+      } else {
+        setError("Akış oynatılamadı. Başka bir kaynak veya eşleşme deneyebilirsiniz.");
+      }
+    };
+
     if (isHls && Hls.isSupported()) {
       const hls = new Hls({
         maxBufferLength: 60,
@@ -352,14 +415,7 @@ export function HlsPlayerModal({
         if (idx >= 0) hls.audioTrack = idx;
       });
       hls.on(Hls.Events.ERROR, (_evt, data) => {
-        if (data.fatal) {
-          markSourceFailed(activeSource);
-          if (activeIdx + 1 < sources.length) {
-            setActiveIdx((i) => i + 1);
-          } else {
-            setError("Akış oynatılamadı. Başka bir kaynak veya eşleşme deneyebilirsiniz.");
-          }
-        }
+        if (data.fatal) handleFatalFailure();
       });
     } else {
       video.src = url;
@@ -381,15 +437,15 @@ export function HlsPlayerModal({
         hlsRef.current = null;
       }
     };
-  }, [activeSource, activeIdx, sources.length, request.resumeAt]);
+  }, [activeSource, activeIdx, sources.length, request.resumeAt, loadForMatch]);
 
-  // Kaynak değiştiğinde Ayarlar'daki Varsayılan Altyazı tercihine göre seç
   useEffect(() => {
     const subs = activeSource?.subtitles ?? [];
-    setActiveSub(pickBestSubtitleIndex(subs, getSubtitleLangPref()));
+    const best = pickBestSubtitleIndex(subs, getSubtitleLangPref());
+    setActiveSub(best);
+    if (best >= 0) lastSubIdxRef.current = best;
   }, [activeSource]);
 
-  // Altyazı VTT dosyasını doğrudan indirip parse et (tarayıcı <track> bug'larını tamamen atlar)
   useEffect(() => {
     const sub = activeSub >= 0 ? activeSource?.subtitles[activeSub] : null;
     if (!sub?.file) {
@@ -400,7 +456,7 @@ export function HlsPlayerModal({
     fetch(sub.file, { signal: ctrl.signal })
       .then((res) => (res.ok ? res.text() : ""))
       .then((text) => {
-        if (!ctrl.signal.aborted) setCues(parseWebVTT(text));
+        if (!ctrl.signal.aborted) setCues(parseSubtitleText(text));
       })
       .catch(() => {
         if (!ctrl.signal.aborted) setCues([]);
@@ -408,7 +464,9 @@ export function HlsPlayerModal({
     return () => ctrl.abort();
   }, [activeSub, activeSource]);
 
-  const activeSubtitleText = cueAt(cues, currentTime - subOffset);
+  const activeCues = externalSub ? externalSub.cues : cues;
+  const activeSubtitleText =
+    externalSub || activeSub >= 0 ? cueAt(activeCues, currentTime - subOffset) : "";
 
   useEffect(() => {
     playbackRateRef.current = playbackRate;
@@ -429,32 +487,12 @@ export function HlsPlayerModal({
     document.addEventListener("fullscreenchange", onFs);
     return () => {
       document.removeEventListener("fullscreenchange", onFs);
+      if (osdTimerRef.current) window.clearTimeout(osdTimerRef.current);
       if (isTauriRuntime()) {
         void getCurrentWindow().setFullscreen(false).catch(() => {});
+        void getCurrentWindow().setAlwaysOnTop(false).catch(() => {});
       }
     };
-  }, []);
-
-  const togglePlay = useCallback(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (v.paused) void v.play().catch(() => {});
-    else v.pause();
-    pokeControls();
-  }, [pokeControls]);
-
-  const toggleFullscreen = useCallback(() => {
-    if (isTauriRuntime()) {
-      const win = getCurrentWindow();
-      void win.isFullscreen().then((isFs) => {
-        const next = !isFs;
-        setFullscreen(next);
-        return win.setFullscreen(next);
-      });
-      return;
-    }
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void containerRef.current?.requestFullscreen();
   }, []);
 
   const flushProgress = useCallback(() => {
@@ -479,6 +517,67 @@ export function HlsPlayerModal({
     };
   }, [flushProgress]);
 
+  const togglePlay = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) {
+      void v.play().catch(() => {});
+      flashOsd("Oynatılıyor");
+    } else {
+      v.pause();
+      flashOsd("Duraklatıldı");
+    }
+    pokeControls();
+  }, [pokeControls, flashOsd]);
+
+  const toggleFullscreen = useCallback(() => {
+    if (isTauriRuntime()) {
+      const win = getCurrentWindow();
+      void win.isFullscreen().then((isFs) => {
+        const next = !isFs;
+        setFullscreen(next);
+        return win.setFullscreen(next);
+      });
+      return;
+    }
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void containerRef.current?.requestFullscreen();
+  }, []);
+
+  const togglePin = useCallback(() => {
+    if (!isTauriRuntime()) return;
+    const win = getCurrentWindow();
+    const next = !pinned;
+    setPinned(next);
+    void win.setAlwaysOnTop(next).catch(() => {});
+    flashOsd(next ? "Üstte Sabitlendi" : "Sabitleme Kaldırıldı");
+  }, [pinned, flashOsd]);
+
+  const goNextEpisode = useCallback(() => {
+    if (!nextEp || !onSwitchRequest) return;
+    onSwitchRequest({
+      ...request,
+      season: nextEp.season,
+      episode: nextEp.episode,
+      resumeAt: 0,
+      nextEpisode: undefined,
+      scraperItem: matches[matchIdx] ?? request.scraperItem,
+    });
+  }, [nextEp, onSwitchRequest, request, matches, matchIdx]);
+
+  useEffect(() => {
+    if (autoNextSec === null) return;
+    if (autoNextSec <= 0) {
+      setAutoNextSec(null);
+      goNextEpisode();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setAutoNextSec((s) => (s !== null ? s - 1 : null));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [autoNextSec, goNextEpisode]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -494,21 +593,69 @@ export function HlsPlayerModal({
         togglePlay();
       } else if (e.key === "ArrowRight") {
         video.currentTime += 10;
+        flashOsd("+10 sn");
         pokeControls();
       } else if (e.key === "ArrowLeft") {
         video.currentTime = Math.max(0, video.currentTime - 10);
+        flashOsd("-10 sn");
+        pokeControls();
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        const nextVol = Math.min(1, Math.round((video.volume + 0.1) * 100) / 100);
+        video.volume = nextVol;
+        video.muted = false;
+        setVolume(nextVol);
+        setMuted(false);
+        flashOsd(`Ses %${Math.round(nextVol * 100)}`);
+        pokeControls();
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        const nextVol = Math.max(0, Math.round((video.volume - 0.1) * 100) / 100);
+        video.volume = nextVol;
+        video.muted = nextVol === 0;
+        setVolume(nextVol);
+        setMuted(nextVol === 0);
+        flashOsd(`Ses %${Math.round(nextVol * 100)}`);
+        pokeControls();
+      } else if (e.key.toLowerCase() === "c") {
+        if (externalSub) {
+          setExternalSub(null);
+          flashOsd("Harici altyazı kapatıldı");
+        } else if (activeSource?.subtitles.length) {
+          if (activeSub >= 0) {
+            lastSubIdxRef.current = activeSub;
+            setActiveSub(-1);
+            flashOsd("Altyazı Kapalı");
+          } else {
+            const restore = lastSubIdxRef.current >= 0 ? lastSubIdxRef.current : 0;
+            setActiveSub(restore);
+            flashOsd("Altyazı Açık");
+          }
+        }
         pokeControls();
       } else if (e.key.toLowerCase() === "f") {
         toggleFullscreen();
       } else if (e.key.toLowerCase() === "m") {
         video.muted = !video.muted;
         setMuted(video.muted);
+        flashOsd(video.muted ? "Sessiz" : `Ses %${Math.round(video.volume * 100)}`);
         pokeControls();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, castOpen, settingsOpen, togglePlay, toggleFullscreen, pokeControls]);
+  }, [
+    onClose,
+    castOpen,
+    settingsOpen,
+    togglePlay,
+    toggleFullscreen,
+    pokeControls,
+    flashOsd,
+    externalSub,
+    activeSource,
+    activeSub,
+  ]);
 
   const handleTimeUpdate = () => {
     const video = videoRef.current;
@@ -567,16 +714,19 @@ export function HlsPlayerModal({
     }
   };
 
-  const goNextEpisode = () => {
-    if (!nextEp || !onSwitchRequest) return;
-    onSwitchRequest({
-      ...request,
-      season: nextEp.season,
-      episode: nextEp.episode,
-      resumeAt: 0,
-      nextEpisode: undefined,
-      scraperItem: matches[matchIdx] ?? request.scraperItem,
-    });
+  const loadExternalSubtitleFile = async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed = parseSubtitleText(text);
+      if (!parsed.length) {
+        flashOsd("Altyazı dosyası okunamadı");
+        return;
+      }
+      setExternalSub({ name: file.name, cues: parsed });
+      flashOsd(`Altyazı yüklendi: ${file.name}`);
+    } catch {
+      flashOsd("Altyazı dosyası açılamadı");
+    }
   };
 
   const handleQualityChange = (levelIdx: number) => {
@@ -596,10 +746,28 @@ export function HlsPlayerModal({
     setSubtitleSize(size);
   };
 
+  const handleSubBgChange = (bg: SubtitleBg) => {
+    setSubBgState(bg);
+    setSubtitleBg(bg);
+  };
+
   return (
     <div
       ref={containerRef}
       onMouseMove={pokeControls}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragOver(false);
+        const file = e.dataTransfer.files?.[0];
+        if (file && /\.(srt|vtt)$/i.test(file.name)) {
+          void loadExternalSubtitleFile(file);
+        }
+      }}
       className="fixed inset-0 z-50 flex flex-col bg-black select-none"
     >
       {/* Üst çubuk */}
@@ -632,8 +800,8 @@ export function HlsPlayerModal({
               value={matchIdx}
               onChange={(e) => {
                 const idx = Number(e.target.value);
-                setMatchIdx(idx);
-                void loadForMatch(matches[idx], false);
+                autoFailCountRef.current = 0;
+                void loadForMatch(matches[idx], false, idx);
               }}
               className="max-w-[180px] rounded-lg border border-line bg-surface/90 px-2.5 py-1.5 text-xs text-fg backdrop-blur"
               title="Eşleşen siteyi değiştir"
@@ -661,6 +829,21 @@ export function HlsPlayerModal({
             </select>
           )}
 
+          {isTauriRuntime() && (
+            <button
+              type="button"
+              onClick={togglePin}
+              className={`rounded-lg border border-line p-2 backdrop-blur ${
+                pinned
+                  ? "bg-accent text-accent-ink"
+                  : "bg-surface/80 text-muted hover:text-fg"
+              }`}
+              title="Her zaman üstte (Mini Oynatıcı)"
+            >
+              {pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => void resolveStream(true)}
@@ -683,6 +866,12 @@ export function HlsPlayerModal({
 
       {/* Video alanı */}
       <div className="relative flex flex-1 items-center justify-center bg-black">
+        {dragOver && (
+          <div className="pointer-events-none absolute inset-4 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-accent bg-black/75 text-sm font-medium text-accent">
+            Altyazı eklemek için .srt veya .vtt dosyasını bırakın
+          </div>
+        )}
+
         {status && !error && (
           <div className="flex flex-col items-center gap-3 text-muted">
             <Loader2 className="h-9 w-9 animate-spin text-accent" />
@@ -699,9 +888,9 @@ export function HlsPlayerModal({
                 <button
                   type="button"
                   onClick={() => {
+                    autoFailCountRef.current = 0;
                     const next = matchIdx + 1;
-                    setMatchIdx(next);
-                    void loadForMatch(matches[next], false);
+                    void loadForMatch(matches[next], false, next);
                   }}
                   className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-ink"
                 >
@@ -732,44 +921,60 @@ export function HlsPlayerModal({
           crossOrigin="anonymous"
           onClick={togglePlay}
           onDoubleClick={toggleFullscreen}
-          onPlay={() => setPlaying(true)}
+          onPlay={() => {
+            setPlaying(true);
+            setAutoNextSec(null);
+          }}
           onPause={() => {
             setPlaying(false);
             flushProgress();
+          }}
+          onEnded={() => {
+            flushProgress();
+            if (nextEp && onSwitchRequest) {
+              setAutoNextSec(7);
+            }
           }}
           onSeeked={handleTimeUpdate}
           onTimeUpdate={handleTimeUpdate}
           className={`relative z-0 h-full w-full object-contain ${status || error ? "hidden" : "block"}`}
         />
 
-        {/* Özel altyazı katmanı (doğrudan WebVTT parser ile çizilir) */}
-        {activeSubtitleText && !status && !error && (
-          <div
-            className={`pointer-events-none absolute inset-x-0 z-30 flex justify-center px-6 transition-all duration-200 ${
-              controlsVisible || settingsOpen ? "bottom-24" : "bottom-12"
-            }`}
-          >
-            <div
-              className="max-w-4xl whitespace-pre-line rounded-xl bg-black/80 px-4 py-1.5 text-center font-medium leading-snug text-fg shadow-lg"
-              style={{
-                fontSize: `${SUBTITLE_FONT_PX[subSize]}px`,
-                textShadow: "0 2px 6px rgba(0,0,0,0.95)",
-              }}
-            >
-              {activeSubtitleText}
-            </div>
+        {osd && !status && !error && (
+          <div className="pointer-events-none absolute left-1/2 top-20 z-30 -translate-x-1/2 rounded-full border border-line bg-black/80 px-4 py-1.5 text-xs font-semibold text-fg shadow-xl backdrop-blur">
+            {osd}
           </div>
+        )}
+
+        {!status && !error && (
+          <SubtitleOverlay
+            text={activeSubtitleText}
+            size={subSize}
+            bg={subBg}
+            controlsRaised={controlsVisible || settingsOpen}
+          />
         )}
 
         {/* Sıradaki Bölüm (Auto-Next) */}
         {showNextBanner && nextEp && (
           <div className="absolute bottom-24 right-6 z-30 flex items-center gap-3 rounded-2xl border border-accent/40 bg-surface/95 p-4 shadow-2xl backdrop-blur">
             <div>
-              <p className="text-[11px] uppercase tracking-wider text-accent">Sıradaki Bölüm</p>
+              <p className="text-[11px] uppercase tracking-wider text-accent">
+                {autoNextSec !== null ? `${autoNextSec} sn sonra sıradaki bölüm` : "Sıradaki Bölüm"}
+              </p>
               <p className="text-sm font-semibold text-fg">
                 S{nextEp.season}E{nextEp.episode} {nextEp.title ? `· ${nextEp.title}` : ""}
               </p>
             </div>
+            {autoNextSec !== null && (
+              <button
+                type="button"
+                onClick={() => setAutoNextSec(null)}
+                className="rounded-xl border border-line px-3 py-2 text-xs text-muted hover:text-fg"
+              >
+                İptal
+              </button>
+            )}
             <button
               type="button"
               onClick={goNextEpisode}
@@ -787,143 +992,31 @@ export function HlsPlayerModal({
           </div>
         )}
 
-        {/* Ayarlar açılır menüsü */}
         {settingsOpen && !status && !error && (
-          <div className="absolute bottom-20 right-5 z-30 w-72 space-y-3 rounded-2xl border border-line bg-surface/95 p-4 text-xs shadow-2xl backdrop-blur">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                Ses / Altyazı Önceliği
-              </p>
-              <div className="mt-1.5 grid grid-cols-3 gap-1">
-                {(
-                  [
-                    ["any", "Varsayılan"],
-                    ["sub", "Altyazı"],
-                    ["dub", "Dublaj"],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => handleAudioPrefChange(id)}
-                    className={`rounded-lg py-1.5 font-medium ${
-                      audioPref === id
-                        ? "bg-accent text-accent-ink"
-                        : "bg-surface-2 text-muted hover:text-fg"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {levels.length > 0 && (
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                  Video Kalitesi
-                </p>
-                <select
-                  value={activeLevel}
-                  onChange={(e) => handleQualityChange(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-fg"
-                >
-                  <option value={-1}>Otomatik</option>
-                  {levels.map((l) => (
-                    <option key={l.index} value={l.index}>
-                      {l.height}p
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                Oynatma Hızı
-              </p>
-              <div className="mt-1.5 grid grid-cols-5 gap-1">
-                {[0.75, 1, 1.25, 1.5, 2].map((rate) => (
-                  <button
-                    key={rate}
-                    type="button"
-                    onClick={() => setPlaybackRate(rate)}
-                    className={`rounded-lg py-1 font-medium ${
-                      playbackRate === rate
-                        ? "bg-accent text-accent-ink"
-                        : "bg-surface-2 text-muted hover:text-fg"
-                    }`}
-                  >
-                    {rate}x
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {activeSource && activeSource.subtitles.length > 0 && (
-              <>
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-                    Altyazı Boyutu
-                  </p>
-                  <div className="mt-1.5 grid grid-cols-4 gap-1">
-                    {(["sm", "md", "lg", "xl"] as SubtitleSize[]).map((sz) => (
-                      <button
-                        key={sz}
-                        type="button"
-                        onClick={() => handleSubSizeChange(sz)}
-                        className={`rounded-lg py-1 uppercase font-medium ${
-                          subSize === sz
-                            ? "bg-accent text-accent-ink"
-                            : "bg-surface-2 text-muted hover:text-fg"
-                        }`}
-                      >
-                        {sz}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <span className="text-muted">Altyazı Senkron</span>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setSubOffset((o) => Math.round((o - 0.5) * 10) / 10)}
-                      className="rounded bg-surface-2 px-2 py-1 text-fg hover:bg-line"
-                    >
-                      -0.5s
-                    </button>
-                    <span className="w-11 text-center tabular-nums text-accent">
-                      {subOffset > 0 ? `+${subOffset}s` : `${subOffset}s`}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setSubOffset((o) => Math.round((o + 0.5) * 10) / 10)}
-                      className="rounded bg-surface-2 px-2 py-1 text-fg hover:bg-line"
-                    >
-                      +0.5s
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-
-            <div className="flex items-center justify-between">
-              <span className="text-muted">Uyku Zamanlayıcı</span>
-              <select
-                value={sleepMin}
-                onChange={(e) => setSleepMin(Number(e.target.value))}
-                className="rounded-lg border border-line bg-surface-2 px-2 py-1 text-fg"
-              >
-                <option value={0}>Kapalı</option>
-                <option value={15}>15 dk</option>
-                <option value={30}>30 dk</option>
-                <option value={45}>45 dk</option>
-                <option value={60}>60 dk</option>
-              </select>
-            </div>
-          </div>
+          <PlayerSettingsMenu
+            audioPref={audioPref}
+            onAudioPrefChange={handleAudioPrefChange}
+            levels={levels}
+            activeLevel={activeLevel}
+            onQualityChange={handleQualityChange}
+            playbackRate={playbackRate}
+            onPlaybackRateChange={(rate) => {
+              setPlaybackRate(rate);
+              flashOsd(`Hız ${rate}x`);
+            }}
+            hasSubtitles={Boolean(externalSub || activeSource?.subtitles.length)}
+            externalSubName={externalSub?.name ?? null}
+            onUploadExternalSub={(file) => void loadExternalSubtitleFile(file)}
+            onClearExternalSub={() => setExternalSub(null)}
+            subSize={subSize}
+            onSubSizeChange={handleSubSizeChange}
+            subBg={subBg}
+            onSubBgChange={handleSubBgChange}
+            subOffset={subOffset}
+            onSubOffsetDelta={(d) => setSubOffset((o) => Math.round((o + d) * 10) / 10)}
+            sleepMin={sleepMin}
+            onSleepMinChange={setSleepMin}
+          />
         )}
       </div>
 
@@ -934,7 +1027,6 @@ export function HlsPlayerModal({
             controlsVisible || settingsOpen ? "opacity-100" : "pointer-events-none opacity-0"
           }`}
         >
-          {/* Zaman çubuğu */}
           <div className="relative mb-3 flex items-center">
             <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/20">
               <div
@@ -977,8 +1069,10 @@ export function HlsPlayerModal({
               <button
                 type="button"
                 onClick={() => {
-                  if (videoRef.current)
+                  if (videoRef.current) {
                     videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
+                    flashOsd("-10 sn");
+                  }
                 }}
                 className="rounded-lg p-2 text-fg/90 hover:bg-white/10"
                 title="10 saniye geri"
@@ -989,7 +1083,10 @@ export function HlsPlayerModal({
               <button
                 type="button"
                 onClick={() => {
-                  if (videoRef.current) videoRef.current.currentTime += 10;
+                  if (videoRef.current) {
+                    videoRef.current.currentTime += 10;
+                    flashOsd("+10 sn");
+                  }
                 }}
                 className="rounded-lg p-2 text-fg/90 hover:bg-white/10"
                 title="10 saniye ileri"
@@ -1052,12 +1149,16 @@ export function HlsPlayerModal({
                 </button>
               )}
 
-              {activeSource && activeSource.subtitles.length > 0 && (
+              {activeSource && activeSource.subtitles.length > 0 && !externalSub && (
                 <div className="flex items-center gap-1 rounded-lg border border-line bg-surface/80 px-2 py-1 text-xs">
                   <Subtitles className="h-3.5 w-3.5 text-accent" />
                   <select
                     value={activeSub}
-                    onChange={(e) => setActiveSub(Number(e.target.value))}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setActiveSub(val);
+                      if (val >= 0) lastSubIdxRef.current = val;
+                    }}
                     className="bg-transparent text-xs text-fg focus:outline-none"
                   >
                     <option value={-1}>Kapalı</option>
