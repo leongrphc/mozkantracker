@@ -1,4 +1,12 @@
-import { tmdbDiscover, tmdbSearch, tmdbTrending, type TmdbCard, type TmdbMediaType } from "./tmdb";
+import {
+  tmdbDetail,
+  tmdbDiscover,
+  tmdbSearch,
+  tmdbTrending,
+  type TmdbCard,
+  type TmdbMediaType,
+} from "./tmdb";
+import { getTrackerSnapshot, type TrackedItem } from "./tracker";
 
 export interface RobotReply {
   text: string;
@@ -6,6 +14,7 @@ export interface RobotReply {
 }
 
 export const ROBOT_SUGGESTIONS = [
+  { label: "Bana özel öner", prompt: "Bana özel öner" },
   { label: "Şaşırt beni", prompt: "Şaşırt beni" },
   { label: "Güldürecek film", prompt: "Bu akşam güldürecek bir film" },
   { label: "Gerilim / Korku", prompt: "İyi bir korku filmi" },
@@ -39,10 +48,76 @@ const GENRE_MAP: [RegExp, number, string][] = [
   [/\b(belgesel)\w*/, 99, "Belgesel"],
 ];
 
-export async function askRobot(prompt: string): Promise<RobotReply> {
+function excludeDone(items: TmdbCard[], tracked: TrackedItem[]): TmdbCard[] {
+  const doneKeys = new Set(
+    tracked.filter((t) => t.status === "done").map((t) => `${t.type}:${t.id}`),
+  );
+  const filtered = items.filter((i) => !doneKeys.has(`${i.type}:${i.id}`));
+  return filtered.length > 0 ? filtered : items;
+}
+
+async function personalizedPick(tracked: TrackedItem[]): Promise<RobotReply> {
+  if (tracked.length === 0) {
+    const trending = await tmdbTrending("all");
+    return {
+      text: "Henüz listende yapım yok; haftanın popülerlerinden başladım:",
+      items: trending.slice(0, 12),
+    };
+  }
+
+  const ranked = [...tracked].sort((a, b) => {
+    const scoreA = (a.userRating ?? 0) * 10 + (a.status === "watching" ? 5 : 0);
+    const scoreB = (b.userRating ?? 0) * 10 + (b.status === "watching" ? 5 : 0);
+    if (scoreB !== scoreA) return scoreB - scoreA;
+    return b.updatedAt - a.updatedAt;
+  });
+
+  const seed = ranked[0];
+  try {
+    const detail = await tmdbDetail(seed.type, seed.id);
+    if (detail.similar.length > 0) {
+      const picks = excludeDone(detail.similar, tracked).slice(0, 12);
+      return {
+        text: `Listendeki “${detail.title}” beğenine göre senin için seçtiklerim:`,
+        items: picks,
+      };
+    }
+    if (detail.genres.length > 0) {
+      const disc = await tmdbDiscover({
+        type: seed.type,
+        genreId: detail.genres[0].id,
+        sortBy: "vote_average.desc",
+        minRating: 7,
+      });
+      return {
+        text: `${detail.genres[0].name} türünde senin zevkine yakın yüksek puanlı öneriler:`,
+        items: excludeDone(disc, tracked).slice(0, 12),
+      };
+    }
+  } catch {
+    // Seed detayı alınamazsa trendlere düş
+  }
+
+  const fallback = await tmdbTrending(seed.type);
+  return {
+    text: "Takip listene göre öne çıkan öneriler:",
+    items: excludeDone(fallback, tracked).slice(0, 12),
+  };
+}
+
+export async function askRobot(
+  prompt: string,
+  trackedItems?: TrackedItem[],
+): Promise<RobotReply> {
   const q = fold(prompt.trim());
   if (!q) {
     return { text: "Ne izlemek istediğini yaz, sana hemen öneriler getireyim.", items: [] };
+  }
+
+  const tracked = trackedItems ?? Object.values(getTrackerSnapshot().list);
+
+  if (/\b(bana ozel|zevkim|listeme gore|benim icin)\b/.test(q)) {
+    return personalizedPick(tracked);
   }
 
   const wantsSeries = /\bdizi(ler|leri|si)?\b/.test(q);
@@ -79,13 +154,14 @@ export async function askRobot(prompt: string): Promise<RobotReply> {
 
     return {
       text: `İsteğine göre ${parts.join(" ")} seçtim:`,
-      items: items.slice(0, 12),
+      items: excludeDone(items, tracked).slice(0, 12),
     };
   }
 
   if (wantsRandom) {
     const trending = await tmdbTrending(wantsSeries ? "tv" : wantsMovie ? "movie" : "all");
-    const shuffled = [...trending].sort(() => Math.random() - 0.5).slice(0, 12);
+    const pool = excludeDone(trending, tracked);
+    const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, 12);
     return {
       text: "Senin için bu haftanın öne çıkanlarından karışık bir seçki hazırladım:",
       items: shuffled,
@@ -96,13 +172,13 @@ export async function askRobot(prompt: string): Promise<RobotReply> {
   if (searchRes.length > 0) {
     return {
       text: `“${prompt}” için en yakın sonuçları buldum:`,
-      items: searchRes.slice(0, 12),
+      items: excludeDone(searchRes, tracked).slice(0, 12),
     };
   }
 
   const fallback = await tmdbTrending("all");
   return {
     text: "Tam eşleşme bulamadım ama şu popüler yapımlar ilgini çekebilir:",
-    items: fallback.slice(0, 12),
+    items: excludeDone(fallback, tracked).slice(0, 12),
   };
 }

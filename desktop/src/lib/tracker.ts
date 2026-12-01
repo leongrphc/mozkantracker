@@ -21,6 +21,8 @@ export interface TrackedItem {
   runtime?: number;
   totalEpisodes?: number;
   status: WatchStatus;
+  userRating?: number;
+  note?: string;
   addedAt: number;
   updatedAt: number;
 }
@@ -129,6 +131,10 @@ export function useTracker(): TrackerState {
   return useSyncExternalStore(subscribe, read, () => EMPTY);
 }
 
+export function getTrackerSnapshot(): TrackerState {
+  return read();
+}
+
 export function setItemStatus(
   item: Omit<TrackedItem, "status" | "addedAt" | "updatedAt">,
   status: WatchStatus,
@@ -199,6 +205,76 @@ export function toggleEpisodeWatched(
     watched: {
       ...cur.watched,
       [k]: nextEps,
+    },
+  });
+}
+
+export function setSeasonWatched(
+  item: Omit<TrackedItem, "status" | "addedAt" | "updatedAt">,
+  season: number,
+  episodeNumbers: number[],
+  watched: boolean,
+) {
+  if (!episodeNumbers.length) return;
+  const cur = read();
+  const k = itemKey(item.type, item.id);
+  const seasonKeys = new Set(episodeNumbers.map((ep) => epKey(season, ep)));
+  const existing = cur.watched[k] ?? [];
+  const nextEps = watched
+    ? Array.from(new Set([...existing, ...seasonKeys]))
+    : existing.filter((e) => !seasonKeys.has(e));
+
+  const now = Date.now();
+  const prevItem = cur.list[k];
+  const nextStatus: WatchStatus = prevItem?.status ?? (watched ? "watching" : "plan");
+
+  write({
+    ...cur,
+    list: {
+      ...cur.list,
+      [k]: {
+        ...prevItem,
+        ...item,
+        status: nextStatus,
+        addedAt: prevItem?.addedAt ?? now,
+        updatedAt: now,
+      },
+    },
+    watched: {
+      ...cur.watched,
+      [k]: nextEps,
+    },
+  });
+}
+
+export function setItemReview(
+  item: Omit<TrackedItem, "status" | "addedAt" | "updatedAt">,
+  userRating?: number,
+  note?: string,
+) {
+  const cur = read();
+  const k = itemKey(item.type, item.id);
+  const prev = cur.list[k];
+  const now = Date.now();
+  const cleanNote = note?.trim() ? note.trim() : undefined;
+  const cleanRating =
+    typeof userRating === "number" && userRating >= 1 && userRating <= 10
+      ? userRating
+      : undefined;
+
+  write({
+    ...cur,
+    list: {
+      ...cur.list,
+      [k]: {
+        ...prev,
+        ...item,
+        status: prev?.status ?? "plan",
+        userRating: cleanRating,
+        note: cleanNote,
+        addedAt: prev?.addedAt ?? now,
+        updatedAt: now,
+      },
     },
   });
 }

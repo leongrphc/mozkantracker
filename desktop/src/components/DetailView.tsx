@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   Check,
+  CheckCheck,
   Clock,
   ExternalLink,
   Heart,
@@ -9,6 +10,7 @@ import {
   Plus,
   Star,
   Trash2,
+  X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
@@ -21,6 +23,7 @@ import {
   type TmdbEpisode,
   type TmdbMediaType,
   type TmdbPersonDetail,
+  type TmdbProvider,
 } from "@/lib/tmdb";
 import {
   FAVORITES_LIST_ID,
@@ -28,7 +31,9 @@ import {
   epKey,
   itemKey,
   removeTrackedItem,
+  setItemReview,
   setItemStatus,
+  setSeasonWatched,
   toggleEpisodeWatched,
   toggleInCustomList,
   useTracker,
@@ -45,6 +50,15 @@ interface DetailViewProps {
   onPlay: (req: PlayRequest) => void;
 }
 
+function dedupProviders(list: TmdbProvider[]): TmdbProvider[] {
+  const seen = new Set<number>();
+  return list.filter((p) => {
+    if (seen.has(p.provider_id)) return false;
+    seen.add(p.provider_id);
+    return true;
+  });
+}
+
 export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailViewProps) {
   const tracker = useTracker();
   const [detail, setDetail] = useState<TmdbDetail | null>(null);
@@ -54,12 +68,23 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
   const [episodes, setEpisodes] = useState<TmdbEpisode[]>([]);
   const [loadingSeason, setLoadingSeason] = useState(false);
   const [person, setPerson] = useState<TmdbPersonDetail | null>(null);
+  const [trailerOpen, setTrailerOpen] = useState(false);
+
+  const key = itemKey(type, id);
+  const tracked = tracker.list[key];
+  const [noteDraft, setNoteDraft] = useState(tracked?.note ?? "");
+  const [reviewSaved, setReviewSaved] = useState(false);
+
+  useEffect(() => {
+    setNoteDraft(tracked?.note ?? "");
+  }, [key, tracked?.note]);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
     setError(null);
     setPerson(null);
+    setTrailerOpen(false);
     tmdbDetail(type, id)
       .then((d) => {
         if (!alive) return;
@@ -119,8 +144,6 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
     );
   }
 
-  const key = itemKey(detail.type, detail.id);
-  const tracked = tracker.list[key];
   const watchedSet = new Set(tracker.watched[key] ?? []);
   const savedProgress = tracker.progress[key];
   const favList = tracker.customLists.find((l) => l.id === FAVORITES_LIST_ID);
@@ -137,6 +160,19 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
     runtime: detail.runtime,
     totalEpisodes: detail.numberOfEpisodes,
   };
+
+  const streamProviders = dedupProviders([
+    ...(detail.providersTR?.flatrate ?? []),
+    ...(detail.providersTR?.free ?? []),
+  ]);
+  const rentBuyProviders = dedupProviders([
+    ...(detail.providersTR?.rent ?? []),
+    ...(detail.providersTR?.buy ?? []),
+  ]);
+
+  const allSeasonWatched =
+    episodes.length > 0 &&
+    episodes.every((ep) => watchedSet.has(epKey(ep.season_number, ep.episode_number)));
 
   if (person) {
     return (
@@ -343,45 +379,112 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                 )}
 
                 {detail.trailerKey && (
-                  <a
-                    href={`https://www.youtube.com/watch?v=${detail.trailerKey}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-muted hover:text-fg"
+                  <button
+                    type="button"
+                    onClick={() => setTrailerOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-muted hover:border-accent/60 hover:text-fg"
                   >
-                    Fragman <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
+                    <Play className="h-3.5 w-3.5" /> Fragmanı İzle
+                  </button>
                 )}
               </div>
 
+              {/* Kişisel puan ve not */}
+              <div className="mt-5 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface/70 p-3 text-xs">
+                <span className="font-medium text-muted">Puanım:</span>
+                <select
+                  value={tracked?.userRating ?? ""}
+                  onChange={(e) => {
+                    const val = e.target.value ? Number(e.target.value) : undefined;
+                    setItemReview(baseTrackItem, val, noteDraft);
+                  }}
+                  className="rounded-lg border border-line bg-surface-2 px-2 py-1 text-xs text-fg focus:border-accent focus:outline-none"
+                >
+                  <option value="">Puan yok</option>
+                  {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => (
+                    <option key={n} value={n}>
+                      {n} / 10
+                    </option>
+                  ))}
+                </select>
+                <input
+                  value={noteDraft}
+                  onChange={(e) => setNoteDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      setItemReview(baseTrackItem, tracked?.userRating, noteDraft);
+                      setReviewSaved(true);
+                      window.setTimeout(() => setReviewSaved(false), 1500);
+                    }
+                  }}
+                  placeholder="Kısa kişisel not ekle…"
+                  className="min-w-[180px] flex-1 rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-xs text-fg placeholder:text-muted focus:border-accent focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setItemReview(baseTrackItem, tracked?.userRating, noteDraft);
+                    setReviewSaved(true);
+                    window.setTimeout(() => setReviewSaved(false), 1500);
+                  }}
+                  className="rounded-lg border border-line bg-surface-2 px-3 py-1 text-xs text-fg hover:border-accent"
+                >
+                  {reviewSaved ? "Kaydedildi" : "Notu Kaydet"}
+                </button>
+              </div>
+
               {detail.providersTR && (
-                <div className="mt-6 rounded-xl border border-line bg-surface/70 p-4">
+                <div className="mt-5 space-y-3 rounded-xl border border-line bg-surface/70 p-4">
                   <p className="text-xs font-medium uppercase tracking-wider text-muted">
                     Türkiye’de Nerede İzlenir? (JustWatch / TMDB)
                   </p>
-                  <div className="mt-3 flex flex-wrap gap-3">
-                    {[
-                      ...(detail.providersTR.flatrate ?? []),
-                      ...(detail.providersTR.free ?? []),
-                    ].map((p) => (
-                      <div
-                        key={p.provider_id}
-                        className="flex items-center gap-2 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-xs"
-                      >
-                        <img
-                          src={tmdbImg(p.logo_path, "w185") ?? ""}
-                          alt={p.provider_name}
-                          className="h-5 w-5 rounded"
-                        />
-                        <span>{p.provider_name}</span>
+                  {streamProviders.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 text-[11px] text-muted">Abonelik / Ücretsiz</p>
+                      <div className="flex flex-wrap gap-2.5">
+                        {streamProviders.map((p) => (
+                          <div
+                            key={p.provider_id}
+                            className="flex items-center gap-2 rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-xs"
+                          >
+                            <img
+                              src={tmdbImg(p.logo_path, "w185") ?? ""}
+                              alt={p.provider_name}
+                              className="h-5 w-5 rounded"
+                            />
+                            <span>{p.provider_name}</span>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                    {!(detail.providersTR.flatrate?.length || detail.providersTR.free?.length) && (
-                      <span className="text-xs text-muted">
-                        Türkiye’de abonelik platformlarında kayıtlı değil; yerel kaynaklardan izleyebilirsiniz.
-                      </span>
-                    )}
-                  </div>
+                    </div>
+                  )}
+
+                  {rentBuyProviders.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 text-[11px] text-muted">Kiralama / Satın Alma</p>
+                      <div className="flex flex-wrap gap-2.5">
+                        {rentBuyProviders.map((p) => (
+                          <div
+                            key={p.provider_id}
+                            className="flex items-center gap-2 rounded-lg border border-line bg-surface-2/70 px-2.5 py-1.5 text-xs text-fg/85"
+                          >
+                            <img
+                              src={tmdbImg(p.logo_path, "w185") ?? ""}
+                              alt={p.provider_name}
+                              className="h-5 w-5 rounded"
+                            />
+                            <span>{p.provider_name}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {streamProviders.length === 0 && rentBuyProviders.length === 0 && (
+                    <span className="text-xs text-muted">
+                      Türkiye’de abonelik veya mağaza platformlarında kayıtlı değil; yerel kaynaklardan izleyebilirsiniz.
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -393,7 +496,30 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
         {detail.type === "tv" && detail.seasons && detail.seasons.length > 0 && (
           <section>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="font-display text-2xl text-fg">Sezonlar ve Bölümler</h2>
+              <div className="flex items-center gap-3">
+                <h2 className="font-display text-2xl text-fg">Sezonlar ve Bölümler</h2>
+                {episodes.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSeasonWatched(
+                        baseTrackItem,
+                        seasonNum,
+                        episodes.map((e) => e.episode_number),
+                        !allSeasonWatched,
+                      )
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                      allSeasonWatched
+                        ? "border-good/50 bg-good/15 text-good"
+                        : "border-line bg-surface text-muted hover:border-accent hover:text-fg"
+                    }`}
+                  >
+                    <CheckCheck className="h-3.5 w-3.5" />
+                    {allSeasonWatched ? "Sezon İşaretini Kaldır" : "Tüm Sezonu İşaretle"}
+                  </button>
+                )}
+              </div>
               <div className="flex flex-wrap gap-1.5">
                 {detail.seasons.map((s) => (
                   <button
@@ -534,6 +660,42 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
           </section>
         )}
       </div>
+
+      {trailerOpen && detail.trailerKey && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-4xl overflow-hidden rounded-2xl border border-line bg-bg shadow-2xl">
+            <div className="flex items-center justify-between border-b border-line px-4 py-3">
+              <p className="truncate text-sm font-medium text-fg">{detail.title} · Fragman</p>
+              <div className="flex items-center gap-3">
+                <a
+                  href={`https://www.youtube.com/watch?v=${detail.trailerKey}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-xs text-muted hover:text-accent"
+                >
+                  YouTube’da Aç <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setTrailerOpen(false)}
+                  className="rounded-lg p-1 text-muted hover:bg-surface hover:text-fg"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <div className="aspect-video w-full bg-black">
+              <iframe
+                title={`${detail.title} Fragman`}
+                src={`https://www.youtube-nocookie.com/embed/${detail.trailerKey}?autoplay=1`}
+                allow="autoplay; encrypted-media; picture-in-picture"
+                allowFullScreen
+                className="h-full w-full border-0"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { getVersion } from "@tauri-apps/api/app";
 import {
+  Activity,
   Check,
   Download,
   ExternalLink,
@@ -17,8 +18,12 @@ import {
   AUDIO_PREF_OPTIONS,
   SUBTITLE_LANG_OPTIONS,
   getAudioPref,
+  getDisabledProviders,
+  getMinimizeToTray,
   getSubtitleLangPref,
   setAudioPref,
+  setDisabledProvidersPref,
+  setMinimizeToTrayPref,
   setSubtitleLangPref,
   type AudioPref,
   type SubtitleLangPref,
@@ -33,6 +38,7 @@ import {
   desktopApi,
   isTauriRuntime,
   type LatestRelease,
+  type ProviderHealth,
   type ProviderInfo,
 } from "@/lib/tauri-api";
 import { getTmdbCredential, setTmdbCredential } from "@/lib/tmdb";
@@ -50,6 +56,10 @@ export function SettingsModal({ onClose, onTmdbUpdated }: SettingsModalProps) {
   const [newProfileName, setNewProfileName] = useState("");
   const [panicKey, setPanicKey] = useState("");
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
+  const [disabledProviders, setDisabledProviders] = useState<string[]>(getDisabledProviders);
+  const [healthMap, setHealthMap] = useState<Record<string, ProviderHealth>>({});
+  const [testingHealth, setTestingHealth] = useState(false);
+  const [minimizeTray, setMinimizeTray] = useState(getMinimizeToTray);
   const [defaultAudio, setDefaultAudio] = useState<AudioPref>(getAudioPref);
   const [defaultSubLang, setDefaultSubLang] = useState<SubtitleLangPref>(getSubtitleLangPref);
   const [appVersion, setAppVersion] = useState("0.1.0");
@@ -91,6 +101,39 @@ export function SettingsModal({ onClose, onTmdbUpdated }: SettingsModalProps) {
     } finally {
       setCheckingUpdate(false);
     }
+  };
+
+  const toggleProvider = (id: string) => {
+    const next = disabledProviders.includes(id)
+      ? disabledProviders.filter((x) => x !== id)
+      : [...disabledProviders, id];
+    setDisabledProviders(next);
+    setDisabledProvidersPref(next);
+    void desktopApi.setDisabledProviders(next);
+    setSavedMsg("Kaynak tercihleri güncellendi.");
+  };
+
+  const runHealthCheck = async () => {
+    setTestingHealth(true);
+    try {
+      const results = await desktopApi.checkProvidersHealth();
+      const map: Record<string, ProviderHealth> = {};
+      for (const r of results) map[r.id] = r;
+      setHealthMap(map);
+    } finally {
+      setTestingHealth(false);
+    }
+  };
+
+  const toggleMinimizeTray = (checked: boolean) => {
+    setMinimizeTray(checked);
+    setMinimizeToTrayPref(checked);
+    void desktopApi.setMinimizeToTray(checked);
+    setSavedMsg(
+      checked
+        ? "Kapatma tuşu pencereyi sistem tepsisine küçültecek."
+        : "Kapatma tuşu uygulamayı tamamen kapatacak.",
+    );
   };
 
   const saveTmdb = () => {
@@ -274,7 +317,7 @@ export function SettingsModal({ onClose, onTmdbUpdated }: SettingsModalProps) {
 
         <section className="mt-6 border-t border-line pt-5">
           <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
-            <ShieldAlert className="h-3.5 w-3.5 text-accent" /> Panik Tuşu (Global Kısayol)
+            <ShieldAlert className="h-3.5 w-3.5 text-accent" /> Panik Tuşu & Sistem Tepsisi
           </h3>
           <p className="mt-1 text-xs text-muted">
             Uygulamayı tek tuşla anında gizler ve sesi durdurur (örn. F9 veya Ctrl+Shift+H).
@@ -294,22 +337,70 @@ export function SettingsModal({ onClose, onTmdbUpdated }: SettingsModalProps) {
               Uygula
             </button>
           </div>
+          {isTauriRuntime() && (
+            <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-fg">
+              <input
+                type="checkbox"
+                checked={minimizeTray}
+                onChange={(e) => toggleMinimizeTray(e.target.checked)}
+                className="accent-[var(--accent)]"
+              />
+              Kapatınca sistem tepsisine küçült
+            </label>
+          )}
         </section>
 
         {providers.length > 0 && (
           <section className="mt-6 border-t border-line pt-5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
-              Aktif Yerel Akış Kaynakları ({providers.length})
-            </h3>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {providers.map((pr) => (
-                <span
-                  key={pr.id}
-                  className="rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] text-muted"
-                >
-                  {pr.name}
-                </span>
-              ))}
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                Yerel Akış Kaynakları ({providers.length - disabledProviders.length}/{providers.length} aktif)
+              </h3>
+              <button
+                type="button"
+                disabled={testingHealth}
+                onClick={() => void runHealthCheck()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-[11px] text-fg hover:border-accent disabled:opacity-60"
+              >
+                {testingHealth ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Activity className="h-3 w-3 text-accent" />
+                )}
+                Kaynakları Test Et
+              </button>
+            </div>
+            <p className="mt-1 text-[11px] text-muted">
+              Arama ve oynatmada kullanmak istemediğiniz kaynakları tıklayarak devre dışı bırakabilirsiniz.
+            </p>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {providers.map((pr) => {
+                const disabled = disabledProviders.includes(pr.id);
+                const h = healthMap[pr.id];
+                return (
+                  <button
+                    key={pr.id}
+                    type="button"
+                    onClick={() => toggleProvider(pr.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] transition ${
+                      disabled
+                        ? "border-line/60 bg-surface/40 text-muted/60 line-through"
+                        : "border-line bg-surface text-fg hover:border-accent"
+                    }`}
+                  >
+                    <span>{pr.name}</span>
+                    {!disabled && h && (
+                      <span
+                        className={`rounded px-1 text-[10px] font-medium ${
+                          h.ok ? "bg-good/20 text-good" : "bg-danger/20 text-danger"
+                        }`}
+                      >
+                        {h.ok ? `${h.latencyMs}ms` : "Hata"}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </section>
         )}

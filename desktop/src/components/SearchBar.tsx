@@ -28,6 +28,7 @@ export function SearchBar({
   const [open, setOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<TmdbCard[]>([]);
   const [recents, setRecents] = useState<string[]>(() => getRecentSearches());
+  const [activeIdx, setActiveIdx] = useState(-1);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -40,6 +41,7 @@ export function SearchBar({
   }, []);
 
   useEffect(() => {
+    setActiveIdx(-1);
     const q = value.trim();
     if (q.length < 2 || !hasTmdbKey()) {
       setSuggestions([]);
@@ -61,6 +63,10 @@ export function SearchBar({
     };
   }, [value]);
 
+  const showingRecents = !value.trim() && recents.length > 0;
+  const itemCount = showingRecents ? recents.length : suggestions.length;
+  const dropdownVisible = open && (suggestions.length > 0 || showingRecents);
+
   const submit = (q: string) => {
     const clean = q.trim();
     if (!clean) {
@@ -70,7 +76,41 @@ export function SearchBar({
     }
     setRecents(addRecentSearch(clean));
     setOpen(false);
+    setActiveIdx(-1);
     onSubmitQuery(clean);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape") {
+      setOpen(false);
+      setActiveIdx(-1);
+      return;
+    }
+    if (!dropdownVisible || itemCount === 0) return;
+
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIdx((i) => (i + 1) % itemCount);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIdx((i) => (i <= 0 ? itemCount - 1 : i - 1));
+    } else if (e.key === "Enter" && activeIdx >= 0) {
+      e.preventDefault();
+      if (showingRecents) {
+        const picked = recents[activeIdx];
+        if (picked) {
+          onChange(picked);
+          submit(picked);
+        }
+      } else {
+        const picked = suggestions[activeIdx];
+        if (picked) {
+          setOpen(false);
+          setActiveIdx(-1);
+          onSelectSuggestion(picked);
+        }
+      }
+    }
   };
 
   return (
@@ -86,6 +126,7 @@ export function SearchBar({
           ref={inputRef}
           value={value}
           onFocus={() => setOpen(true)}
+          onKeyDown={handleKeyDown}
           onChange={(e) => {
             onChange(e.target.value);
             setOpen(true);
@@ -99,6 +140,7 @@ export function SearchBar({
             onClick={() => {
               onClear();
               setSuggestions([]);
+              setActiveIdx(-1);
             }}
             className="absolute right-14 top-1/2 -translate-y-1/2 text-xs text-muted hover:text-fg"
           >
@@ -113,17 +155,19 @@ export function SearchBar({
         </button>
       </form>
 
-      {open && (suggestions.length > 0 || (!value.trim() && recents.length > 0)) && (
+      {dropdownVisible && (
         <div className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
-          {!value.trim() && recents.length > 0 ? (
+          {showingRecents ? (
             <div className="p-2">
               <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
                 Son Aramalar
               </p>
-              {recents.map((r) => (
+              {recents.map((r, idx) => (
                 <div
                   key={r}
-                  className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs hover:bg-surface-2"
+                  className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs ${
+                    idx === activeIdx ? "bg-surface-2" : "hover:bg-surface-2"
+                  }`}
                 >
                   <button
                     type="button"
@@ -148,15 +192,18 @@ export function SearchBar({
             </div>
           ) : (
             <div className="divide-y divide-line/60">
-              {suggestions.map((s) => (
+              {suggestions.map((s, idx) => (
                 <button
                   key={`${s.type}:${s.id}`}
                   type="button"
                   onClick={() => {
                     setOpen(false);
+                    setActiveIdx(-1);
                     onSelectSuggestion(s);
                   }}
-                  className="flex w-full items-center gap-3 px-3 py-2 text-left transition hover:bg-surface-2"
+                  className={`flex w-full items-center gap-3 px-3 py-2 text-left transition ${
+                    idx === activeIdx ? "bg-surface-2" : "hover:bg-surface-2"
+                  }`}
                 >
                   <div className="h-11 w-8 shrink-0 overflow-hidden rounded bg-bg">
                     {s.poster && (

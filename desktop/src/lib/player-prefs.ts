@@ -9,6 +9,8 @@ const AUDIO_KEY = "mozkantracker.desktop.audio_pref";
 const SUB_LANG_KEY = "mozkantracker.desktop.sub_lang_pref";
 const SUB_SIZE_KEY = "mozkantracker.desktop.sub_size";
 const SUB_BG_KEY = "mozkantracker.desktop.sub_bg";
+const DISABLED_PROVIDERS_KEY = "mozkantracker.desktop.disabled_providers";
+const MINIMIZE_TRAY_KEY = "mozkantracker.desktop.minimize_to_tray";
 const HEALTH_KEY = "mozkantracker.desktop.source_health";
 const FAIL_TTL_MS = 2 * 60 * 60 * 1000;
 
@@ -119,6 +121,27 @@ export const SUBTITLE_BG_CLASS: Record<SubtitleBg, string> = {
   soft: "bg-black/45 shadow-md",
   transparent: "bg-transparent",
 };
+
+export function getDisabledProviders(): string[] {
+  try {
+    const raw = localStorage.getItem(DISABLED_PROVIDERS_KEY);
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setDisabledProvidersPref(ids: string[]) {
+  localStorage.setItem(DISABLED_PROVIDERS_KEY, JSON.stringify(ids));
+}
+
+export function getMinimizeToTray(): boolean {
+  return localStorage.getItem(MINIMIZE_TRAY_KEY) === "1";
+}
+
+export function setMinimizeToTrayPref(enabled: boolean) {
+  localStorage.setItem(MINIMIZE_TRAY_KEY, enabled ? "1" : "0");
+}
 
 function healthKey(v: StreamVariant): string {
   try {

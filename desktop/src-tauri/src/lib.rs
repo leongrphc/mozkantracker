@@ -13,11 +13,12 @@ pub mod transfer;
 pub mod tvpage;
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use tauri::State;
+use tauri::{Manager, State};
 
-use aggregator::Aggregator;
+use aggregator::{Aggregator, ProviderHealth};
 use models::{EpisodeItem, MediaItem, ProviderInfo, StreamResult, SubtitleTrack};
 use proxy::StreamProxy;
 
@@ -70,6 +71,33 @@ impl AppState {
 #[tauri::command]
 fn get_providers(state: State<'_, AppState>) -> Vec<ProviderInfo> {
     state.aggregator.provider_infos()
+}
+
+#[tauri::command]
+async fn set_disabled_providers(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+) -> Result<(), String> {
+    state.aggregator.set_disabled_providers(ids).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_disabled_providers(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    Ok(state.aggregator.disabled_providers().await)
+}
+
+#[tauri::command]
+async fn check_providers_health(state: State<'_, AppState>) -> Result<Vec<ProviderHealth>, String> {
+    Ok(state.aggregator.health_check().await)
+}
+
+#[derive(Default)]
+pub struct MinimizeToTray(AtomicBool);
+
+#[tauri::command]
+fn set_minimize_to_tray(state: State<'_, MinimizeToTray>, enabled: bool) {
+    state.0.store(enabled, Ordering::Relaxed);
 }
 
 #[tauri::command]
@@ -564,6 +592,56 @@ mod panic_key {
     }
 }
 
+#[cfg(desktop)]
+fn toggle_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    if window.is_visible().unwrap_or(true) {
+        let _ = window.hide();
+    } else {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+#[cfg(desktop)]
+fn setup_tray<R: tauri::Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+
+    let toggle_item = MenuItem::with_id(app, "toggle", "Göster / Gizle", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", "Çıkış", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&toggle_item, &quit_item])?;
+
+    let mut builder = TrayIconBuilder::new()
+        .menu(&menu)
+        .tooltip("mozkantracker")
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "toggle" => toggle_main_window(app),
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                toggle_main_window(tray.app_handle());
+            }
+        });
+
+    if let Some(icon) = app.default_window_icon().cloned() {
+        builder = builder.icon(icon);
+    }
+    builder.build(app)?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let proxy = tauri::async_runtime::block_on(StreamProxy::start())
@@ -576,17 +654,38 @@ pub fn run() {
         .plugin(panic_key::plugin())
         .setup(|app| {
             panic_key::register(app.handle());
+            if let Err(err) = setup_tray(app) {
+                eprintln!("sistem tepsisi başlatılamadı: {err}");
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                let handle = app.handle().clone();
+                window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        if handle.state::<MinimizeToTray>().0.load(Ordering::Relaxed) {
+                            api.prevent_close();
+                            if let Some(win) = handle.get_webview_window("main") {
+                                let _ = win.hide();
+                            }
+                        }
+                    }
+                });
+            }
             Ok(())
         });
 
     builder
         .manage(PanicShortcut::default())
+        .manage(MinimizeToTray::default())
         .manage(AppState {
             aggregator: Arc::new(Aggregator::new()),
             proxy,
         })
         .invoke_handler(tauri::generate_handler![
             get_providers,
+            set_disabled_providers,
+            get_disabled_providers,
+            check_providers_health,
+            set_minimize_to_tray,
             get_popular,
             search_media,
             get_media_details,

@@ -8,6 +8,7 @@ import { hasTmdbKey, tmdbDetail } from "./tmdb";
 import type { TrackedItem } from "./tracker";
 
 const NOTIFIED_KEY = "mozkantracker.desktop.notified_eps";
+const BATCH_SIZE = 8;
 
 function getNotified(): Set<string> {
   try {
@@ -41,21 +42,24 @@ export async function checkNewEpisodeNotifications(trackedItems: TrackedItem[]) 
   const notified = getNotified();
   let changed = false;
 
-  const results = await Promise.allSettled(shows.slice(0, 15).map((s) => tmdbDetail("tv", s.id)));
-  for (const r of results) {
-    if (r.status !== "fulfilled") continue;
-    const next = r.value.nextEpisodeToAir;
-    if (!next || next.air_date !== today) continue;
+  for (let i = 0; i < shows.length; i += BATCH_SIZE) {
+    const batch = shows.slice(i, i + BATCH_SIZE);
+    const results = await Promise.allSettled(batch.map((s) => tmdbDetail("tv", s.id)));
+    for (const r of results) {
+      if (r.status !== "fulfilled") continue;
+      const next = r.value.nextEpisodeToAir;
+      if (!next || next.air_date !== today) continue;
 
-    const tag = `${r.value.id}:s${next.season_number}e${next.episode_number}`;
-    if (notified.has(tag)) continue;
+      const tag = `${r.value.id}:s${next.season_number}e${next.episode_number}`;
+      if (notified.has(tag)) continue;
 
-    sendNotification({
-      title: `Yeni Bölüm: ${r.value.title}`,
-      body: `S${next.season_number}E${next.episode_number} · ${next.name} bugün yayınlandı!`,
-    });
-    notified.add(tag);
-    changed = true;
+      sendNotification({
+        title: `Yeni Bölüm: ${r.value.title}`,
+        body: `S${next.season_number}E${next.episode_number} · ${next.name} bugün yayınlandı!`,
+      });
+      notified.add(tag);
+      changed = true;
+    }
   }
 
   if (changed) saveNotified(notified);

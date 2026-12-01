@@ -6,7 +6,6 @@ import {
   Home,
   Keyboard,
   Loader2,
-  Play,
   Radio,
   Settings,
   Sparkles,
@@ -14,6 +13,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarView } from "./components/CalendarView";
 import { DetailView } from "./components/DetailView";
+import { DiscoverView } from "./components/DiscoverView";
 import { HeroBanner } from "./components/HeroBanner";
 import { HlsPlayerModal, type PlayRequest } from "./components/HlsPlayerModal";
 import { LiveTvView } from "./components/LiveTvView";
@@ -21,9 +21,11 @@ import { MediaCard } from "./components/MediaCard";
 import { MyListView } from "./components/MyListView";
 import { RobotView } from "./components/RobotView";
 import { SearchBar } from "./components/SearchBar";
+import { SearchResultsView } from "./components/SearchResultsView";
 import { SettingsModal } from "./components/SettingsModal";
 import { ShortcutsModal } from "./components/ShortcutsModal";
 import { checkNewEpisodeNotifications } from "./lib/notifications";
+import { getDisabledProviders, getMinimizeToTray } from "./lib/player-prefs";
 import { useProfiles } from "./lib/profiles";
 import {
   desktopApi,
@@ -31,8 +33,6 @@ import {
   type ScraperMediaItem,
 } from "./lib/tauri-api";
 import {
-  TMDB_GENRES,
-  TURKEY_PLATFORMS,
   hasTmdbKey,
   tmdbDiscover,
   tmdbSearch,
@@ -43,15 +43,20 @@ import {
 import { itemKey, useTracker } from "./lib/tracker";
 
 type NavTab = "home" | "discover" | "list" | "calendar" | "robot" | "live";
+type HistoryEntry = { type: TmdbMediaType; id: number };
 
 export function App() {
   const { active: profile } = useProfiles();
   const tracker = useTracker();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchSeqRef = useRef(0);
+  const trackedListRef = useRef(tracker.list);
+  trackedListRef.current = tracker.list;
 
   const [tab, setTab] = useState<NavTab>("home");
-  const [selected, setSelected] = useState<{ type: TmdbMediaType; id: number } | null>(null);
+  const [historyStack, setHistoryStack] = useState<HistoryEntry[]>([]);
+  const selected = historyStack[historyStack.length - 1] ?? null;
+
   const [playReq, setPlayReq] = useState<PlayRequest | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -78,8 +83,22 @@ export function App() {
 
   const tmdbReady = hasTmdbKey();
 
+  const openMedia = useCallback((card: TmdbCard) => {
+    setHistoryStack((prev) => {
+      const top = prev[prev.length - 1];
+      if (top && top.type === card.type && top.id === card.id) return prev;
+      return [...prev, { type: card.type, id: card.id }];
+    });
+  }, []);
+
+  const goBack = useCallback(() => {
+    setHistoryStack((prev) => prev.slice(0, -1));
+  }, []);
+
   useEffect(() => {
     if (!isTauriRuntime()) return;
+    void desktopApi.setDisabledProviders(getDisabledProviders());
+    void desktopApi.setMinimizeToTray(getMinimizeToTray());
     let unlisten: (() => void) | undefined;
     void listen<boolean>("panic", (evt) => {
       if (evt.payload) setPlayReq(null);
@@ -106,13 +125,16 @@ export function App() {
     void loadHome();
   }, [loadHome, tmdbTick]);
 
-  // Takip edilen dizilerin bugün yayınlanan bölümleri için masaüstü bildirimi
+  // Takip edilen dizilerin bugün yayınlanan bölümleri için masaüstü bildirimi (saatlik)
   useEffect(() => {
-    void checkNewEpisodeNotifications(Object.values(tracker.list));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void checkNewEpisodeNotifications(Object.values(trackedListRef.current));
+    const timer = window.setInterval(() => {
+      void checkNewEpisodeNotifications(Object.values(trackedListRef.current));
+    }, 60 * 60_000);
+    return () => window.clearInterval(timer);
   }, [tmdbTick]);
 
-  // Global klavye kısayolları (/, ?, 1-6, Esc)
+  // Global klavye kısayolları (/, ?, 1-6, Esc, Alt+Left) + fare geri tuşu
   useEffect(() => {
     const tabOrder: NavTab[] = ["home", "discover", "list", "calendar", "robot", "live"];
     const onKey = (e: KeyboardEvent) => {
@@ -127,7 +149,13 @@ export function App() {
       if (e.key === "Escape") {
         if (shortcutsOpen) setShortcutsOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
-        else if (selected) setSelected(null);
+        else if (historyStack.length > 0) goBack();
+        return;
+      }
+
+      if (e.altKey && e.key === "ArrowLeft" && historyStack.length > 0) {
+        e.preventDefault();
+        goBack();
         return;
       }
 
@@ -142,15 +170,25 @@ export function App() {
       } else if (e.key >= "1" && e.key <= "6") {
         const next = tabOrder[Number(e.key) - 1];
         if (next) {
-          setSelected(null);
+          setHistoryStack([]);
           setSearchResults(null);
           setTab(next);
         }
       }
     };
+    const onMouseUp = (e: MouseEvent) => {
+      if (e.button === 3 && !playReq && historyStack.length > 0) {
+        e.preventDefault();
+        goBack();
+      }
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [playReq, shortcutsOpen, settingsOpen, selected]);
+    window.addEventListener("mouseup", onMouseUp);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mouseup", onMouseUp);
+    };
+  }, [playReq, shortcutsOpen, settingsOpen, historyStack.length, goBack]);
 
   useEffect(() => {
     if (tab !== "discover" || !hasTmdbKey()) return;
@@ -218,7 +256,7 @@ export function App() {
       setSearching(false);
       return;
     }
-    setSelected(null);
+    setHistoryStack([]);
     setSearching(true);
     setSearchResults([]);
     setScraperSearch([]);
@@ -236,10 +274,6 @@ export function App() {
 
     await Promise.allSettled([tmdbTask, scraperTask]);
     if (searchSeqRef.current === seq) setSearching(false);
-  };
-
-  const openMedia = (card: TmdbCard) => {
-    setSelected({ type: card.type, id: card.id });
   };
 
   const quickPlayCard = (card: TmdbCard) => {
@@ -276,7 +310,7 @@ export function App() {
         <button
           type="button"
           onClick={() => {
-            setSelected(null);
+            setHistoryStack([]);
             setSearchResults(null);
             setTab("home");
           }}
@@ -296,7 +330,7 @@ export function App() {
                 key={id}
                 type="button"
                 onClick={() => {
-                  setSelected(null);
+                  setHistoryStack([]);
                   setSearchResults(null);
                   setTab(id);
                 }}
@@ -377,90 +411,19 @@ export function App() {
             <DetailView
               type={selected.type}
               id={selected.id}
-              onBack={() => setSelected(null)}
+              onBack={goBack}
               onSelectMedia={openMedia}
               onPlay={setPlayReq}
             />
           ) : searchResults !== null ? (
-            <div className="mx-auto max-w-6xl px-6 py-6">
-              <h1 className="font-display text-3xl text-fg">
-                “{searchQuery}” Arama Sonuçları
-              </h1>
-
-              {searching ? (
-                <div className="py-16 text-center">
-                  <Loader2 className="mx-auto h-7 w-7 animate-spin text-accent" />
-                </div>
-              ) : (
-                <>
-                  {searchResults.length > 0 && (
-                    <section className="mt-6">
-                      <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
-                        TMDB Katalogu
-                      </h2>
-                      <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6">
-                        {searchResults.map((item) => (
-                          <MediaCard
-                            key={`${item.type}:${item.id}`}
-                            item={item}
-                            onSelect={openMedia}
-                          />
-                        ))}
-                      </div>
-                    </section>
-                  )}
-
-                  {scraperSearch.length > 0 && (
-                    <section className="mt-10">
-                      <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
-                        Doğrudan İzlenebilir Yerel Kaynaklar ({scraperSearch.length})
-                      </h2>
-                      <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6">
-                        {scraperSearch.map((item) => (
-                          <button
-                            key={`${item.providerId}:${item.url}`}
-                            type="button"
-                            onClick={() =>
-                              setPlayReq({
-                                title: item.title,
-                                originalTitle: item.originalTitle ?? undefined,
-                                mediaType: item.mediaType === "series" ? "tv" : "movie",
-                                scraperItem: item,
-                              })
-                            }
-                            className="group flex flex-col text-left"
-                          >
-                            <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-line bg-surface">
-                              {item.poster && (
-                                <img
-                                  src={item.poster}
-                                  alt={item.title}
-                                  className="h-full w-full object-cover transition group-hover:scale-105"
-                                />
-                              )}
-                              <span className="absolute right-2 top-2 rounded bg-black/75 px-1.5 py-0.5 text-[10px] text-accent">
-                                {item.providerName}
-                              </span>
-                              <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition group-hover:opacity-100">
-                                <Play className="h-9 w-9 fill-accent text-accent" />
-                              </span>
-                            </div>
-                            <p className="mt-2 line-clamp-1 text-sm font-medium text-fg group-hover:text-accent">
-                              {item.title}
-                            </p>
-                            <p className="text-xs text-muted">{item.year || "Yerel Kaynak"}</p>
-                          </button>
-                        ))}
-                      </div>
-                    </section>
-                  )}
-
-                  {searchResults.length === 0 && scraperSearch.length === 0 && (
-                    <p className="mt-10 text-sm text-muted">Sonuç bulunamadı.</p>
-                  )}
-                </>
-              )}
-            </div>
+            <SearchResultsView
+              query={searchQuery}
+              searching={searching}
+              tmdbResults={searchResults}
+              scraperResults={scraperSearch}
+              onSelectMedia={openMedia}
+              onPlayScraper={setPlayReq}
+            />
           ) : tab === "list" ? (
             <MyListView onSelectMedia={openMedia} />
           ) : tab === "calendar" ? (
@@ -470,114 +433,24 @@ export function App() {
           ) : tab === "live" ? (
             <LiveTvView onPlay={setPlayReq} />
           ) : tab === "discover" ? (
-            <div className="mx-auto max-w-6xl px-6 py-6">
-              <h1 className="font-display text-4xl text-fg">Keşfet</h1>
-              {!tmdbReady ? (
-                <div className="mt-6 rounded-2xl border border-line bg-surface p-6 text-sm text-muted">
-                  Keşfet ve Türkiye platform filtreleri için{" "}
-                  <button
-                    type="button"
-                    onClick={() => setSettingsOpen(true)}
-                    className="text-accent underline"
-                  >
-                    Ayarlar’dan TMDB anahtarınızı
-                  </button>{" "}
-                  ekleyin.
-                </div>
-              ) : (
-                <>
-                  <div className="mt-4 flex flex-wrap items-center gap-2.5">
-                    <div className="flex rounded-xl border border-line bg-surface p-1">
-                      {(["movie", "tv"] as TmdbMediaType[]).map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => setDiscType(t)}
-                          className={`rounded-lg px-3 py-1 text-xs font-medium ${
-                            discType === t
-                              ? "bg-accent text-accent-ink"
-                              : "text-muted hover:text-fg"
-                          }`}
-                        >
-                          {t === "movie" ? "Filmler" : "Diziler"}
-                        </button>
-                      ))}
-                    </div>
-
-                    <select
-                      value={discProvider ?? ""}
-                      onChange={(e) =>
-                        setDiscProvider(e.target.value ? Number(e.target.value) : undefined)
-                      }
-                      className="rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg"
-                    >
-                      <option value="">Tüm Platformlar (TR)</option>
-                      {TURKEY_PLATFORMS.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-
-                    <select
-                      value={discGenre ?? ""}
-                      onChange={(e) =>
-                        setDiscGenre(e.target.value ? Number(e.target.value) : undefined)
-                      }
-                      className="rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg"
-                    >
-                      <option value="">Tüm Türler</option>
-                      {TMDB_GENRES.map((g) => (
-                        <option key={g.id} value={g.id}>
-                          {g.name}
-                        </option>
-                      ))}
-                    </select>
-
-                    <select
-                      value={discSort}
-                      onChange={(e) => setDiscSort(e.target.value)}
-                      className="rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg"
-                    >
-                      <option value="popularity.desc">En Popüler</option>
-                      <option value="vote_average.desc">En Yüksek Puanlı</option>
-                      <option value="newest">En Yeni</option>
-                    </select>
-                  </div>
-
-                  {loadingDisc ? (
-                    <div className="py-16 text-center">
-                      <Loader2 className="mx-auto h-7 w-7 animate-spin text-accent" />
-                    </div>
-                  ) : (
-                    <>
-                      <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6">
-                        {discItems.map((item) => (
-                          <MediaCard
-                            key={`${item.type}:${item.id}`}
-                            item={item}
-                            onSelect={openMedia}
-                          />
-                        ))}
-                      </div>
-                      {discItems.length > 0 && (
-                        <div className="mt-8 flex justify-center">
-                          <button
-                            type="button"
-                            onClick={() => void loadMoreDiscover()}
-                            disabled={loadingMoreDisc}
-                            className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-6 py-2.5 text-xs font-medium text-fg transition hover:border-accent disabled:opacity-60"
-                          >
-                            {loadingMoreDisc && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                            Daha Fazla Yükle (Sayfa {discPage + 1})
-                          </button>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </>
-              )}
-            </div>
+            <DiscoverView
+              tmdbReady={tmdbReady}
+              onOpenSettings={() => setSettingsOpen(true)}
+              discType={discType}
+              onChangeType={setDiscType}
+              discProvider={discProvider}
+              onChangeProvider={setDiscProvider}
+              discGenre={discGenre}
+              onChangeGenre={setDiscGenre}
+              discSort={discSort}
+              onChangeSort={setDiscSort}
+              discItems={discItems}
+              discPage={discPage}
+              loading={loadingDisc}
+              loadingMore={loadingMoreDisc}
+              onLoadMore={() => void loadMoreDiscover()}
+              onSelectMedia={openMedia}
+            />
           ) : (
             <div className="mx-auto max-w-6xl space-y-10 px-6 py-6">
               {trending.length > 0 && (
@@ -683,7 +556,7 @@ export function App() {
                       </h2>
                       <p className="mx-auto mt-2 max-w-lg text-sm text-muted">
                         Başlamak için Ayarlar’dan ücretsiz TMDB Read Token’ını gir; hem Türkiye’deki
-                        platformları ve yayın takvimini gör, hem de 18 yerel kaynaktan reklamsız
+                        platformları ve yayın takvimini gör, hem de yerel kaynaklardan reklamsız
                         HLS oynatıcıyla izle.
                       </p>
                       <button

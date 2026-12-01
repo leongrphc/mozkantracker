@@ -63,6 +63,14 @@ export interface ProviderInfo {
   supportsSeries: boolean;
 }
 
+export interface ProviderHealth {
+  id: string;
+  name: string;
+  ok: boolean;
+  latencyMs: number;
+  count: number;
+}
+
 export interface LiveChannel {
   id: string;
   name: string;
@@ -169,6 +177,18 @@ export function isTauriRuntime(): boolean {
 export const desktopApi = {
   providers: () =>
     isTauriRuntime() ? invoke<ProviderInfo[]>("get_providers") : Promise.resolve([]),
+
+  setDisabledProviders: (ids: string[]) =>
+    isTauriRuntime() ? invoke<void>("set_disabled_providers", { ids }) : Promise.resolve(),
+
+  getDisabledProviders: () =>
+    isTauriRuntime() ? invoke<string[]>("get_disabled_providers") : Promise.resolve([]),
+
+  checkProvidersHealth: () =>
+    isTauriRuntime() ? invoke<ProviderHealth[]>("check_providers_health") : Promise.resolve([]),
+
+  setMinimizeToTray: (enabled: boolean) =>
+    isTauriRuntime() ? invoke<void>("set_minimize_to_tray", { enabled }) : Promise.resolve(),
 
   popular: (forceRefresh = false) =>
     isTauriRuntime()

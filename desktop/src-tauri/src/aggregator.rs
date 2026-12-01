@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 use futures::future::join_all;
 use futures::stream::{FuturesUnordered, StreamExt};
 use reqwest::header::{ORIGIN, RANGE, REFERER};
-use tokio::sync::Mutex;
+use serde::Serialize;
+use tokio::sync::{Mutex, RwLock};
 use url::Url;
 
 use crate::models::{
@@ -43,6 +44,17 @@ pub struct Aggregator {
     providers: Vec<Provider>,
     popular_cache: Mutex<Option<(Instant, Vec<MediaItem>)>>,
     stream_cache: Mutex<HashMap<String, (Instant, StreamResult)>>,
+    disabled_providers: RwLock<HashSet<String>>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderHealth {
+    pub id: String,
+    pub name: String,
+    pub ok: bool,
+    pub latency_ms: u64,
+    pub count: usize,
 }
 
 impl Default for Aggregator {
@@ -80,7 +92,48 @@ impl Aggregator {
             providers,
             popular_cache: Mutex::new(None),
             stream_cache: Mutex::new(HashMap::new()),
+            disabled_providers: RwLock::new(HashSet::new()),
         }
+    }
+
+    pub async fn set_disabled_providers(&self, ids: Vec<String>) {
+        let next: HashSet<String> = ids.into_iter().map(|s| s.to_ascii_lowercase()).collect();
+        *self.disabled_providers.write().await = next;
+        *self.popular_cache.lock().await = None;
+    }
+
+    pub async fn disabled_providers(&self) -> Vec<String> {
+        let guard = self.disabled_providers.read().await;
+        let mut list: Vec<String> = guard.iter().cloned().collect();
+        list.sort();
+        list
+    }
+
+    async fn active_providers(&self) -> Vec<Provider> {
+        let disabled = self.disabled_providers.read().await;
+        self.providers
+            .iter()
+            .filter(|p| !disabled.contains(&p.id().to_ascii_lowercase()))
+            .cloned()
+            .collect()
+    }
+
+    pub async fn health_check(&self) -> Vec<ProviderHealth> {
+        let active = self.active_providers().await;
+        let tasks = active.into_iter().map(|p| async move {
+            let started = Instant::now();
+            let items = tokio::time::timeout(Duration::from_secs(5), p.get_popular())
+                .await
+                .unwrap_or_default();
+            ProviderHealth {
+                id: p.id().into(),
+                name: p.name().into(),
+                ok: !items.is_empty(),
+                latency_ms: started.elapsed().as_millis() as u64,
+                count: items.len(),
+            }
+        });
+        join_all(tasks).await
     }
 
     pub fn provider_infos(&self) -> Vec<ProviderInfo> {
@@ -113,8 +166,8 @@ impl Aggregator {
         if query.is_empty() {
             return Vec::new();
         }
-        let tasks = self.providers.iter().map(|p| {
-            let p = p.clone();
+        let active = self.active_providers().await;
+        let tasks = active.into_iter().map(|p| {
             async move {
                 let items = tokio::time::timeout(SEARCH_TIMEOUT, p.search(query))
                     .await
@@ -154,8 +207,8 @@ impl Aggregator {
                 }
             }
         }
-        let tasks = self.providers.iter().map(|p| {
-            let p = p.clone();
+        let active = self.active_providers().await;
+        let tasks = active.into_iter().map(|p| {
             async move {
                 let items = tokio::time::timeout(POPULAR_TIMEOUT, p.get_popular())
                     .await
