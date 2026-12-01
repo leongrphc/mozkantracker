@@ -23,3 +23,15 @@ Uygulama içindeki **Ayarlar** ekranından TMDB Read Token veya API Key girebili
 ```env
 VITE_TMDB_READ_TOKEN=eyJhbGciOi...
 ```
+
+## Yayınlama ve Otomatik Güncelleme
+
+Uygulama içi imzalı otomatik güncelleme (`tauri-plugin-updater`) GitHub Releases üzerinden `latest.json` ile çalışır.
+
+1. GitHub deposunda **Settings → Secrets and variables → Actions** altına `TAURI_SIGNING_PRIVATE_KEY` gizli anahtarını ekleyin (`~/.tauri/mozkantracker.key` içeriği).
+2. Yeni sürüm yayınlamak için sürüm etiketi gönderin veya Actions üzerinden **Release Desktop** iş akışını manuel çalıştırın:
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```

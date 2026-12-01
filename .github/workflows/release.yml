@@ -1,0 +1,96 @@
+name: Release Desktop
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 0.2.0)"
+        required: false
+        type: string
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Install & test desktop frontend
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Sync version from tag or input
+        shell: pwsh
+        run: |
+          $raw = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } elseif ("${{ inputs.version }}") { "${{ inputs.version }}" } else { "" }
+          if ($raw) {
+            $ver = $raw.TrimStart("v")
+            foreach ($file in @("desktop/src-tauri/tauri.conf.json", "desktop/package.json")) {
+              $json = Get-Content $file -Raw | ConvertFrom-Json
+              $json.version = $ver
+              $json | ConvertTo-Json -Depth 16 | Set-Content $file -Encoding utf8
+            }
+          }
+
+      - name: Check signing key availability
+        id: sign
+        shell: pwsh
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if ($env:KEY) {
+            "enabled=true" >> $env:GITHUB_OUTPUT
+          } else {
+            Write-Output "::warning::TAURI_SIGNING_PRIVATE_KEY secret is not set; building unsigned release without latest.json"
+            "enabled=false" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Build & publish signed release
+        if: steps.sign.outputs.enabled == 'true'
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: desktop
+          args: --config src-tauri/tauri.release.conf.json
+          includeUpdaterJson: true
+          tagName: v__VERSION__
+          releaseName: "mozkantracker Desktop v__VERSION__"
+          releaseBody: "İndirmek için aşağıdaki Windows kurulum paketini kullanın veya mevcut kurulumdan Ayarlar -> Güncellemeleri Denetle üzerinden otomatik güncelleyin."
+          releaseDraft: false
+          prerelease: false
+
+      - name: Build & publish unsigned release
+        if: steps.sign.outputs.enabled != 'true'
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: desktop
+          includeUpdaterJson: false
+          tagName: v__VERSION__
+          releaseName: "mozkantracker Desktop v__VERSION__"
+          releaseBody: "Kurulum için aşağıdaki Windows kurulum paketini indirin."
+          releaseDraft: false
+          prerelease: false
