@@ -31,12 +31,17 @@ jobs:
         with:
           workspaces: desktop/src-tauri
 
-      - name: Install & test desktop frontend
+      - name: Install desktop dependencies
         working-directory: desktop
-        run: |
-          npm ci
-          npm run typecheck
-          npm test
+        run: npm ci
+
+      - name: Typecheck desktop frontend
+        working-directory: desktop
+        run: npm run typecheck
+
+      - name: Test desktop frontend
+        working-directory: desktop
+        run: npm test
 
       - name: Sync version from tag or input
         shell: pwsh
