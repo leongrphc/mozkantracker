@@ -87,6 +87,7 @@ type AvailableUpdate = Exclude<UpdateCheckResult, { kind: "up-to-date" }>;
 interface SettingsModalProps {
   onClose: () => void;
   onTmdbUpdated: () => void;
+  onOpenOnboarding?: () => void;
   initialUpdate?: AvailableUpdate | null;
   onUpdateFound?: (update: AvailableUpdate | null) => void;
 }
@@ -98,6 +99,7 @@ function formatMb(bytes: number): string {
 export function SettingsModal({
   onClose,
   onTmdbUpdated,
+  onOpenOnboarding,
   initialUpdate = null,
   onUpdateFound,
 }: SettingsModalProps) {
@@ -269,15 +271,26 @@ export function SettingsModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
       <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-line bg-bg p-6 shadow-2xl">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-3xl text-fg">{t.settingsTitle}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-fg"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {onOpenOnboarding && (
+              <button
+                type="button"
+                onClick={onOpenOnboarding}
+                className="rounded-xl border border-line bg-surface px-3 py-1.5 text-xs text-muted hover:border-accent/50 hover:text-fg"
+              >
+                Kurulum Sihirbazını Aç
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-fg"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {savedMsg && (

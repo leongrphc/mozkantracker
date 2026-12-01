@@ -53,6 +53,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 ["/kesfet", "Keşfet"],
                 ["/takvim", "Takvim"],
                 ["/listem", "Listem"],
+                ["/indir", "İndir"],
               ].map(([href, label]) => (
                 <Link
                   key={href}

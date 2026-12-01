@@ -40,6 +40,9 @@ const LiveTvView = lazy(() =>
 const MyListView = lazy(() =>
   import("./components/MyListView").then((m) => ({ default: m.MyListView })),
 );
+const OnboardingModal = lazy(() =>
+  import("./components/OnboardingModal").then((m) => ({ default: m.OnboardingModal })),
+);
 const RobotView = lazy(() =>
   import("./components/RobotView").then((m) => ({ default: m.RobotView })),
 );
@@ -103,6 +106,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [tmdbTick, setTmdbTick] = useState(0);
   const [availableUpdate, setAvailableUpdate] = useState<AvailableUpdate | null>(null);
 
@@ -153,6 +157,19 @@ export function App() {
     return () => {
       unlisten?.();
     };
+  }, []);
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("mozkantracker.desktop.onboarded") === "1") return;
+      if (Object.keys(trackedListRef.current).length > 0) {
+        localStorage.setItem("mozkantracker.desktop.onboarded", "1");
+      } else {
+        setOnboardingOpen(true);
+      }
+    } catch {
+      // yoksay
+    }
   }, []);
 
   useEffect(() => {
@@ -273,7 +290,8 @@ export function App() {
         target?.isContentEditable;
 
       if (e.key === "Escape") {
-        if (paletteOpen) setPaletteOpen(false);
+        if (onboardingOpen) setOnboardingOpen(false);
+        else if (paletteOpen) setPaletteOpen(false);
         else if (shortcutsOpen) setShortcutsOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
         else if (historyStack.length > 0) goBack();
@@ -315,7 +333,7 @@ export function App() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mouseup", onMouseUp);
     };
-  }, [playReq, paletteOpen, shortcutsOpen, settingsOpen, historyStack.length, goBack]);
+  }, [playReq, onboardingOpen, paletteOpen, shortcutsOpen, settingsOpen, historyStack.length, goBack]);
 
   useEffect(() => {
     if (tab !== "discover" || !hasTmdbKey()) return;
@@ -828,8 +846,18 @@ export function App() {
           <SettingsModal
             onClose={() => setSettingsOpen(false)}
             onTmdbUpdated={() => setTmdbTick((n) => n + 1)}
+            onOpenOnboarding={() => {
+              setSettingsOpen(false);
+              setOnboardingOpen(true);
+            }}
             initialUpdate={availableUpdate}
             onUpdateFound={setAvailableUpdate}
+          />
+        )}
+        {onboardingOpen && (
+          <OnboardingModal
+            onClose={() => setOnboardingOpen(false)}
+            onConfigUpdated={() => setTmdbTick((n) => n + 1)}
           />
         )}
         {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
