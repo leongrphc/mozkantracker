@@ -1,5 +1,6 @@
 import { Download, FolderPlus, Heart, Trash2, Upload, Wifi } from "lucide-react";
 import { useRef, useState } from "react";
+import { useT } from "@/lib/i18n";
 import { desktopApi, isTauriRuntime } from "@/lib/tauri-api";
 import type { TmdbCard } from "@/lib/tmdb";
 import {
@@ -26,6 +27,7 @@ function formatDuration(minutes: number): string {
 }
 
 export function MyListView({ onSelectMedia }: MyListViewProps) {
+  const t = useT();
   const tracker = useTracker();
   const [tab, setTab] = useState<string>("watching");
   const [newListName, setNewListName] = useState("");
@@ -96,7 +98,7 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
     <div className="mx-auto max-w-6xl px-6 py-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-4xl text-fg">Listem ve Koleksiyonlar</h1>
+          <h1 className="font-display text-4xl text-fg">{t.listTitle}</h1>
           <p className="mt-1 text-xs text-muted">
             Web sürümündeki JSON yedeklerini buraya doğrudan aktarabilirsiniz.
           </p>

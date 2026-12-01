@@ -30,8 +30,12 @@ import {
 import {
   getAudioPref,
   getMediaLangMemory,
+  getSecondarySubLangPref,
   getSubtitleBg,
+  getSubtitleColor,
   getSubtitleLangPref,
+  getSubtitleOutline,
+  getSubtitlePos,
   getSubtitleSize,
   markSourceFailed,
   markSourceWorking,
@@ -39,13 +43,20 @@ import {
   pickBestSubtitleIndex,
   setAudioPref,
   setMediaLangMemory,
+  setSecondarySubLangPref,
   setSubtitleBg,
+  setSubtitleColor,
+  setSubtitleOutline,
+  setSubtitlePos,
   setSubtitleSize,
   sortSources,
   subtitleTrackMatchesLang,
   type AudioPref,
   type SubtitleBg,
+  type SubtitleColor,
   type SubtitleLangPref,
+  type SubtitleOutline,
+  type SubtitlePos,
   type SubtitleSize,
 } from "@/lib/player-prefs";
 import {
@@ -168,9 +179,18 @@ export function HlsPlayerModal({
   );
   const [activeSub, setActiveSub] = useState<number>(0);
   const [cues, setCues] = useState<SubtitleCue[]>([]);
+  const [secondarySubLang, setSecondarySubLangState] = useState<SubtitleLangPref>(
+    () => mediaMem?.secondarySubLang ?? getSecondarySubLangPref(),
+  );
+  const [secondaryCues, setSecondaryCues] = useState<SubtitleCue[]>([]);
   const [externalSub, setExternalSub] = useState<{ name: string; cues: SubtitleCue[] } | null>(null);
+  const [externalSubBytes, setExternalSubBytes] = useState<{ name: string; bytes: Uint8Array } | null>(null);
+  const [externalEncoding, setExternalEncoding] = useState<"utf-8" | "windows-1254">("utf-8");
   const [subSize, setSubSizeState] = useState<SubtitleSize>(getSubtitleSize);
   const [subBg, setSubBgState] = useState<SubtitleBg>(getSubtitleBg);
+  const [subColor, setSubColorState] = useState<SubtitleColor>(getSubtitleColor);
+  const [subPos, setSubPosState] = useState<SubtitlePos>(getSubtitlePos);
+  const [subOutline, setSubOutlineState] = useState<SubtitleOutline>(getSubtitleOutline);
   const [subOffset, setSubOffset] = useState<number>(0);
   const [sleepMin, setSleepMin] = useState<number>(0);
   const [markedWatched, setMarkedWatched] = useState(false);
@@ -616,6 +636,59 @@ export function HlsPlayerModal({
   const activeCues = externalSub ? externalSub.cues : hlsCues.length ? hlsCues : cues;
   const activeSubtitleText =
     externalSub || activeSub >= 0 ? cueAt(activeCues, currentTime - subOffset) : "";
+  const secondarySubtitleText =
+    secondarySubLang !== "off" && secondaryCues.length > 0
+      ? cueAt(secondaryCues, currentTime - subOffset)
+      : "";
+
+  // İkincil altyazıyı (Çift Altyazı) kaynaktan veya online'dan yükle
+  useEffect(() => {
+    if (secondarySubLang === "off" || !activeSource) {
+      setSecondaryCues([]);
+      return;
+    }
+    let alive = true;
+    const localIdx = combinedSubtitles.findIndex(
+      (s, i) => i !== activeSub && !s.file.startsWith("hls:") && subtitleTrackMatchesLang(s, secondarySubLang),
+    );
+    if (localIdx >= 0) {
+      const sub = combinedSubtitles[localIdx];
+      fetch(sub.file)
+        .then((r) => (r.ok ? r.text() : ""))
+        .then((txt) => {
+          if (alive) setSecondaryCues(parseSubtitleText(txt));
+        })
+        .catch(() => {
+          if (alive) setSecondaryCues([]);
+        });
+    } else if (request.tmdbId && request.mediaType) {
+      void searchOnlineSubtitles({
+        tmdbId: request.tmdbId,
+        mediaType: request.mediaType,
+        season: request.season,
+        episode: request.episode,
+        lang: secondarySubLang,
+      }).then(async (list) => {
+        if (!alive || !list.length) return;
+        const vtt = await fetchOnlineSubtitleVtt(list[0].vttUrl);
+        if (alive && vtt) setSecondaryCues(parseSubtitleText(vtt));
+      });
+    } else {
+      setSecondaryCues([]);
+    }
+    return () => {
+      alive = false;
+    };
+  }, [
+    secondarySubLang,
+    activeSource,
+    combinedSubtitles,
+    activeSub,
+    request.tmdbId,
+    request.mediaType,
+    request.season,
+    request.episode,
+  ]);
 
   useEffect(() => {
     playbackRateRef.current = playbackRate;
@@ -879,17 +952,32 @@ export function HlsPlayerModal({
 
   const loadExternalSubtitleFile = async (file: File) => {
     try {
-      const text = await file.text();
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const enc: "utf-8" | "windows-1254" = "utf-8";
+      const text = new TextDecoder(enc).decode(bytes);
       const parsed = parseSubtitleText(text);
       if (!parsed.length) {
         flashOsd("Altyazı dosyası okunamadı");
         return;
       }
+      setExternalEncoding(enc);
+      setExternalSubBytes({ name: file.name, bytes });
       setExternalSub({ name: file.name, cues: parsed });
       flashOsd(`Altyazı yüklendi: ${file.name}`);
     } catch {
       flashOsd("Altyazı dosyası açılamadı");
     }
+  };
+
+  const toggleExternalEncoding = () => {
+    if (!externalSubBytes) return;
+    const nextEnc: "utf-8" | "windows-1254" =
+      externalEncoding === "utf-8" ? "windows-1254" : "utf-8";
+    const text = new TextDecoder(nextEnc).decode(externalSubBytes.bytes);
+    const parsed = parseSubtitleText(text);
+    setExternalEncoding(nextEnc);
+    setExternalSub({ name: externalSubBytes.name, cues: parsed });
+    flashOsd(`Kodlama: ${nextEnc.toUpperCase()}`);
   };
 
   const handleSelectOnlineSub = async (sub: OnlineSubtitle) => {
@@ -941,6 +1029,27 @@ export function HlsPlayerModal({
   const handleSubBgChange = (bg: SubtitleBg) => {
     setSubBgState(bg);
     setSubtitleBg(bg);
+  };
+
+  const handleSubColorChange = (color: SubtitleColor) => {
+    setSubColorState(color);
+    setSubtitleColor(color);
+  };
+
+  const handleSubPosChange = (pos: SubtitlePos) => {
+    setSubPosState(pos);
+    setSubtitlePos(pos);
+  };
+
+  const handleSubOutlineChange = (outline: SubtitleOutline) => {
+    setSubOutlineState(outline);
+    setSubtitleOutline(outline);
+  };
+
+  const handleSecondarySubLangChange = (lang: SubtitleLangPref) => {
+    setSecondarySubLangState(lang);
+    setSecondarySubLangPref(lang);
+    setMediaLangMemory(mediaKey, { secondarySubLang: lang });
   };
 
   return (
@@ -1141,8 +1250,12 @@ export function HlsPlayerModal({
         {!status && !error && (
           <SubtitleOverlay
             text={activeSubtitleText}
+            secondaryText={secondarySubtitleText}
             size={subSize}
             bg={subBg}
+            color={subColor}
+            pos={subPos}
+            outline={subOutline}
             controlsRaised={controlsVisible || settingsOpen}
           />
         )}
@@ -1199,10 +1312,16 @@ export function HlsPlayerModal({
               setPlaybackRate(rate);
               flashOsd(`Hız ${rate}x`);
             }}
-            hasSubtitles={Boolean(externalSub || combinedSubtitles.length)}
+            hasSubtitles={Boolean(externalSub || combinedSubtitles.length || secondaryCues.length)}
             externalSubName={externalSub?.name ?? null}
+            hasExternalBytes={Boolean(externalSubBytes)}
+            externalEncoding={externalEncoding}
+            onToggleExternalEncoding={toggleExternalEncoding}
             onUploadExternalSub={(file) => void loadExternalSubtitleFile(file)}
-            onClearExternalSub={() => setExternalSub(null)}
+            onClearExternalSub={() => {
+              setExternalSub(null);
+              setExternalSubBytes(null);
+            }}
             canSearchOnlineSub={Boolean(request.tmdbId && request.mediaType)}
             onSearchOnlineSub={(lang) =>
               searchOnlineSubtitles({
@@ -1214,10 +1333,18 @@ export function HlsPlayerModal({
               })
             }
             onSelectOnlineSub={(sub) => void handleSelectOnlineSub(sub)}
+            secondarySubLang={secondarySubLang}
+            onSecondarySubLangChange={handleSecondarySubLangChange}
             subSize={subSize}
             onSubSizeChange={handleSubSizeChange}
             subBg={subBg}
             onSubBgChange={handleSubBgChange}
+            subColor={subColor}
+            onSubColorChange={handleSubColorChange}
+            subPos={subPos}
+            onSubPosChange={handleSubPosChange}
+            subOutline={subOutline}
+            onSubOutlineChange={handleSubOutlineChange}
             subOffset={subOffset}
             onSubOffsetDelta={(d) => setSubOffset((o) => Math.round((o + d) * 100) / 100)}
             sleepMin={sleepMin}

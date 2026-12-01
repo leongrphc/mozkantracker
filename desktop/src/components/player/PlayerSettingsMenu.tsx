@@ -1,10 +1,15 @@
 import { Loader2, Search, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import type { OnlineSubtitle } from "@/lib/online-subs";
-import type {
-  AudioPref,
-  SubtitleBg,
-  SubtitleSize,
+import {
+  SUBTITLE_LANG_OPTIONS,
+  type AudioPref,
+  type SubtitleBg,
+  type SubtitleColor,
+  type SubtitleLangPref,
+  type SubtitleOutline,
+  type SubtitlePos,
+  type SubtitleSize,
 } from "@/lib/player-prefs";
 
 interface PlayerSettingsMenuProps {
@@ -20,15 +25,26 @@ interface PlayerSettingsMenuProps {
   onPlaybackRateChange: (rate: number) => void;
   hasSubtitles: boolean;
   externalSubName: string | null;
+  hasExternalBytes: boolean;
+  externalEncoding: "utf-8" | "windows-1254";
+  onToggleExternalEncoding: () => void;
   onUploadExternalSub: (file: File) => void;
   onClearExternalSub: () => void;
   canSearchOnlineSub: boolean;
   onSearchOnlineSub: (lang: string) => Promise<OnlineSubtitle[]>;
   onSelectOnlineSub: (sub: OnlineSubtitle) => void;
+  secondarySubLang: SubtitleLangPref;
+  onSecondarySubLangChange: (lang: SubtitleLangPref) => void;
   subSize: SubtitleSize;
   onSubSizeChange: (size: SubtitleSize) => void;
   subBg: SubtitleBg;
   onSubBgChange: (bg: SubtitleBg) => void;
+  subColor: SubtitleColor;
+  onSubColorChange: (color: SubtitleColor) => void;
+  subPos: SubtitlePos;
+  onSubPosChange: (pos: SubtitlePos) => void;
+  subOutline: SubtitleOutline;
+  onSubOutlineChange: (outline: SubtitleOutline) => void;
   subOffset: number;
   onSubOffsetDelta: (delta: number) => void;
   sleepMin: number;
@@ -48,15 +64,26 @@ export function PlayerSettingsMenu({
   onPlaybackRateChange,
   hasSubtitles,
   externalSubName,
+  hasExternalBytes,
+  externalEncoding,
+  onToggleExternalEncoding,
   onUploadExternalSub,
   onClearExternalSub,
   canSearchOnlineSub,
   onSearchOnlineSub,
   onSelectOnlineSub,
+  secondarySubLang,
+  onSecondarySubLangChange,
   subSize,
   onSubSizeChange,
   subBg,
   onSubBgChange,
+  subColor,
+  onSubColorChange,
+  subPos,
+  onSubPosChange,
+  subOutline,
+  onSubOutlineChange,
   subOffset,
   onSubOffsetDelta,
   sleepMin,
@@ -78,7 +105,7 @@ export function PlayerSettingsMenu({
   };
 
   return (
-    <div className="absolute bottom-20 right-5 z-30 max-h-[75vh] w-80 space-y-3 overflow-y-auto rounded-2xl border border-line bg-surface/95 p-4 text-xs shadow-2xl backdrop-blur">
+    <div className="absolute bottom-20 right-5 z-30 max-h-[76vh] w-80 space-y-3 overflow-y-auto rounded-2xl border border-line bg-surface/95 p-4 text-xs shadow-2xl backdrop-blur">
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
           Ses / Altyazı Önceliği
@@ -204,7 +231,19 @@ export function PlayerSettingsMenu({
           />
         </div>
         {externalSubName && (
-          <p className="truncate text-[11px] text-accent">Yüklü: {externalSubName}</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="truncate text-[11px] text-accent">Yüklü: {externalSubName}</p>
+            {hasExternalBytes && (
+              <button
+                type="button"
+                onClick={onToggleExternalEncoding}
+                className="shrink-0 rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[10px] text-fg hover:border-accent"
+                title="Türkçe karakterler bozuksa kodlamayı değiştir"
+              >
+                {externalEncoding === "utf-8" ? "UTF-8 → CP1254" : "CP1254 → UTF-8"}
+              </button>
+            )}
+          </div>
         )}
 
         {canSearchOnlineSub && (
@@ -264,55 +303,144 @@ export function PlayerSettingsMenu({
         )}
       </div>
 
+      <div className="flex items-center justify-between gap-2 border-t border-line/70 pt-2.5">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+          İkincil Altyazı (Çift)
+        </span>
+        <select
+          value={secondarySubLang}
+          onChange={(e) => onSecondarySubLangChange(e.target.value as SubtitleLangPref)}
+          className="rounded-lg border border-line bg-surface-2 px-2 py-1 text-[11px] text-fg"
+        >
+          {SUBTITLE_LANG_OPTIONS.filter((o) => o.value !== "auto").map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
       {hasSubtitles && (
         <>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Altyazı Boyutu
-            </p>
-            <div className="mt-1.5 grid grid-cols-4 gap-1">
-              {(["sm", "md", "lg", "xl"] as SubtitleSize[]).map((sz) => (
-                <button
-                  key={sz}
-                  type="button"
-                  onClick={() => onSubSizeChange(sz)}
-                  className={`rounded-lg py-1 font-medium uppercase ${
-                    subSize === sz
-                      ? "bg-accent text-accent-ink"
-                      : "bg-surface-2 text-muted hover:text-fg"
-                  }`}
-                >
-                  {sz}
-                </button>
-              ))}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Boyut
+              </p>
+              <div className="mt-1 grid grid-cols-4 gap-1">
+                {(["sm", "md", "lg", "xl"] as SubtitleSize[]).map((sz) => (
+                  <button
+                    key={sz}
+                    type="button"
+                    onClick={() => onSubSizeChange(sz)}
+                    className={`rounded-lg py-1 font-medium uppercase ${
+                      subSize === sz
+                        ? "bg-accent text-accent-ink"
+                        : "bg-surface-2 text-muted hover:text-fg"
+                    }`}
+                  >
+                    {sz}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Renk
+              </p>
+              <div className="mt-1 grid grid-cols-3 gap-1">
+                {(
+                  [
+                    ["white", "Beyaz"],
+                    ["yellow", "Sarı"],
+                    ["cyan", "Mavi"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => onSubColorChange(id)}
+                    className={`rounded-lg py-1 font-medium ${
+                      subColor === id
+                        ? "bg-accent text-accent-ink"
+                        : "bg-surface-2 text-muted hover:text-fg"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Altyazı Arka Planı
-            </p>
-            <div className="mt-1.5 grid grid-cols-3 gap-1">
-              {(
-                [
-                  ["dark", "Koyu"],
-                  ["soft", "Yarı Saydam"],
-                  ["transparent", "Şeffaf"],
-                ] as const
-              ).map(([id, label]) => (
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Arka Plan
+              </p>
+              <div className="mt-1 grid grid-cols-3 gap-1">
+                {(
+                  [
+                    ["dark", "Koyu"],
+                    ["soft", "Yarı"],
+                    ["transparent", "Şeffaf"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => onSubBgChange(id)}
+                    className={`rounded-lg py-1 font-medium ${
+                      subBg === id
+                        ? "bg-accent text-accent-ink"
+                        : "bg-surface-2 text-muted hover:text-fg"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                Konum / Kontur
+              </p>
+              <div className="mt-1 flex gap-1">
+                {(
+                  [
+                    ["low", "Alt"],
+                    ["mid", "Orta"],
+                    ["high", "Üst"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => onSubPosChange(id)}
+                    className={`flex-1 rounded-lg py-1 font-medium ${
+                      subPos === id
+                        ? "bg-accent text-accent-ink"
+                        : "bg-surface-2 text-muted hover:text-fg"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
                 <button
-                  key={id}
                   type="button"
-                  onClick={() => onSubBgChange(id)}
-                  className={`rounded-lg py-1 font-medium ${
-                    subBg === id
+                  onClick={() => onSubOutlineChange(subOutline === "heavy" ? "normal" : "heavy")}
+                  className={`rounded-lg px-2 py-1 font-medium ${
+                    subOutline === "heavy"
                       ? "bg-accent text-accent-ink"
                       : "bg-surface-2 text-muted hover:text-fg"
                   }`}
+                  title="Kalın kenar konturu"
                 >
-                  {label}
+                  K
                 </button>
-              ))}
+              </div>
             </div>
           </div>
 

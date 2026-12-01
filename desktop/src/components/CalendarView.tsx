@@ -1,5 +1,6 @@
 import { Calendar, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useT } from "@/lib/i18n";
 import { hasTmdbKey, tmdbDetail, type TmdbCard } from "@/lib/tmdb";
 import { useTracker } from "@/lib/tracker";
 
@@ -16,6 +17,7 @@ interface CalendarViewProps {
 }
 
 export function CalendarView({ onSelectMedia }: CalendarViewProps) {
+  const t = useT();
   const { list } = useTracker();
   const [entries, setEntries] = useState<UpcomingEntry[]>([]);
   const [loading, setLoading] = useState(false);
@@ -72,9 +74,9 @@ export function CalendarView({ onSelectMedia }: CalendarViewProps) {
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-6">
-      <h1 className="font-display text-4xl text-fg">Yayın Takvimi</h1>
+      <h1 className="font-display text-4xl text-fg">{t.calendarTitle}</h1>
       <p className="mt-1 text-xs text-muted">
-        Listende “İzliyorum” veya “İzleyeceğim” olarak işaretli dizilerin yaklaşan bölümleri.
+        {t.calendarSub}
       </p>
 
       {loading ? (
@@ -84,7 +86,7 @@ export function CalendarView({ onSelectMedia }: CalendarViewProps) {
       ) : entries.length === 0 ? (
         <div className="mt-10 rounded-2xl border border-dashed border-line p-12 text-center text-sm text-muted">
           <Calendar className="mx-auto mb-3 h-8 w-8 text-muted/60" />
-          Yaklaşan yeni bölümü olan takip ettiğin bir dizi bulunamadı.
+          {t.calendarEmpty}
         </div>
       ) : (
         <div className="mt-6 space-y-3">

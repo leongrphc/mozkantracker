@@ -1,4 +1,5 @@
 import { Loader2 } from "lucide-react";
+import { useT } from "@/lib/i18n";
 import {
   TMDB_GENRES,
   TURKEY_PLATFORMS,
@@ -44,9 +45,10 @@ export function DiscoverView({
   onLoadMore,
   onSelectMedia,
 }: DiscoverViewProps) {
+  const t = useT();
   return (
     <div className="mx-auto max-w-6xl px-6 py-6">
-      <h1 className="font-display text-4xl text-fg">Keşfet</h1>
+      <h1 className="font-display text-4xl text-fg">{t.discoverTitle}</h1>
       {!tmdbReady ? (
         <div className="mt-6 rounded-2xl border border-line bg-surface p-6 text-sm text-muted">
           Keşfet ve Türkiye platform filtreleri için{" "}
@@ -63,18 +65,18 @@ export function DiscoverView({
         <>
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
             <div className="flex rounded-xl border border-line bg-surface p-1">
-              {(["movie", "tv"] as TmdbMediaType[]).map((t) => (
+              {(["movie", "tv"] as TmdbMediaType[]).map((typeOpt) => (
                 <button
-                  key={t}
+                  key={typeOpt}
                   type="button"
-                  onClick={() => onChangeType(t)}
+                  onClick={() => onChangeType(typeOpt)}
                   className={`rounded-lg px-3 py-1 text-xs font-medium ${
-                    discType === t
+                    discType === typeOpt
                       ? "bg-accent text-accent-ink"
                       : "text-muted hover:text-fg"
                   }`}
                 >
-                  {t === "movie" ? "Filmler" : "Diziler"}
+                  {typeOpt === "movie" ? t.movies : t.series}
                 </button>
               ))}
             </div>
@@ -86,7 +88,7 @@ export function DiscoverView({
               }
               className="rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg"
             >
-              <option value="">Tüm Platformlar (TR)</option>
+              <option value="">{t.allPlatforms}</option>
               {TURKEY_PLATFORMS.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
@@ -101,7 +103,7 @@ export function DiscoverView({
               }
               className="rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg"
             >
-              <option value="">Tüm Türler</option>
+              <option value="">{t.allGenres}</option>
               {TMDB_GENRES.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name}
@@ -114,9 +116,9 @@ export function DiscoverView({
               onChange={(e) => onChangeSort(e.target.value)}
               className="rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg"
             >
-              <option value="popularity.desc">En Popüler</option>
-              <option value="vote_average.desc">En Yüksek Puanlı</option>
-              <option value="newest">En Yeni</option>
+              <option value="popularity.desc">{t.sortPopular}</option>
+              <option value="vote_average.desc">{t.sortTop}</option>
+              <option value="newest">{t.sortNewest}</option>
             </select>
           </div>
 
@@ -144,7 +146,7 @@ export function DiscoverView({
                     className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-6 py-2.5 text-xs font-medium text-fg transition hover:border-accent disabled:opacity-60"
                   >
                     {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    Daha Fazla Yükle (Sayfa {discPage + 1})
+                    {t.loadMore} ({discPage + 1})
                   </button>
                 </div>
               )}

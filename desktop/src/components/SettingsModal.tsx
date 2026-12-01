@@ -15,17 +15,32 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
+  setTitleLang,
+  setUiLang,
+  useT,
+  useTitleLang,
+  useUiLang,
+  type TitleLang,
+  type UiLang,
+} from "@/lib/i18n";
+import {
   AUDIO_PREF_OPTIONS,
+  PLAYBACK_PROFILE_OPTIONS,
   SUBTITLE_LANG_OPTIONS,
+  applyPlaybackProfile,
   getAudioPref,
   getDisabledProviders,
   getMinimizeToTray,
+  getPlaybackProfile,
+  getSecondarySubLangPref,
   getSubtitleLangPref,
   setAudioPref,
   setDisabledProvidersPref,
   setMinimizeToTrayPref,
+  setSecondarySubLangPref,
   setSubtitleLangPref,
   type AudioPref,
+  type PlaybackProfile,
   type SubtitleLangPref,
 } from "@/lib/player-prefs";
 import {
@@ -85,6 +100,13 @@ export function SettingsModal({
   const [minimizeTray, setMinimizeTray] = useState(getMinimizeToTray);
   const [defaultAudio, setDefaultAudio] = useState<AudioPref>(getAudioPref);
   const [defaultSubLang, setDefaultSubLang] = useState<SubtitleLangPref>(getSubtitleLangPref);
+  const [secondarySubLang, setSecondarySubLang] = useState<SubtitleLangPref>(
+    getSecondarySubLangPref,
+  );
+  const [profilePreset, setProfilePreset] = useState<PlaybackProfile>(getPlaybackProfile);
+  const uiLang = useUiLang();
+  const titleLang = useTitleLang();
+  const t = useT();
   const [appVersion, setAppVersion] = useState("0.1.0");
   const [autoCheckUpdates, setAutoCheckUpdatesState] = useState(getAutoCheckUpdates);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -196,7 +218,7 @@ export function SettingsModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
       <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-line bg-bg p-6 shadow-2xl">
         <div className="flex items-center justify-between">
-          <h2 className="font-display text-3xl text-fg">Ayarlar</h2>
+          <h2 className="font-display text-3xl text-fg">{t.settingsTitle}</h2>
           <button
             type="button"
             onClick={onClose}
@@ -253,20 +275,112 @@ export function SettingsModal({
 
         <section className="mt-6 border-t border-line pt-5">
           <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
-            <Languages className="h-3.5 w-3.5 text-accent" /> Dil ve Altyazı Tercihleri
+            <Languages className="h-3.5 w-3.5 text-accent" /> Dil ve Altyazı Tercihleri (3 Katmanlı)
           </h3>
-          <p className="mt-1 text-xs text-muted">
-            Video açıldığında kaynaklar ve altyazılar bu tercihlere göre otomatik seçilir.
-          </p>
+
+          {/* 1. Arayüz & Başlık Dili */}
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-[11px] text-muted">Varsayılan Dil</label>
+              <label className="block text-[11px] text-muted">Arayüz Dili</label>
+              <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1">
+                {(
+                  [
+                    ["tr", "Türkçe"],
+                    ["en", "English"],
+                  ] as [UiLang, string][]
+                ).map(([code, label]) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => {
+                      setUiLang(code);
+                      onTmdbUpdated();
+                    }}
+                    className={`rounded-lg py-1.5 text-xs font-medium ${
+                      uiLang === code
+                        ? "bg-accent text-accent-ink"
+                        : "text-muted hover:text-fg"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-muted">Film / Dizi Başlıkları</label>
+              <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1">
+                {(
+                  [
+                    ["tr", "Türkçe"],
+                    ["original", "Orijinal"],
+                  ] as [TitleLang, string][]
+                ).map(([code, label]) => (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => {
+                      setTitleLang(code);
+                      onTmdbUpdated();
+                    }}
+                    className={`rounded-lg py-1.5 text-xs font-medium ${
+                      titleLang === code
+                        ? "bg-accent text-accent-ink"
+                        : "text-muted hover:text-fg"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* 2. Hazır İzleme Profili */}
+          <div className="mt-4">
+            <label className="block text-[11px] text-muted">Hazır İzleme Profili</label>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {PLAYBACK_PROFILE_OPTIONS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    applyPlaybackProfile(p.id);
+                    setDefaultAudio(getAudioPref());
+                    setDefaultSubLang(getSubtitleLangPref());
+                    setSecondarySubLang(getSecondarySubLangPref());
+                    setProfilePreset(p.id);
+                    setSavedMsg(`İzleme profili: ${p.label}`);
+                  }}
+                  className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                    profilePreset === p.id
+                      ? "border-accent bg-accent/15 text-accent"
+                      : "border-line bg-surface text-muted hover:text-fg"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+              {profilePreset === "custom" && (
+                <span className="rounded-lg border border-accent/40 bg-accent/10 px-2.5 py-1.5 text-xs text-accent">
+                  Özel
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* 3. Oynatma Dili Detayı */}
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label className="block text-[11px] text-muted">Varsayılan Ses</label>
               <select
                 value={defaultAudio}
                 onChange={(e) => {
                   const val = e.target.value as AudioPref;
                   setDefaultAudio(val);
                   setAudioPref(val);
+                  setProfilePreset(getPlaybackProfile());
                   setSavedMsg("Varsayılan dil tercihi kaydedildi.");
                 }}
                 className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
@@ -280,18 +394,40 @@ export function SettingsModal({
             </div>
 
             <div>
-              <label className="block text-[11px] text-muted">Varsayılan Altyazı</label>
+              <label className="block text-[11px] text-muted">Birincil Altyazı</label>
               <select
                 value={defaultSubLang}
                 onChange={(e) => {
                   const val = e.target.value as SubtitleLangPref;
                   setDefaultSubLang(val);
                   setSubtitleLangPref(val);
-                  setSavedMsg("Varsayılan altyazı tercihi kaydedildi.");
+                  setProfilePreset(getPlaybackProfile());
+                  setSavedMsg("Birincil altyazı tercihi kaydedildi.");
                 }}
                 className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
               >
                 {SUBTITLE_LANG_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] text-muted">İkincil Altyazı (Çift)</label>
+              <select
+                value={secondarySubLang}
+                onChange={(e) => {
+                  const val = e.target.value as SubtitleLangPref;
+                  setSecondarySubLang(val);
+                  setSecondarySubLangPref(val);
+                  setProfilePreset(getPlaybackProfile());
+                  setSavedMsg("İkincil altyazı tercihi kaydedildi.");
+                }}
+                className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+              >
+                {SUBTITLE_LANG_OPTIONS.filter((o) => o.value !== "auto").map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>

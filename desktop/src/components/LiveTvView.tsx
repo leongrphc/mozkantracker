@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useT } from "@/lib/i18n";
 import {
   desktopApi,
   isTauriRuntime,
@@ -53,6 +54,7 @@ interface LiveTvViewProps {
 }
 
 export function LiveTvView({ onPlay }: LiveTvViewProps) {
+  const t = useT();
   const [savedSources, setSavedSources] = useState<SavedIptvSource[]>(readSources);
   const [activeSourceId, setActiveSourceId] = useState<string>("public");
   const [channels, setChannels] = useState<LiveChannel[]>([]);
@@ -255,7 +257,7 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
           <Radio className="h-6 w-6 text-accent" />
-          <h1 className="font-display text-4xl text-fg">Canlı TV & IPTV</h1>
+          <h1 className="font-display text-4xl text-fg">{t.liveTitle}</h1>
         </div>
 
         <div className="flex items-center gap-2">

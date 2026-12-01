@@ -4,6 +4,9 @@ export type AudioPref = "any" | "sub" | "dub";
 export type SubtitleLangPref = "tr" | "en" | "de" | "fr" | "es" | "auto" | "off";
 export type SubtitleSize = "sm" | "md" | "lg" | "xl";
 export type SubtitleBg = "dark" | "soft" | "transparent";
+export type SubtitleColor = "white" | "yellow" | "cyan";
+export type SubtitlePos = "low" | "mid" | "high";
+export type SubtitleOutline = "normal" | "heavy";
 export type PlaybackProfile = "orig_tr" | "tr_dub" | "orig_en" | "dual_tr_en" | "custom";
 
 export interface MediaLangMemory {
@@ -17,6 +20,9 @@ const SUB_LANG_KEY = "mozkantracker.desktop.sub_lang_pref";
 const SECONDARY_SUB_KEY = "mozkantracker.desktop.secondary_sub_lang";
 const SUB_SIZE_KEY = "mozkantracker.desktop.sub_size";
 const SUB_BG_KEY = "mozkantracker.desktop.sub_bg";
+const SUB_COLOR_KEY = "mozkantracker.desktop.sub_color";
+const SUB_POS_KEY = "mozkantracker.desktop.sub_pos";
+const SUB_OUTLINE_KEY = "mozkantracker.desktop.sub_outline";
 const MEDIA_MEM_KEY = "mozkantracker.desktop.media_lang_memory";
 const DISABLED_PROVIDERS_KEY = "mozkantracker.desktop.disabled_providers";
 const MINIMIZE_TRAY_KEY = "mozkantracker.desktop.minimize_to_tray";
@@ -264,6 +270,38 @@ export const SUBTITLE_BG_CLASS: Record<SubtitleBg, string> = {
   soft: "bg-black/45 shadow-md",
   transparent: "bg-transparent",
 };
+
+export function getSubtitleColor(): SubtitleColor {
+  const v = localStorage.getItem(SUB_COLOR_KEY);
+  return v === "yellow" || v === "cyan" ? v : "white";
+}
+
+export function setSubtitleColor(color: SubtitleColor) {
+  localStorage.setItem(SUB_COLOR_KEY, color);
+}
+
+export const SUBTITLE_COLOR_CLASS: Record<SubtitleColor, string> = {
+  white: "text-fg",
+  yellow: "text-[#facc15]",
+  cyan: "text-[#67e8f9]",
+};
+
+export function getSubtitlePos(): SubtitlePos {
+  const v = localStorage.getItem(SUB_POS_KEY);
+  return v === "mid" || v === "high" ? v : "low";
+}
+
+export function setSubtitlePos(pos: SubtitlePos) {
+  localStorage.setItem(SUB_POS_KEY, pos);
+}
+
+export function getSubtitleOutline(): SubtitleOutline {
+  return localStorage.getItem(SUB_OUTLINE_KEY) === "heavy" ? "heavy" : "normal";
+}
+
+export function setSubtitleOutline(outline: SubtitleOutline) {
+  localStorage.setItem(SUB_OUTLINE_KEY, outline);
+}
 
 export function getDisabledProviders(): string[] {
   try {

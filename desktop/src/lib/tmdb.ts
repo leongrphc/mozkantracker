@@ -1,3 +1,4 @@
+import { getTitleLang, getUiLang } from "./i18n";
 import { desktopApi, isTauriRuntime } from "./tauri-api";
 
 const API = "https://api.themoviedb.org/3";
@@ -45,7 +46,8 @@ async function tmdbFetch<T>(
 ): Promise<T> {
   const cred = getTmdbCredential();
 
-  const stringParams: Record<string, string> = { language: "tr-TR" };
+  const lang = getUiLang() === "en" ? "en-US" : "tr-TR";
+  const stringParams: Record<string, string> = { language: lang };
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== "") stringParams[k] = String(v);
   }
@@ -197,11 +199,13 @@ function mapCard(r: RawMedia, fallbackType: TmdbMediaType): TmdbCard {
   const type: TmdbMediaType =
     r.media_type === "movie" || r.media_type === "tv" ? r.media_type : fallbackType;
   const date = r.release_date || r.first_air_date || "";
+  const localized = r.title || r.name || "İsimsiz";
+  const original = r.original_title || r.original_name;
   return {
     id: r.id,
     type,
-    title: r.title || r.name || "İsimsiz",
-    originalTitle: r.original_title || r.original_name,
+    title: getTitleLang() === "original" && original ? original : localized,
+    originalTitle: original,
     originalLanguage: r.original_language,
     year: date ? date.slice(0, 4) : undefined,
     poster: tmdbImg(r.poster_path, "w342"),
@@ -298,11 +302,13 @@ export async function tmdbDetail(type: TmdbMediaType, id: number): Promise<TmdbD
   const runtime: number | undefined =
     type === "movie" ? data.runtime : data.episode_run_time?.[0];
 
+  const localized = data.title || data.name || "İsimsiz";
+  const original = data.original_title || data.original_name || localized;
   return {
     id: data.id,
     type,
-    title: data.title || data.name || "İsimsiz",
-    originalTitle: data.original_title || data.original_name || data.title || data.name || "",
+    title: getTitleLang() === "original" && original ? original : localized,
+    originalTitle: original,
     originalLanguage: data.original_language,
     tagline: data.tagline,
     overview: data.overview || "",

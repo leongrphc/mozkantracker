@@ -1,4 +1,5 @@
 import { Keyboard, X } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 interface ShortcutsModalProps {
   onClose: () => void;
@@ -31,13 +32,14 @@ const GROUPS = [
 ];
 
 export function ShortcutsModal({ onClose }: ShortcutsModalProps) {
+  const t = useT();
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
       <div className="w-full max-w-lg rounded-2xl border border-line bg-bg p-6 shadow-2xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Keyboard className="h-5 w-5 text-accent" />
-            <h2 className="font-display text-3xl text-fg">Klavye Kısayolları</h2>
+            <h2 className="font-display text-3xl text-fg">{t.shortcutsTitle}</h2>
           </div>
           <button
             type="button"

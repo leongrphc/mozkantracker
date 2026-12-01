@@ -1,5 +1,6 @@
 import { Clock, Search, Star, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useT } from "@/lib/i18n";
 import {
   addRecentSearch,
   getRecentSearches,
@@ -24,6 +25,7 @@ export function SearchBar({
   onSelectSuggestion,
   inputRef,
 }: SearchBarProps) {
+  const t = useT();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<TmdbCard[]>([]);
@@ -131,7 +133,7 @@ export function SearchBar({
             onChange(e.target.value);
             setOpen(true);
           }}
-          placeholder="Film veya dizi ara ( / )…"
+          placeholder={t.searchPlaceholder}
           className="w-full rounded-xl border border-line bg-surface py-2 pl-10 pr-24 text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none"
         />
         {value && (
@@ -144,14 +146,14 @@ export function SearchBar({
             }}
             className="absolute right-14 top-1/2 -translate-y-1/2 text-xs text-muted hover:text-fg"
           >
-            Temizle
+            {t.clearBtn}
           </button>
         )}
         <button
           type="submit"
           className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-surface-2 px-3 py-1 text-xs font-medium text-fg hover:bg-accent hover:text-accent-ink"
         >
-          Ara
+          {t.searchBtn}
         </button>
       </form>
 
@@ -160,7 +162,7 @@ export function SearchBar({
           {showingRecents ? (
             <div className="p-2">
               <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
-                Son Aramalar
+                {t.recentSearches}
               </p>
               {recents.map((r, idx) => (
                 <div

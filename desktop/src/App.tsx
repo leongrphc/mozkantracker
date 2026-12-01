@@ -26,6 +26,7 @@ import { SearchResultsView } from "./components/SearchResultsView";
 import { SettingsModal } from "./components/SettingsModal";
 import { ShortcutsModal } from "./components/ShortcutsModal";
 import { checkNewEpisodeNotifications } from "./lib/notifications";
+import { useT } from "./lib/i18n";
 import { getDisabledProviders, getMinimizeToTray } from "./lib/player-prefs";
 import { useProfiles } from "./lib/profiles";
 import {
@@ -54,6 +55,7 @@ type NavTab = "home" | "discover" | "list" | "calendar" | "robot" | "live";
 type HistoryEntry = { type: TmdbMediaType; id: number };
 
 export function App() {
+  const t = useT();
   const { active: profile } = useProfiles();
   const tracker = useTracker();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -326,12 +328,12 @@ export function App() {
     .slice(0, 6);
 
   const navItems: { id: NavTab; label: string; icon: typeof Home }[] = [
-    { id: "home", label: "Ana Sayfa", icon: Home },
-    { id: "discover", label: "Keşfet", icon: Compass },
-    { id: "list", label: "Listem", icon: Bookmark },
-    { id: "calendar", label: "Takvim", icon: Calendar },
-    { id: "robot", label: "Öneri Robotu", icon: Sparkles },
-    { id: "live", label: "Canlı TV", icon: Radio },
+    { id: "home", label: t.navHome, icon: Home },
+    { id: "discover", label: t.navDiscover, icon: Compass },
+    { id: "list", label: t.navList, icon: Bookmark },
+    { id: "calendar", label: t.navCalendar, icon: Calendar },
+    { id: "robot", label: t.navRobot, icon: Sparkles },
+    { id: "live", label: t.navLive, icon: Radio },
   ];
 
   return (
@@ -385,7 +387,7 @@ export function App() {
               className="flex w-full items-center gap-2 rounded-xl border border-accent/50 bg-accent/15 px-3 py-2 text-xs font-medium text-accent transition hover:bg-accent/25"
             >
               <Download className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">Yeni sürüm: v{availableUpdate.version}</span>
+              <span className="truncate">{t.newVersion}: v{availableUpdate.version}</span>
             </button>
           )}
           <button
@@ -394,7 +396,7 @@ export function App() {
             className="flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-xs text-muted transition hover:bg-surface-2 hover:text-fg"
           >
             <span className="inline-flex items-center gap-2">
-              <Keyboard className="h-3.5 w-3.5" /> Kısayollar
+              <Keyboard className="h-3.5 w-3.5" /> {t.shortcuts}
             </span>
             <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px]">
               ?
@@ -499,7 +501,7 @@ export function App() {
 
               {continueWatching.length > 0 && (
                 <section>
-                  <h2 className="font-display text-3xl text-fg">Kaldığın Yerden Devam Et</h2>
+                  <h2 className="font-display text-3xl text-fg">{t.continueWatching}</h2>
                   <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-6">
                     {continueWatching.map((item) => {
                       const k = itemKey(item.type, item.id);
@@ -533,7 +535,7 @@ export function App() {
                 <>
                   {trending.length > 0 && (
                     <section>
-                      <h2 className="font-display text-3xl text-fg">Haftanın Trendleri</h2>
+                      <h2 className="font-display text-3xl text-fg">{t.trendingWeek}</h2>
                       <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6">
                         {trending.map((item) => (
                           <MediaCard
@@ -549,7 +551,7 @@ export function App() {
                   {scraperPopular.length > 0 && (
                     <section>
                       <h2 className="font-display text-3xl text-fg">
-                        Yerel Kaynaklardan Popülerler (Reklamsız)
+                        {t.localPopular}
                       </h2>
                       <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6">
                         {scraperPopular.map((item) => (

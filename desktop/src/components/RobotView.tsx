@@ -1,5 +1,6 @@
 import { Loader2, Send, Sparkles } from "lucide-react";
 import { useState } from "react";
+import { useT } from "@/lib/i18n";
 import { ROBOT_SUGGESTIONS, askRobot, type RobotReply } from "@/lib/robot";
 import type { TmdbCard } from "@/lib/tmdb";
 import { MediaCard } from "./MediaCard";
@@ -9,6 +10,7 @@ interface RobotViewProps {
 }
 
 export function RobotView({ onSelectMedia }: RobotViewProps) {
+  const t = useT();
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [reply, setReply] = useState<RobotReply | null>(null);
@@ -33,10 +35,10 @@ export function RobotView({ onSelectMedia }: RobotViewProps) {
     <div className="mx-auto max-w-6xl px-6 py-6">
       <div className="flex items-center gap-2.5">
         <Sparkles className="h-6 w-6 text-accent" />
-        <h1 className="font-display text-4xl text-fg">İçerik Öneri Robotu</h1>
+        <h1 className="font-display text-4xl text-fg">{t.robotTitle}</h1>
       </div>
       <p className="mt-1 text-xs text-muted">
-        Ne izlemek istediğini günlük Türkçe ile yaz; tür, yıl, puan ve modunu anlayıp TMDB’den öneri getirsin.
+        {t.robotSub}
       </p>
 
       <form
@@ -58,7 +60,7 @@ export function RobotView({ onSelectMedia }: RobotViewProps) {
           className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-60"
         >
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          Öner
+          {t.robotBtn}
         </button>
       </form>
 
