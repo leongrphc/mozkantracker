@@ -8,6 +8,7 @@ import {
   KeyRound,
   Languages,
   Loader2,
+  Palette,
   Plus,
   ShieldAlert,
   Trash2,
@@ -69,6 +70,13 @@ import {
   type ProviderInfo,
 } from "@/lib/tauri-api";
 import {
+  THEME_OPTIONS,
+  setAppTheme,
+  setCardDensity,
+  useAppTheme,
+  useCardDensity,
+} from "@/lib/theme";
+import {
   getTmdbCredential,
   hasPersonalTmdbKey,
   setTmdbCredential,
@@ -121,6 +129,8 @@ export function SettingsModal({
   const [profilePreset, setProfilePreset] = useState<PlaybackProfile>(getPlaybackProfile);
   const uiLang = useUiLang();
   const titleLang = useTitleLang();
+  const appTheme = useAppTheme();
+  const cardDensity = useCardDensity();
   const t = useT();
   const [appVersion, setAppVersion] = useState("0.1.0");
   const [autoCheckUpdates, setAutoCheckUpdatesState] = useState(getAutoCheckUpdates);
@@ -335,6 +345,71 @@ export function SettingsModal({
             >
               Kaydet
             </button>
+          </div>
+        </section>
+
+        <section className="mt-6 border-t border-line pt-5">
+          <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+            <Palette className="h-3.5 w-3.5 text-accent" /> Görünüm & Tema Stüdyosu
+          </h3>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {THEME_OPTIONS.map((opt) => {
+              const activeTheme = appTheme === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setAppTheme(opt.id);
+                    setSavedMsg(`Tema: ${opt.label}`);
+                  }}
+                  className={`rounded-xl border p-2.5 text-left transition ${
+                    activeTheme
+                      ? "border-accent bg-accent/15"
+                      : "border-line bg-surface hover:border-accent/40"
+                  }`}
+                >
+                  <div className="flex items-center gap-1">
+                    {opt.swatch.map((hex, i) => (
+                      <span
+                        key={i}
+                        className="h-3.5 w-3.5 rounded-full border border-white/15"
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                  </div>
+                  <p className={`mt-2 text-[11px] font-medium ${activeTheme ? "text-accent" : "text-fg"}`}>
+                    {opt.label}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <span className="text-xs text-muted">Poster Kartı Yoğunluğu</span>
+            <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1">
+              {(
+                [
+                  ["relaxed", "Rahat (Geniş)"],
+                  ["compact", "Kompakt (Yoğun)"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    setCardDensity(id);
+                    setSavedMsg(`Kart yoğunluğu: ${label}`);
+                  }}
+                  className={`rounded-lg px-3 py-1 text-xs font-medium ${
+                    cardDensity === id ? "bg-accent text-accent-ink" : "text-muted hover:text-fg"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         </section>
 

@@ -63,6 +63,7 @@ import { useT } from "./lib/i18n";
 import { getDisabledProviders, getMinimizeToTray } from "./lib/player-prefs";
 import { useProfiles } from "./lib/profiles";
 import { cardFromTracked, computeNextEpisode } from "./lib/stats";
+import { mediaGridClass, useCardDensity } from "./lib/theme";
 import {
   desktopApi,
   isTauriRuntime,
@@ -91,6 +92,8 @@ type HistoryEntry = { type: TmdbMediaType; id: number };
 
 export function App() {
   const t = useT();
+  const density = useCardDensity();
+  const gridClass = mediaGridClass(density);
   const { active: profile } = useProfiles();
   const tracker = useTracker();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -737,7 +740,7 @@ export function App() {
                   {trending.length > 0 && (
                     <section>
                       <h2 className="font-display text-3xl text-fg">{t.trendingWeek}</h2>
-                      <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6">
+                      <div className={`mt-4 ${gridClass}`}>
                         {trending.map((item) => (
                           <MediaCard
                             key={`${item.type}:${item.id}`}
@@ -752,7 +755,7 @@ export function App() {
                   {forYou.length > 0 && (
                     <section>
                       <h2 className="font-display text-3xl text-fg">{t.forYou}</h2>
-                      <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6">
+                      <div className={`mt-4 ${gridClass}`}>
                         {forYou.map((item) => (
                           <MediaCard
                             key={`rec:${item.type}:${item.id}`}
@@ -769,7 +772,7 @@ export function App() {
                       <h2 className="font-display text-3xl text-fg">
                         {t.localPopular}
                       </h2>
-                      <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6">
+                      <div className={`mt-4 ${gridClass}`}>
                         {scraperPopular.map((item) => (
                           <button
                             key={`${item.providerId}:${item.url}`}

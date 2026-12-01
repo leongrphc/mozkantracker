@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { exportTrackerCsv, importExternalEntries, parseExternalCollection } from "@/lib/external-import";
 import { useT } from "@/lib/i18n";
 import { desktopApi, isTauriRuntime } from "@/lib/tauri-api";
+import { mediaGridClass, useCardDensity } from "@/lib/theme";
 import type { TmdbCard } from "@/lib/tmdb";
 import {
   FAVORITES_LIST_ID,
@@ -29,6 +30,7 @@ function formatDuration(minutes: number): string {
 
 export function MyListView({ onSelectMedia }: MyListViewProps) {
   const t = useT();
+  const density = useCardDensity();
   const tracker = useTracker();
   const [tab, setTab] = useState<string>("watching");
   const [searchText, setSearchText] = useState("");
@@ -386,7 +388,7 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
           Bu listede henüz içerik yok.
         </div>
       ) : (
-        <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6">
+        <div className={`mt-6 ${mediaGridClass(density)}`}>
           {shown.map((item) => {
             const watchedCount = tracker.watched[`${item.type}:${item.id}`]?.length ?? 0;
             const sub =

@@ -1,5 +1,6 @@
 import { Loader2 } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import { mediaGridClass, useCardDensity } from "@/lib/theme";
 import {
   TMDB_GENRES,
   TURKEY_PLATFORMS,
@@ -46,6 +47,7 @@ export function DiscoverView({
   onSelectMedia,
 }: DiscoverViewProps) {
   const t = useT();
+  const density = useCardDensity();
   return (
     <div className="mx-auto max-w-6xl px-6 py-6">
       <h1 className="font-display text-4xl text-fg">{t.discoverTitle}</h1>
@@ -128,7 +130,7 @@ export function DiscoverView({
             </div>
           ) : (
             <>
-              <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6">
+              <div className={`mt-6 ${mediaGridClass(density)}`}>
                 {discItems.map((item) => (
                   <MediaCard
                     key={`${item.type}:${item.id}`}

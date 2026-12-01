@@ -96,7 +96,7 @@ export function MediaCard({
         onClick={() => onSelect(item)}
         className="mt-2 px-0.5 text-left focus:outline-none"
       >
-        <p className="line-clamp-1 text-sm font-medium text-fg transition group-hover:text-accent">
+        <p className="media-card-title line-clamp-1 text-sm font-medium text-fg transition group-hover:text-accent">
           {item.title}
         </p>
         <p className="mt-0.5 text-xs text-muted">{subtitle ?? (item.year || "—")}</p>

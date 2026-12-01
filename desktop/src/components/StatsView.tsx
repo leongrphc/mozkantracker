@@ -1,6 +1,7 @@
 import { BarChart3, Calendar, Check, Copy, Film, Sparkles, Star, Tv } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cardFromTracked, computeWatchStats, formatWrappedSummaryText } from "@/lib/stats";
+import { mediaGridClass, useCardDensity } from "@/lib/theme";
 import type { TmdbCard } from "@/lib/tmdb";
 import { itemKey, useTracker } from "@/lib/tracker";
 import { MediaCard } from "./MediaCard";
@@ -11,6 +12,7 @@ interface StatsViewProps {
 
 export function StatsView({ onSelectMedia }: StatsViewProps) {
   const tracker = useTracker();
+  const density = useCardDensity();
   const stats = useMemo(() => computeWatchStats(tracker), [tracker]);
   const [copied, setCopied] = useState(false);
 
@@ -161,7 +163,7 @@ export function StatsView({ onSelectMedia }: StatsViewProps) {
           {stats.topRated.length > 0 && (
             <section>
               <h2 className="font-display text-2xl text-fg">En Yüksek Puan Verdiklerin</h2>
-              <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-6">
+              <div className={`mt-4 ${mediaGridClass(density)}`}>
                 {stats.topRated.map((item) => (
                   <MediaCard
                     key={itemKey(item.type, item.id)}
