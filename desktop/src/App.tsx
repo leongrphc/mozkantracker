@@ -11,20 +11,42 @@ import {
   Settings,
   Sparkles,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { CalendarView } from "./components/CalendarView";
-import { DetailView } from "./components/DetailView";
-import { DiscoverView } from "./components/DiscoverView";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { HeroBanner } from "./components/HeroBanner";
-import { HlsPlayerModal, type PlayRequest } from "./components/HlsPlayerModal";
-import { LiveTvView } from "./components/LiveTvView";
+import type { PlayRequest } from "./components/HlsPlayerModal";
 import { MediaCard } from "./components/MediaCard";
-import { MyListView } from "./components/MyListView";
-import { RobotView } from "./components/RobotView";
 import { SearchBar } from "./components/SearchBar";
-import { SearchResultsView } from "./components/SearchResultsView";
-import { SettingsModal } from "./components/SettingsModal";
-import { ShortcutsModal } from "./components/ShortcutsModal";
+
+const CalendarView = lazy(() =>
+  import("./components/CalendarView").then((m) => ({ default: m.CalendarView })),
+);
+const DetailView = lazy(() =>
+  import("./components/DetailView").then((m) => ({ default: m.DetailView })),
+);
+const DiscoverView = lazy(() =>
+  import("./components/DiscoverView").then((m) => ({ default: m.DiscoverView })),
+);
+const HlsPlayerModal = lazy(() =>
+  import("./components/HlsPlayerModal").then((m) => ({ default: m.HlsPlayerModal })),
+);
+const LiveTvView = lazy(() =>
+  import("./components/LiveTvView").then((m) => ({ default: m.LiveTvView })),
+);
+const MyListView = lazy(() =>
+  import("./components/MyListView").then((m) => ({ default: m.MyListView })),
+);
+const RobotView = lazy(() =>
+  import("./components/RobotView").then((m) => ({ default: m.RobotView })),
+);
+const SearchResultsView = lazy(() =>
+  import("./components/SearchResultsView").then((m) => ({ default: m.SearchResultsView })),
+);
+const SettingsModal = lazy(() =>
+  import("./components/SettingsModal").then((m) => ({ default: m.SettingsModal })),
+);
+const ShortcutsModal = lazy(() =>
+  import("./components/ShortcutsModal").then((m) => ({ default: m.ShortcutsModal })),
+);
 import { checkNewEpisodeNotifications } from "./lib/notifications";
 import { useT } from "./lib/i18n";
 import { getDisabledProviders, getMinimizeToTray } from "./lib/player-prefs";
@@ -449,6 +471,13 @@ export function App() {
         </header>
 
         <main className="flex-1">
+          <Suspense
+            fallback={
+              <div className="flex min-h-[50vh] items-center justify-center">
+                <Loader2 className="h-7 w-7 animate-spin text-accent" />
+              </div>
+            }
+          >
           {selected ? (
             <DetailView
               type={selected.type}
@@ -614,25 +643,28 @@ export function App() {
               )}
             </div>
           )}
+          </Suspense>
         </main>
       </div>
 
-      {playReq && (
-        <HlsPlayerModal
-          request={playReq}
-          onClose={() => setPlayReq(null)}
-          onSwitchRequest={(next) => setPlayReq(next)}
-        />
-      )}
-      {settingsOpen && (
-        <SettingsModal
-          onClose={() => setSettingsOpen(false)}
-          onTmdbUpdated={() => setTmdbTick((n) => n + 1)}
-          initialUpdate={availableUpdate}
-          onUpdateFound={setAvailableUpdate}
-        />
-      )}
-      {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
+      <Suspense fallback={null}>
+        {playReq && (
+          <HlsPlayerModal
+            request={playReq}
+            onClose={() => setPlayReq(null)}
+            onSwitchRequest={(next) => setPlayReq(next)}
+          />
+        )}
+        {settingsOpen && (
+          <SettingsModal
+            onClose={() => setSettingsOpen(false)}
+            onTmdbUpdated={() => setTmdbTick((n) => n + 1)}
+            initialUpdate={availableUpdate}
+            onUpdateFound={setAvailableUpdate}
+          />
+        )}
+        {shortcutsOpen && <ShortcutsModal onClose={() => setShortcutsOpen(false)} />}
+      </Suspense>
     </div>
   );
 }

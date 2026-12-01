@@ -1,5 +1,5 @@
-import { Download, FolderPlus, Heart, Trash2, Upload, Wifi } from "lucide-react";
-import { useRef, useState } from "react";
+import { Download, FolderPlus, Heart, Search, Trash2, Upload, Wifi } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { useT } from "@/lib/i18n";
 import { desktopApi, isTauriRuntime } from "@/lib/tauri-api";
 import type { TmdbCard } from "@/lib/tmdb";
@@ -30,6 +30,9 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
   const t = useT();
   const tracker = useTracker();
   const [tab, setTab] = useState<string>("watching");
+  const [searchText, setSearchText] = useState("");
+  const [typeFilter, setTypeFilter] = useState<"all" | "movie" | "tv">("all");
+  const [sortBy, setSortBy] = useState<"recent" | "myRating" | "tmdbRating" | "title">("recent");
   const [newListName, setNewListName] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -52,11 +55,36 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
   const isStatusTab = tab === "watching" || tab === "plan" || tab === "done" || tab === "all";
   const selectedCustomList = tracker.customLists.find((l) => l.id === tab);
 
-  const shown = isStatusTab
-    ? allItems.filter((i) => tab === "all" || i.status === (tab as WatchStatus))
-    : (selectedCustomList?.items ?? [])
-        .map((k) => tracker.list[k])
-        .filter((x): x is NonNullable<typeof x> => Boolean(x));
+  const shown = useMemo(() => {
+    const base = isStatusTab
+      ? allItems.filter((i) => tab === "all" || i.status === (tab as WatchStatus))
+      : (selectedCustomList?.items ?? [])
+          .map((k) => tracker.list[k])
+          .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+    const q = searchText.trim().toLocaleLowerCase("tr-TR");
+    const filtered = base.filter((item) => {
+      if (typeFilter !== "all" && item.type !== typeFilter) return false;
+      if (!q) return true;
+      return (
+        item.title.toLocaleLowerCase("tr-TR").includes(q) ||
+        (item.originalTitle?.toLocaleLowerCase("tr-TR").includes(q) ?? false)
+      );
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === "myRating") {
+        return (b.userRating ?? -1) - (a.userRating ?? -1) || b.updatedAt - a.updatedAt;
+      }
+      if (sortBy === "tmdbRating") {
+        return (b.rating ?? -1) - (a.rating ?? -1) || b.updatedAt - a.updatedAt;
+      }
+      if (sortBy === "title") {
+        return a.title.localeCompare(b.title, "tr-TR");
+      }
+      return b.updatedAt - a.updatedAt;
+    });
+  }, [isStatusTab, allItems, tab, selectedCustomList, tracker.list, searchText, typeFilter, sortBy]);
 
   const handleExport = async () => {
     const filename = `mozkantracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
@@ -245,6 +273,52 @@ export function MyListView({ onSelectMedia }: MyListViewProps) {
           </button>
         </form>
       </div>
+
+      {allItems.length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-2.5">
+          <div className="relative min-w-[200px] flex-1 max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
+            <input
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder="Listemde ara…"
+              className="w-full rounded-xl border border-line bg-surface py-1.5 pl-8 pr-3 text-xs text-fg placeholder:text-muted focus:border-accent focus:outline-none"
+            />
+          </div>
+
+          <div className="flex rounded-xl border border-line bg-surface p-0.5 text-xs">
+            {(
+              [
+                ["all", "Tümü"],
+                ["movie", "Film"],
+                ["tv", "Dizi"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setTypeFilter(k)}
+                className={`rounded-lg px-2.5 py-1 font-medium ${
+                  typeFilter === k ? "bg-accent text-accent-ink" : "text-muted hover:text-fg"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            className="rounded-xl border border-line bg-surface px-3 py-1.5 text-xs text-fg focus:border-accent focus:outline-none"
+          >
+            <option value="recent">Son Güncellenen</option>
+            <option value="myRating">Kişisel Puanım</option>
+            <option value="tmdbRating">TMDB Puanı</option>
+            <option value="title">A–Z</option>
+          </select>
+        </div>
+      )}
 
       {shown.length === 0 ? (
         <div className="mt-12 rounded-2xl border border-dashed border-line p-12 text-center text-sm text-muted">

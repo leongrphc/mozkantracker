@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fetchSkipSegments, type SkipSegment } from "@/lib/intro";
 import {
   fetchOnlineSubtitleVtt,
   searchOnlineSubtitles,
@@ -196,8 +197,13 @@ export function HlsPlayerModal({
   const [markedWatched, setMarkedWatched] = useState(false);
   const [inferredNext, setInferredNext] = useState<PlayRequest["nextEpisode"] | null>(null);
   const [autoNextSec, setAutoNextSec] = useState<number | null>(null);
+  const [skipSegments, setSkipSegments] = useState<SkipSegment[]>([]);
 
   const activeSource = sources[activeIdx] ?? null;
+  const activeSkipSegment = useMemo(
+    () => skipSegments.find((s) => currentTime >= s.start && currentTime < s.end - 1) ?? null,
+    [skipSegments, currentTime],
+  );
   const combinedSubtitles = useMemo(
     () => [...(activeSource?.subtitles ?? []), ...hlsSubTracks],
     [activeSource, hlsSubTracks],
@@ -393,6 +399,26 @@ export function HlsPlayerModal({
   useEffect(() => {
     void resolveStream(false);
   }, [resolveStream]);
+
+  // Jenerik / özet atlama segmentlerini getir
+  useEffect(() => {
+    if (!request.tmdbId || !request.mediaType) {
+      setSkipSegments([]);
+      return;
+    }
+    let alive = true;
+    void fetchSkipSegments({
+      tmdbId: request.tmdbId,
+      mediaType: request.mediaType,
+      season: request.season,
+      episode: request.episode,
+    }).then((segs) => {
+      if (alive) setSkipSegments(segs);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [request.tmdbId, request.mediaType, request.season, request.episode]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -799,6 +825,46 @@ export function HlsPlayerModal({
     }, 1000);
     return () => window.clearTimeout(timer);
   }, [autoNextSec, goNextEpisode]);
+
+  // Windows donanım medya tuşları ve MediaSession kartı
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+    const ms = navigator.mediaSession;
+    const epLabel =
+      request.season && request.episode ? ` · S${request.season}E${request.episode}` : "";
+    try {
+      ms.metadata = new MediaMetadata({
+        title: `${request.title}${epLabel}`,
+        artist: activeSource?.label || "mozkantracker",
+        artwork: request.poster
+          ? [{ src: request.poster, sizes: "500x750", type: "image/jpeg" }]
+          : [],
+      });
+      ms.setActionHandler("play", () => void videoRef.current?.play().catch(() => {}));
+      ms.setActionHandler("pause", () => videoRef.current?.pause());
+      ms.setActionHandler("seekbackward", () => {
+        if (videoRef.current) videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
+      });
+      ms.setActionHandler("seekforward", () => {
+        if (videoRef.current) videoRef.current.currentTime += 10;
+      });
+      ms.setActionHandler("nexttrack", nextEp && onSwitchRequest ? () => goNextEpisode() : null);
+    } catch {
+      // Ortam MediaMetadata/handler desteklemiyorsa sessiz geç
+    }
+    return () => {
+      try {
+        ms.metadata = null;
+        ms.setActionHandler("play", null);
+        ms.setActionHandler("pause", null);
+        ms.setActionHandler("seekbackward", null);
+        ms.setActionHandler("seekforward", null);
+        ms.setActionHandler("nexttrack", null);
+      } catch {
+        // yoksay
+      }
+    };
+  }, [request.title, request.season, request.episode, request.poster, activeSource?.label, nextEp, onSwitchRequest, goNextEpisode]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1258,6 +1324,21 @@ export function HlsPlayerModal({
             outline={subOutline}
             controlsRaised={controlsVisible || settingsOpen}
           />
+        )}
+
+        {/* Jeneriği / Özeti Atla */}
+        {activeSkipSegment && !status && !error && !showNextBanner && (
+          <button
+            type="button"
+            onClick={() => {
+              if (videoRef.current) videoRef.current.currentTime = activeSkipSegment.end;
+              flashOsd(activeSkipSegment.kind === "recap" ? "Özet Atlandı" : "Jenerik Atlandı");
+            }}
+            className="absolute bottom-24 right-6 z-30 inline-flex items-center gap-1.5 rounded-xl border border-accent/60 bg-surface/95 px-4 py-2.5 text-xs font-semibold text-accent shadow-2xl backdrop-blur transition hover:bg-accent hover:text-accent-ink"
+          >
+            <SkipForward className="h-4 w-4" />
+            {activeSkipSegment.kind === "recap" ? "Özeti Atla" : "Jeneriği Atla"}
+          </button>
         )}
 
         {/* Sıradaki Bölüm (Auto-Next) */}

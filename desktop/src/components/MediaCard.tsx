@@ -60,6 +60,13 @@ export function MediaCard({
           {item.type === "tv" ? "Dizi" : "Film"}
         </span>
 
+        {tracked?.userRating !== undefined && tracked.userRating > 0 && (
+          <span className="absolute bottom-2.5 right-2 inline-flex items-center gap-0.5 rounded bg-black/80 px-1.5 py-0.5 text-[10px] font-semibold text-good">
+            <Star className="h-2.5 w-2.5 fill-good text-good" />
+            {tracked.userRating}/10
+          </span>
+        )}
+
         {progressRatio !== undefined && progressRatio > 0 && (
           <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20">
             <div

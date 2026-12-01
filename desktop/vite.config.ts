@@ -10,6 +10,16 @@ export default defineConfig({
       "@": path.resolve(__dirname, "src"),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          hls: ["hls.js"],
+          icons: ["lucide-react"],
+        },
+      },
+    },
+  },
   clearScreen: false,
   server: {
     port: 1420,
