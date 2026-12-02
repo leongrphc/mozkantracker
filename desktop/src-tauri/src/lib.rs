@@ -486,15 +486,15 @@ async fn discord_clear_activity() -> Result<(), String> {
 }
 
 #[tauri::command]
-fn offline_list(
+async fn offline_list(
     state: State<'_, AppState>,
     offline: State<'_, Arc<offline::OfflineManager>>,
-) -> Vec<offline::OfflineItem> {
-    offline.list(&state.proxy)
+) -> Result<Vec<offline::OfflineItem>, String> {
+    Ok(offline.list(&state.proxy))
 }
 
 #[tauri::command]
-fn offline_start(
+async fn offline_start(
     offline: State<'_, Arc<offline::OfflineManager>>,
     req: offline::OfflineDownloadRequest,
 ) -> Result<offline::OfflineItem, String> {
@@ -502,12 +502,16 @@ fn offline_start(
 }
 
 #[tauri::command]
-fn offline_cancel(offline: State<'_, Arc<offline::OfflineManager>>, id: String) {
+async fn offline_cancel(
+    offline: State<'_, Arc<offline::OfflineManager>>,
+    id: String,
+) -> Result<(), String> {
     offline.cancel(&id);
+    Ok(())
 }
 
 #[tauri::command]
-fn offline_delete(
+async fn offline_delete(
     offline: State<'_, Arc<offline::OfflineManager>>,
     id: String,
 ) -> Result<(), String> {

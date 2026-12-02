@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use futures::StreamExt;
 use once_cell::sync::Lazy;
@@ -12,6 +12,33 @@ use url::Url;
 
 use crate::net;
 use crate::proxy::StreamProxy;
+
+static LOCAL_DOWNLOAD_CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(45))
+        .no_proxy()
+        .build()
+        .expect("failed to build local download client")
+});
+
+static EXTERNAL_DOWNLOAD_CLIENT: Lazy<reqwest::Client> = Lazy::new(|| {
+    reqwest::Client::builder()
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+        .connect_timeout(Duration::from_secs(15))
+        .read_timeout(Duration::from_secs(45))
+        .dns_resolver(Arc::new(crate::dns::DohResolver))
+        .build()
+        .expect("failed to build external download client")
+});
+
+fn download_client_for(url: &str) -> &'static reqwest::Client {
+    if url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost") {
+        &LOCAL_DOWNLOAD_CLIENT
+    } else {
+        &EXTERNAL_DOWNLOAD_CLIENT
+    }
+}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -202,7 +229,7 @@ impl OfflineManager {
         let active_ref = Arc::clone(&self.active);
         let req_clone = req;
 
-        tokio::spawn(async move {
+        tauri::async_runtime::spawn(async move {
             let res = run_download(&id, &item_dir, req_clone, &active_ref, &cancel).await;
             match res {
                 Ok(()) => {
@@ -241,11 +268,12 @@ async fn run_download(
         .await
         .map_err(|e| format!("klasör oluşturulamadı: {e}"))?;
 
-    let client = net::client();
+    let stream_client = download_client_for(&req.stream_url);
+    let poster_client = net::client();
 
     // Poster (en iyi çaba)
     if let Some(poster) = req.poster.as_deref().filter(|p| p.starts_with("http")) {
-        if let Ok(resp) = client.get(poster).send().await {
+        if let Ok(resp) = poster_client.get(poster).send().await {
             if resp.status().is_success() {
                 if let Ok(bytes) = resp.bytes().await {
                     let _ = tokio::fs::write(item_dir.join("poster.jpg"), &bytes).await;
@@ -261,7 +289,7 @@ async fn run_download(
             has_subtitle = true;
         }
     } else if let Some(sub_url) = req.subtitle_url.as_deref().filter(|u| u.starts_with("http")) {
-        if let Ok(resp) = client.get(sub_url).send().await {
+        if let Ok(resp) = download_client_for(sub_url).get(sub_url).send().await {
             if resp.status().is_success() {
                 if let Ok(text) = resp.text().await {
                     if !text.trim().is_empty()
@@ -280,7 +308,7 @@ async fn run_download(
         return Err("İptal edildi.".into());
     }
 
-    let first_resp = client
+    let first_resp = stream_client
         .get(&req.stream_url)
         .send()
         .await
@@ -314,7 +342,7 @@ async fn run_download(
                 playlist_url = playlist_url
                     .join(&best_rel)
                     .map_err(|e| format!("alt liste adresi geçersiz: {e}"))?;
-                let sub_resp = client
+                let sub_resp = download_client_for(playlist_url.as_str())
                     .get(playlist_url.clone())
                     .send()
                     .await
@@ -342,7 +370,7 @@ async fn run_download(
 
         let mut results = futures::stream::iter(assets.into_iter().map(|(local_name, remote)| {
             let dir = item_dir.to_path_buf();
-            let cli = client.clone();
+            let cli = download_client_for(&remote);
             let c_flag = Arc::clone(cancel);
             async move {
                 if c_flag.load(Ordering::Relaxed) {
@@ -611,5 +639,37 @@ mod tests {
             "https://cdn.example.com/hls/1080/seg0.ts?token=abc"
         );
         assert_eq!(assets[2].1, "https://cdn.example.com/abs/seg1.m4s");
+    }
+
+    #[test]
+    fn start_does_not_panic_outside_tokio_runtime() {
+        let dir = std::env::temp_dir().join(format!(
+            "mozkantracker-offline-test-{}",
+            std::process::id()
+        ));
+        let mgr = OfflineManager::new(dir.clone());
+        let handle = std::thread::spawn(move || {
+            let item = mgr
+                .start(OfflineDownloadRequest {
+                    id: "test-panic-check".into(),
+                    title: "Test".into(),
+                    tmdb_id: None,
+                    media_type: None,
+                    season: None,
+                    episode: None,
+                    poster: None,
+                    quality: None,
+                    stream_url: "http://127.0.0.1:9/nonexistent.m3u8".into(),
+                    is_hls: true,
+                    subtitle_url: None,
+                    subtitle_vtt: None,
+                    subtitle_label: None,
+                })
+                .expect("start should not fail or panic");
+            assert_eq!(item.id, "test-panic-check");
+            mgr.cancel("test-panic-check");
+        });
+        handle.join().expect("thread should not panic");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
