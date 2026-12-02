@@ -6,6 +6,7 @@ import {
   HardDrive,
   Loader2,
   Play,
+  RotateCcw,
   Subtitles,
   Trash2,
   Tv,
@@ -198,6 +199,16 @@ export function DownloadsView({ onPlay }: DownloadsViewProps) {
                       className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink hover:brightness-110"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" /> Çevrimdışı İzle
+                    </button>
+                  )}
+
+                  {item.status === "error" && item.canRetry && (
+                    <button
+                      type="button"
+                      onClick={() => void desktopApi.offlineRetry(item.id).then(refresh)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-accent/50 bg-accent/15 px-3 py-2 text-xs font-semibold text-accent hover:bg-accent hover:text-accent-ink"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" /> Tekrar Dene
                     </button>
                   )}
 

@@ -519,6 +519,14 @@ async fn offline_delete(
 }
 
 #[tauri::command]
+async fn offline_retry(
+    offline: State<'_, Arc<offline::OfflineManager>>,
+    id: String,
+) -> Result<offline::OfflineItem, String> {
+    offline.retry(&id)
+}
+
+#[tauri::command]
 fn open_external_player(player: String, url: String) -> Result<(), String> {
     let trimmed = url.trim();
     if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
@@ -821,6 +829,7 @@ pub fn run() {
             offline_start,
             offline_cancel,
             offline_delete,
+            offline_retry,
             open_external_player,
             panic_shortcut,
             set_panic_shortcut,

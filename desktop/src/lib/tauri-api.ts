@@ -208,6 +208,7 @@ export interface OfflineItem {
   playUrl?: string | null;
   subtitleUrl?: string | null;
   posterUrl?: string | null;
+  canRetry?: boolean;
 }
 
 export function isTauriRuntime(): boolean {
@@ -352,6 +353,9 @@ export const desktopApi = {
 
   offlineDelete: (id: string) =>
     invoke<void>("offline_delete", { id }),
+
+  offlineRetry: (id: string) =>
+    invoke<OfflineItem>("offline_retry", { id }),
 
   tvPageStart: (code: string) => invoke<string>("tv_page_start", { code }),
   tvPageStop: () => invoke<void>("tv_page_stop"),

@@ -85,10 +85,13 @@ pub struct OfflineItem {
     pub subtitle_url: Option<String>,
     #[serde(default)]
     pub poster_url: Option<String>,
+    #[serde(default)]
+    pub can_retry: bool,
 }
 
 struct ActiveJob {
     item: OfflineItem,
+    req: OfflineDownloadRequest,
     cancel: Arc<AtomicBool>,
 }
 
@@ -141,7 +144,9 @@ impl OfflineManager {
 
         if let Ok(guard) = self.active.lock() {
             for (id, job) in guard.iter() {
-                by_id.insert(id.clone(), job.item.clone());
+                let mut item = job.item.clone();
+                item.can_retry = item.status == "error";
+                by_id.insert(id.clone(), item);
             }
         }
 
@@ -171,6 +176,21 @@ impl OfflineManager {
             std::fs::remove_dir_all(&target).map_err(|e| format!("silinemedi: {e}"))?;
         }
         Ok(())
+    }
+
+    pub fn retry(&self, id: &str) -> Result<OfflineItem, String> {
+        let clean = sanitize_id(id);
+        let req = {
+            let guard = self.active.lock().map_err(|_| "kilit hatası".to_string())?;
+            let job = guard
+                .get(&clean)
+                .ok_or_else(|| "Tekrar denenecek indirme kaydı bulunamadı.".to_string())?;
+            if job.item.status == "downloading" {
+                return Err("Bu içerik zaten indiriliyor.".into());
+            }
+            job.req.clone()
+        };
+        self.start(req)
     }
 
     pub fn start(&self, req: OfflineDownloadRequest) -> Result<OfflineItem, String> {
@@ -212,6 +232,7 @@ impl OfflineManager {
             play_url: None,
             subtitle_url: None,
             poster_url: None,
+            can_retry: false,
         };
 
         {
@@ -220,6 +241,7 @@ impl OfflineManager {
                 id.clone(),
                 ActiveJob {
                     item: item.clone(),
+                    req: req.clone(),
                     cancel: Arc::clone(&cancel),
                 },
             );
@@ -257,6 +279,133 @@ impl OfflineManager {
     }
 }
 
+pub fn is_retryable_status(status: reqwest::StatusCode) -> bool {
+    matches!(status.as_u16(), 408 | 425 | 429 | 500 | 502 | 503 | 504)
+}
+
+pub fn retry_delay_ms(attempt: u32, retry_after_secs: Option<u64>) -> u64 {
+    const SCHEDULE: [u64; 5] = [1000, 2000, 4000, 8000, 12000];
+    let base = SCHEDULE
+        .get(attempt as usize)
+        .copied()
+        .unwrap_or(15_000);
+    match retry_after_secs {
+        Some(sec) => base.max(sec.saturating_mul(1000)).clamp(1000, 30_000),
+        None => base,
+    }
+}
+
+async fn sleep_cancelable(ms: u64, cancel: &AtomicBool) -> bool {
+    let mut rem = ms;
+    while rem > 0 {
+        if cancel.load(Ordering::Relaxed) {
+            return false;
+        }
+        let step = rem.min(200);
+        tokio::time::sleep(Duration::from_millis(step)).await;
+        rem -= step;
+    }
+    !cancel.load(Ordering::Relaxed)
+}
+
+async fn fetch_response_with_retry(
+    url: &str,
+    cancel: &AtomicBool,
+    throttled: &AtomicBool,
+    throttle_lock: &tokio::sync::Mutex<()>,
+    max_attempts: u32,
+) -> Result<reqwest::Response, String> {
+    let client = download_client_for(url);
+    for attempt in 0..max_attempts {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("İptal edildi.".into());
+        }
+        let resp_res = if throttled.load(Ordering::Relaxed) {
+            let _guard = throttle_lock.lock().await;
+            let res = client.get(url).send().await;
+            if !sleep_cancelable(350, cancel).await {
+                return Err("İptal edildi.".into());
+            }
+            res
+        } else {
+            client.get(url).send().await
+        };
+
+        match resp_res {
+            Ok(resp) if resp.status().is_success() => return Ok(resp),
+            Ok(resp) => {
+                let status = resp.status();
+                let retry_after = resp
+                    .headers()
+                    .get(reqwest::header::RETRY_AFTER)
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|s| s.trim().parse::<u64>().ok());
+                if is_retryable_status(status) && attempt + 1 < max_attempts {
+                    if status.as_u16() == 503 || status.as_u16() == 429 {
+                        throttled.store(true, Ordering::Relaxed);
+                    }
+                    let wait = retry_delay_ms(attempt, retry_after);
+                    if !sleep_cancelable(wait, cancel).await {
+                        return Err("İptal edildi.".into());
+                    }
+                    continue;
+                }
+                return Err(format!("HTTP {status}"));
+            }
+            Err(e) => {
+                if attempt + 1 < max_attempts {
+                    throttled.store(true, Ordering::Relaxed);
+                    let wait = retry_delay_ms(attempt, None);
+                    if !sleep_cancelable(wait, cancel).await {
+                        return Err("İptal edildi.".into());
+                    }
+                    continue;
+                }
+                return Err(e.to_string());
+            }
+        }
+    }
+    Err("İndirme denemeleri tükendi.".into())
+}
+
+async fn fetch_bytes_with_retry(
+    url: &str,
+    label: &str,
+    cancel: &AtomicBool,
+    throttled: &AtomicBool,
+    throttle_lock: &tokio::sync::Mutex<()>,
+) -> Result<axum::body::Bytes, String> {
+    let max_attempts = 6u32;
+    for attempt in 0..max_attempts {
+        let resp = match fetch_response_with_retry(url, cancel, throttled, throttle_lock, 2).await {
+            Ok(r) => r,
+            Err(e) if attempt + 1 < max_attempts && !cancel.load(Ordering::Relaxed) => {
+                throttled.store(true, Ordering::Relaxed);
+                let wait = retry_delay_ms(attempt, None);
+                if !sleep_cancelable(wait, cancel).await {
+                    return Err("İptal edildi.".into());
+                }
+                let _ = e;
+                continue;
+            }
+            Err(e) => return Err(format!("{label}: {e}")),
+        };
+        match resp.bytes().await {
+            Ok(data) => return Ok(data),
+            Err(e) if attempt + 1 < max_attempts && !cancel.load(Ordering::Relaxed) => {
+                throttled.store(true, Ordering::Relaxed);
+                let wait = retry_delay_ms(attempt, None);
+                if !sleep_cancelable(wait, cancel).await {
+                    return Err("İptal edildi.".into());
+                }
+                let _ = e;
+            }
+            Err(e) => return Err(format!("{label}: {e}")),
+        }
+    }
+    Err(format!("{label}: indirilemedi."))
+}
+
 async fn run_download(
     id: &str,
     item_dir: &std::path::Path,
@@ -268,7 +417,8 @@ async fn run_download(
         .await
         .map_err(|e| format!("klasör oluşturulamadı: {e}"))?;
 
-    let stream_client = download_client_for(&req.stream_url);
+    let throttled = Arc::new(AtomicBool::new(false));
+    let throttle_lock = Arc::new(tokio::sync::Mutex::new(()));
     let poster_client = net::client();
 
     // Poster (en iyi çaba)
@@ -308,14 +458,10 @@ async fn run_download(
         return Err("İptal edildi.".into());
     }
 
-    let first_resp = stream_client
-        .get(&req.stream_url)
-        .send()
-        .await
-        .map_err(|e| format!("akış açılamadı: {e}"))?;
-    if !first_resp.status().is_success() {
-        return Err(format!("akış HTTP {} döndürdü", first_resp.status()));
-    }
+    let first_resp =
+        fetch_response_with_retry(&req.stream_url, cancel, &throttled, &throttle_lock, 3)
+            .await
+            .map_err(|e| format!("akış açılamadı: {e}"))?;
 
     let resp_ct = first_resp
         .headers()
@@ -342,14 +488,15 @@ async fn run_download(
                 playlist_url = playlist_url
                     .join(&best_rel)
                     .map_err(|e| format!("alt liste adresi geçersiz: {e}"))?;
-                let sub_resp = download_client_for(playlist_url.as_str())
-                    .get(playlist_url.clone())
-                    .send()
-                    .await
-                    .map_err(|e| format!("kalite akışı indirilemedi: {e}"))?;
-                if !sub_resp.status().is_success() {
-                    return Err(format!("kalite akışı HTTP {}", sub_resp.status()));
-                }
+                let sub_resp = fetch_response_with_retry(
+                    playlist_url.as_str(),
+                    cancel,
+                    &throttled,
+                    &throttle_lock,
+                    3,
+                )
+                .await
+                .map_err(|e| format!("kalite akışı indirilemedi: {e}"))?;
                 playlist_text = sub_resp
                     .text()
                     .await
@@ -370,32 +517,35 @@ async fn run_download(
 
         let mut results = futures::stream::iter(assets.into_iter().map(|(local_name, remote)| {
             let dir = item_dir.to_path_buf();
-            let cli = download_client_for(&remote);
             let c_flag = Arc::clone(cancel);
+            let th_flag = Arc::clone(&throttled);
+            let th_lock = Arc::clone(&throttle_lock);
             async move {
                 if c_flag.load(Ordering::Relaxed) {
                     return Err("İptal edildi.".to_string());
                 }
-                let resp = cli
-                    .get(&remote)
-                    .send()
-                    .await
-                    .map_err(|e| format!("{local_name}: {e}"))?;
-                if !resp.status().is_success() {
-                    return Err(format!("{local_name}: HTTP {}", resp.status()));
+                let target_path = dir.join(&local_name);
+                if let Ok(meta) = tokio::fs::metadata(&target_path).await {
+                    if meta.len() > 0 {
+                        return Ok::<u64, String>(meta.len());
+                    }
                 }
-                let data = resp
-                    .bytes()
-                    .await
-                    .map_err(|e| format!("{local_name}: {e}"))?;
+                let data = fetch_bytes_with_retry(
+                    &remote,
+                    &local_name,
+                    &c_flag,
+                    &th_flag,
+                    &th_lock,
+                )
+                .await?;
                 let len = data.len() as u64;
-                tokio::fs::write(dir.join(&local_name), &data)
+                tokio::fs::write(&target_path, &data)
                     .await
                     .map_err(|e| format!("{local_name} yazılamadı: {e}"))?;
                 Ok::<u64, String>(len)
             }
         }))
-        .buffer_unordered(4);
+        .buffer_unordered(3);
 
         let mut done = 0usize;
         while let Some(res) = results.next().await {
@@ -670,6 +820,138 @@ mod tests {
             mgr.cancel("test-panic-check");
         });
         handle.join().expect("thread should not panic");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn retryable_status_and_backoff_schedule() {
+        assert!(is_retryable_status(reqwest::StatusCode::SERVICE_UNAVAILABLE));
+        assert!(is_retryable_status(reqwest::StatusCode::TOO_MANY_REQUESTS));
+        assert!(!is_retryable_status(reqwest::StatusCode::NOT_FOUND));
+        assert_eq!(retry_delay_ms(0, None), 1000);
+        assert_eq!(retry_delay_ms(2, None), 4000);
+        assert_eq!(retry_delay_ms(0, Some(5)), 5000);
+    }
+
+    #[tokio::test]
+    async fn hls_download_retries_503_and_resumes_existing_segments() {
+        use axum::{routing::get, Router};
+        use std::sync::atomic::AtomicUsize;
+
+        let seg0_hits = Arc::new(AtomicUsize::new(0));
+        let seg1_hits = Arc::new(AtomicUsize::new(0));
+        let s0_c = Arc::clone(&seg0_hits);
+        let s1_c = Arc::clone(&seg1_hits);
+
+        let app = Router::new()
+            .route(
+                "/index.m3u8",
+                get(|| async { "#EXTM3U\n#EXTINF:4.0,\nseg0.ts\n#EXTINF:4.0,\nseg1.ts\n#EXT-X-ENDLIST\n" }),
+            )
+            .route(
+                "/seg0.ts",
+                get(move || {
+                    let hits = Arc::clone(&s0_c);
+                    async move {
+                        hits.fetch_add(1, Ordering::Relaxed);
+                        b"SEG0_REMOTE".as_slice()
+                    }
+                }),
+            )
+            .route(
+                "/seg1.ts",
+                get(move || {
+                    let hits = Arc::clone(&s1_c);
+                    async move {
+                        let n = hits.fetch_add(1, Ordering::Relaxed);
+                        if n < 2 {
+                            (axum::http::StatusCode::SERVICE_UNAVAILABLE, "busy").into_response()
+                        } else {
+                            b"SEG1_OK".as_slice().into_response()
+                        }
+                    }
+                }),
+            );
+
+        use axum::response::IntoResponse;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let dir = std::env::temp_dir().join(format!(
+            "mozkantracker-retry-test-{}",
+            std::process::id()
+        ));
+        let item_dir = dir.join("job1");
+        std::fs::create_dir_all(&item_dir).unwrap();
+        // Pre-populate seg_00000.ts to test resume skip
+        std::fs::write(item_dir.join("seg_00000.ts"), b"CACHED0").unwrap();
+
+        let mgr = OfflineManager::new(dir.clone());
+        let cancel = Arc::new(AtomicBool::new(false));
+        let req = OfflineDownloadRequest {
+            id: "job1".into(),
+            title: "Gibi".into(),
+            tmdb_id: Some(1),
+            media_type: Some("tv".into()),
+            season: Some(1),
+            episode: Some(5),
+            poster: None,
+            quality: Some("720p".into()),
+            stream_url: format!("http://{addr}/index.m3u8"),
+            is_hls: true,
+            subtitle_url: None,
+            subtitle_vtt: None,
+            subtitle_label: None,
+        };
+        {
+            let mut guard = mgr.active.lock().unwrap();
+            guard.insert(
+                "job1".into(),
+                ActiveJob {
+                    item: OfflineItem {
+                        id: "job1".into(),
+                        title: "Gibi".into(),
+                        tmdb_id: Some(1),
+                        media_type: Some("tv".into()),
+                        season: Some(1),
+                        episode: Some(5),
+                        poster: None,
+                        quality: Some("720p".into()),
+                        is_hls: true,
+                        has_subtitle: false,
+                        subtitle_label: None,
+                        bytes: 0,
+                        created_at: 1,
+                        status: "downloading".into(),
+                        progress: 0,
+                        done_segments: 0,
+                        total_segments: 0,
+                        error: None,
+                        play_url: None,
+                        subtitle_url: None,
+                        poster_url: None,
+                        can_retry: false,
+                    },
+                    req: req.clone(),
+                    cancel: Arc::clone(&cancel),
+                },
+            );
+        }
+
+        run_download("job1", &item_dir, req, &mgr.active, &cancel)
+            .await
+            .expect("retry should recover after 503");
+
+        assert_eq!(seg0_hits.load(Ordering::Relaxed), 0);
+        assert_eq!(seg1_hits.load(Ordering::Relaxed), 3);
+        assert_eq!(std::fs::read(item_dir.join("seg_00000.ts")).unwrap(), b"CACHED0");
+        assert_eq!(std::fs::read(item_dir.join("seg_00001.ts")).unwrap(), b"SEG1_OK");
+        let meta = std::fs::read_to_string(item_dir.join("meta.json")).unwrap();
+        assert!(meta.contains(r#""status": "done""#));
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
