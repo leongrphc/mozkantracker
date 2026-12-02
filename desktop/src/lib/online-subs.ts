@@ -8,7 +8,7 @@ export interface OnlineSubtitle {
 }
 
 const SUBTITLE_API_BASE = (
-  import.meta.env.VITE_SUBTITLE_API_URL || "https://mozkantracker.vercel.app/api/subtitle"
+  import.meta.env.VITE_SUBTITLE_API_URL || "https://watch.mozkan.com.tr/api/subtitle"
 ).trim();
 
 export async function searchOnlineSubtitles(opts: {

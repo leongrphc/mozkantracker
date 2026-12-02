@@ -6,7 +6,7 @@ export interface SubtitleRequest {
   season?: number;
   episode?: number;
   lang?: string;
-  /** Uygulamanın mutlak kökü (ör. https://mozkantracker.vercel.app). */
+  /** Uygulamanın mutlak kökü (ör. https://watch.mozkan.com.tr). */
   origin?: string | null;
 }
 

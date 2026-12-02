@@ -5,7 +5,7 @@ const API = "https://api.themoviedb.org/3";
 const IMG = "https://image.tmdb.org/t/p";
 const KEY_STORAGE = "mozkantracker.desktop.tmdb_key";
 export const TMDB_PROXY_URL = (
-  import.meta.env.VITE_TMDB_PROXY_URL || "https://mozkantracker.vercel.app/api/tmdb"
+  import.meta.env.VITE_TMDB_PROXY_URL || "https://watch.mozkan.com.tr/api/tmdb"
 ).trim();
 
 export type TmdbMediaType = "movie" | "tv";
