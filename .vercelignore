@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.vercel
+.env*
+!.env.example
+desktop
+e2e
+test-results
+playwright-report
+blob-report
+playwright
+coverage
+*.tsbuildinfo
