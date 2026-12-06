@@ -10,7 +10,7 @@ use tokio::sync::Mutex;
 
 const CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const REQUEST_GAP: Duration = Duration::from_millis(100);
-const DEFAULT_PROXY_URL: &str = "https://mozkantracker.vercel.app/api/tmdb";
+const DEFAULT_PROXY_URL: &str = "https://watch.mozkan.com.tr/api/tmdb";
 
 static LAST_REQUEST: OnceLock<Mutex<Instant>> = OnceLock::new();
 
