@@ -1,5 +1,3 @@
-import { cacheLife } from "next/cache";
-
 const API = "https://api.themoviedb.org/3";
 const IMG = "https://image.tmdb.org/t/p";
 
@@ -22,6 +20,7 @@ export function hasTmdbCredentials() {
 async function tmdb<T>(
   path: string,
   params: Record<string, string | number | undefined> = {},
+  revalidate = 3600,
 ): Promise<T> {
   const token = process.env.TMDB_READ_TOKEN;
   const key = process.env.TMDB_API_KEY;
@@ -36,6 +35,7 @@ async function tmdb<T>(
 
   const res = await fetch(url, {
     headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    next: { revalidate },
   });
   if (res.status === 404) throw new NotFoundError(path);
   if (!res.ok) throw new Error(`TMDB ${res.status} ${path}`);
@@ -210,8 +210,6 @@ const APPEND = "videos,credits,watch/providers,recommendations,external_ids";
 const VIDEO_LANGS = "tr,en,null";
 
 export async function searchMulti(query: string, page = 1) {
-  "use cache";
-  cacheLife("hours");
   const data = await tmdb<Paged<SearchItem>>("/search/multi", {
     query,
     page,
@@ -227,8 +225,6 @@ export async function searchMulti(query: string, page = 1) {
 }
 
 export async function getTrending(window: "day" | "week" = "week") {
-  "use cache";
-  cacheLife("hours");
   const data = await tmdb<Paged<SearchItem>>(`/trending/all/${window}`);
   return data.results.filter(
     (r) => r.media_type === "movie" || r.media_type === "tv",
@@ -236,8 +232,6 @@ export async function getTrending(window: "day" | "week" = "week") {
 }
 
 export async function getMovie(id: number) {
-  "use cache";
-  cacheLife("hours");
   return orNull(
     tmdb<MovieDetails>(`/movie/${id}`, {
       append_to_response: APPEND,
@@ -247,8 +241,6 @@ export async function getMovie(id: number) {
 }
 
 export async function getTv(id: number) {
-  "use cache";
-  cacheLife("hours");
   return orNull(
     tmdb<TvDetails>(`/tv/${id}`, {
       append_to_response: APPEND,
@@ -258,8 +250,6 @@ export async function getTv(id: number) {
 }
 
 export async function getSeason(tvId: number, season: number) {
-  "use cache";
-  cacheLife("hours");
   return orNull(tmdb<SeasonDetails>(`/tv/${tvId}/season/${season}`));
 }
 
@@ -272,13 +262,15 @@ export async function resolveTmdbId(opts: {
   year?: string;
   type: MediaType;
 }): Promise<number | null> {
-  "use cache";
-  cacheLife("days");
   if (!hasTmdbCredentials()) return null;
 
-  const data = await tmdb<Paged<SearchItem>>(`/search/${opts.type}`, {
-    query: opts.title,
-  });
+  const data = await tmdb<Paged<SearchItem>>(
+    `/search/${opts.type}`,
+    {
+      query: opts.title,
+    },
+    86400,
+  );
 
   const norm = (s: string) =>
     s
@@ -362,8 +354,6 @@ export async function discover(opts: {
   sort: DiscoverSort;
   page: number;
 }) {
-  "use cache";
-  cacheLife("hours");
   const today = new Date().toISOString().slice(0, 10);
   const data = await tmdb<Paged<SearchItem>>(`/discover/${opts.type}`, {
     watch_region: REGION,
@@ -384,11 +374,9 @@ export async function discover(opts: {
 }
 
 export async function getProviders(type: MediaType) {
-  "use cache";
-  cacheLife("days");
   const data = await tmdb<{
     results: (Provider & { display_priorities?: Record<string, number> })[];
-  }>(`/watch/providers/${type}`, { watch_region: REGION });
+  }>(`/watch/providers/${type}`, { watch_region: REGION }, 86400);
   return data.results
     .map((p) => ({ ...p, prio: p.display_priorities?.[REGION] ?? 999 }))
     .sort((a, b) => a.prio - b.prio)
@@ -396,8 +384,6 @@ export async function getProviders(type: MediaType) {
 }
 
 export async function getGenres(type: MediaType) {
-  "use cache";
-  cacheLife("days");
-  const data = await tmdb<{ genres: Genre[] }>(`/genre/${type}/list`);
+  const data = await tmdb<{ genres: Genre[] }>(`/genre/${type}/list`, {}, 86400);
   return data.genres;
 }

@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /$
+Allow: /indir
+Disallow: /kesfet
+Disallow: /search
+Disallow: /movie/
+Disallow: /tv/
+Disallow: /tvm/
+Disallow: /izle/
+Disallow: /takvim
+Disallow: /listem
+Disallow: /api/

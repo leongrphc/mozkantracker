@@ -21,6 +21,8 @@ import {
   type TvmEpisode,
 } from "@/lib/tvmaze";
 
+export const revalidate = 3600;
+
 type Params = Promise<{ id: string }>;
 
 function parseId(id: string) {

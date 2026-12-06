@@ -390,7 +390,7 @@ export function Player({
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
-      <Link href={backHref} className="text-sm text-muted hover:text-accent">
+      <Link href={backHref} prefetch={false} className="text-sm text-muted hover:text-accent">
         ← Geri
       </Link>
 
@@ -490,6 +490,7 @@ export function Player({
                 <div className="flex flex-wrap justify-center gap-2">
                   <Link
                     href={nextHref}
+                    prefetch={false}
                     className="rounded-full bg-accent px-5 py-2 text-sm font-semibold text-accent-ink hover:brightness-110"
                   >
                     ▶ Şimdi oynat
@@ -510,6 +511,7 @@ export function Player({
                 </strong>
                 <Link
                   href={backHref}
+                  prefetch={false}
                   className="rounded-full bg-accent px-5 py-2 text-sm font-semibold text-accent-ink hover:brightness-110"
                 >
                   Detaylara dön
@@ -579,6 +581,7 @@ export function Player({
           {nextHref ? (
             <Link
               href={nextHref}
+              prefetch={false}
               className="rounded-full border border-line bg-surface px-4 py-2 text-sm hover:border-accent"
             >
               {nextLabel} →

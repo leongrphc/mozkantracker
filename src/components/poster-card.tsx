@@ -17,6 +17,7 @@ export function PosterCard({ item }: { item: PosterCardData }) {
   return (
     <Link
       href={`/${item.type}/${item.id}`}
+      prefetch={false}
       className="group block rounded-xl focus-visible:outline-offset-4"
     >
       <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-line bg-surface-2">

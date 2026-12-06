@@ -23,6 +23,8 @@ import {
 } from "@/lib/tmdb";
 import { tmdbCast, toCard } from "@/lib/to-card";
 
+export const revalidate = 3600;
+
 type Params = Promise<{ id: string }>;
 
 function parseId(id: string) {

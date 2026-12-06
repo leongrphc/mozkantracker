@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { SeasonSkeleton, SeasonView } from "@/components/episode-list";
 import { stripHtml, tvmCard, tvmImg, tvmShow } from "@/lib/tvmaze";
 
+export const revalidate = 3600;
+
 type Params = Promise<{ id: string; season: string }>;
 
 function parse(p: { id: string; season: string }) {

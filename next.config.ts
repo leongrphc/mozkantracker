@@ -4,11 +4,11 @@ const isDev = process.env.NODE_ENV !== "production";
 
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://va.vercel-scripts.com`,
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://image.tmdb.org https://static.tvmaze.com",
   "font-src 'self' data:",
-  `connect-src 'self'${isDev ? " ws: wss:" : ""} https://vitals.vercel-insights.com https://va.vercel-scripts.com`,
+  `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
   "media-src 'self' blob: https:",
   "frame-src 'self' https://cinesrc.st https://vidsrc.party https://vidnest.pro https://vidsrc.pm https://embedwave.cc https://vidsrc.to https://vidlink.pro https://vidfast.pro https://2embed.cc https://www.youtube-nocookie.com https://www.youtube.com",
   "worker-src 'self' blob:",
@@ -18,6 +18,19 @@ const contentSecurityPolicy = [
   "form-action 'self'",
   "frame-ancestors 'self'",
 ].join("; ");
+
+const noindexHeaders = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
+const noindexPaths = [
+  "/kesfet",
+  "/search",
+  "/movie/:path*",
+  "/tv/:path*",
+  "/tvm/:path*",
+  "/izle/:path*",
+  "/takvim",
+  "/listem",
+  "/api/:path*",
+];
 
 const securityHeaders = [
   { key: "Content-Security-Policy", value: contentSecurityPolicy },
@@ -40,9 +53,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  cacheComponents: true,
-  partialPrefetching: true,
   images: {
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: "https",
@@ -65,7 +77,10 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    return [{ source: "/(.*)", headers: securityHeaders }];
+    return [
+      { source: "/(.*)", headers: securityHeaders },
+      ...noindexPaths.map((source) => ({ source, headers: noindexHeaders })),
+    ];
   },
 };
 

@@ -26,6 +26,8 @@ import {
 } from "@/lib/tmdb";
 import { toCard, tmdbCast } from "@/lib/to-card";
 
+export const revalidate = 3600;
+
 type Params = Promise<{ id: string }>;
 
 const STATUS_TR: Record<string, string> = {

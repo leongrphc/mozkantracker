@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { connection } from "next/server";
 import { Suspense } from "react";
 import { fetchLatestRelease } from "@/lib/releases";
 import { DownloadCards } from "./download-cards";
+
+export const revalidate = 600;
 
 export const metadata: Metadata = {
   title: "Masaüstü İndir",
@@ -30,7 +31,6 @@ const HIGHLIGHTS = [
 ];
 
 async function ReleaseLoader() {
-  await connection();
   const release = await fetchLatestRelease();
   return (
     <div className="space-y-8">

@@ -45,7 +45,7 @@ export function SeasonView({
 
   return (
     <>
-      <Link href={showHref} className="text-sm text-muted hover:text-accent">
+      <Link href={showHref} prefetch={false} className="text-sm text-muted hover:text-accent">
         ← {card.title}
       </Link>
       <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
@@ -95,6 +95,7 @@ export function SeasonView({
                 <div className="flex shrink-0 flex-col items-end gap-2">
                   <Link
                     href={`/izle/${card.type}/${card.id}?s=${season}&e=${e.number}`}
+                    prefetch={false}
                     className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:brightness-110"
                   >
                     <span aria-hidden="true">▶</span> İzle
@@ -111,6 +112,7 @@ export function SeasonView({
         {prev ? (
           <Link
             href={prev.href}
+            prefetch={false}
             className="rounded-lg border border-line px-4 py-2 hover:border-accent"
           >
             ← {prev.label}
@@ -121,6 +123,7 @@ export function SeasonView({
         {next ? (
           <Link
             href={next.href}
+            prefetch={false}
             className="rounded-lg border border-line px-4 py-2 hover:border-accent"
           >
             {next.label} →

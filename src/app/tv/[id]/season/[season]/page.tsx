@@ -5,6 +5,8 @@ import { SeasonSkeleton, SeasonView } from "@/components/episode-list";
 import { SetupNotice } from "@/components/setup-notice";
 import { getSeason, getTv, hasTmdbCredentials, img, yearOf } from "@/lib/tmdb";
 
+export const revalidate = 3600;
+
 type Params = Promise<{ id: string; season: string }>;
 
 function parse(p: { id: string; season: string }) {

@@ -86,6 +86,8 @@ async function Results({ searchParams }: { searchParams: SP }) {
           {page > 1 ? (
             <Link
               href={{ pathname: "/search", query: { q, page: page - 1 } }}
+              prefetch={false}
+              rel="nofollow"
               className="rounded-lg border border-line px-4 py-2 hover:border-accent"
             >
               ← Önceki
@@ -97,6 +99,8 @@ async function Results({ searchParams }: { searchParams: SP }) {
           {page < data.total_pages ? (
             <Link
               href={{ pathname: "/search", query: { q, page: page + 1 } }}
+              prefetch={false}
+              rel="nofollow"
               className="rounded-lg border border-line px-4 py-2 hover:border-accent"
             >
               Sonraki →

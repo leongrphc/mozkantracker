@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Instrument_Serif } from "next/font/google";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { SearchBox } from "@/components/search-box";
 import { StorageNotice } from "@/components/storage-notice";
 import "./globals.css";
@@ -30,7 +31,7 @@ export const viewport: Viewport = {
   themeColor: "#0d0c0b",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="tr"
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
             <Link
               href="/"
+              prefetch={false}
               className="font-display text-2xl leading-none tracking-tight"
             >
               mozkan<span className="text-accent">tracker</span>
@@ -58,6 +60,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 <Link
                   key={href}
                   href={href}
+                  prefetch={false}
                   className="rounded-md px-2 py-2 text-muted hover:bg-surface hover:text-fg sm:px-3"
                 >
                   {label}

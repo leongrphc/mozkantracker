@@ -96,6 +96,7 @@ export function Calendar() {
                       <li key={`${item.type}-${item.id}`}>
                         <Link
                           href={episodeHref(item, n.season, n.episode)}
+                          prefetch={false}
                           className="flex items-center gap-3 rounded-xl border border-line bg-surface/60 p-2 pr-4 hover:border-accent"
                         >
                           <div className="relative aspect-[2/3] w-10 shrink-0 overflow-hidden rounded bg-surface-2">

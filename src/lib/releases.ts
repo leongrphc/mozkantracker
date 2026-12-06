@@ -61,6 +61,7 @@ export async function fetchLatestRelease(): Promise<DesktopRelease> {
         Accept: "application/vnd.github+json",
         "User-Agent": "mozkantracker-web",
       },
+      next: { revalidate: 600 },
     });
     if (!res.ok) {
       return {

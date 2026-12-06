@@ -108,6 +108,7 @@ export function PlayLink({
   return (
     <Link
       href={href}
+      prefetch={false}
       className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink hover:brightness-110"
     >
       <span aria-hidden="true">▶</span>
@@ -278,6 +279,7 @@ export function SeasonGrid({
           <li key={s.key}>
             <Link
               href={s.href}
+              prefetch={false}
               className="flex gap-4 rounded-xl border border-line bg-surface/60 p-3 hover:border-accent"
             >
               <div className="relative aspect-[2/3] w-16 shrink-0 overflow-hidden rounded-lg bg-surface-2">
@@ -315,6 +317,7 @@ export function NextEpisodes({
         <Link
           key={i.label}
           href={i.href}
+          prefetch={false}
           className="block rounded-xl border border-line bg-surface/70 px-4 py-3 hover:border-accent"
         >
           <p className="text-xs uppercase tracking-wider text-muted">{i.label}</p>

@@ -18,6 +18,7 @@ export function NextUpCard({
     <div className={`flex gap-3 rounded-xl border border-line bg-surface/70 p-3 ${className}`}>
       <Link
         href={showHref(item)}
+        prefetch={false}
         className="relative aspect-[2/3] w-16 shrink-0 overflow-hidden rounded-lg bg-surface-2"
       >
         {item.poster ? (
@@ -25,11 +26,12 @@ export function NextUpCard({
         ) : null}
       </Link>
       <div className="flex min-w-0 flex-1 flex-col">
-        <Link href={showHref(item)} className="truncate font-medium hover:text-accent">
+        <Link href={showHref(item)} prefetch={false} className="truncate font-medium hover:text-accent">
           {item.title}
         </Link>
         <Link
           href={`/izle/${item.type}/${item.id}?s=${nextUp.season}&e=${nextUp.episode}`}
+          prefetch={false}
           className="text-sm text-accent hover:underline"
         >
           ▶ Sıradaki: S{nextUp.season} B{nextUp.episode}
@@ -56,7 +58,7 @@ export function ContinueWatching() {
     <section className="mx-auto max-w-6xl px-4 pt-10">
       <div className="mb-4 flex items-baseline justify-between">
         <h2 className="font-display text-3xl">Kaldığın yerden devam</h2>
-        <Link href="/takvim" className="text-sm text-muted hover:text-accent">
+        <Link href="/takvim" prefetch={false} className="text-sm text-muted hover:text-accent">
           Takvim →
         </Link>
       </div>

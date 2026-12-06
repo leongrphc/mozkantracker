@@ -69,6 +69,8 @@ function Chip({
   return (
     <Link
       href={href}
+      prefetch={false}
+      rel="nofollow"
       scroll={false}
       aria-current={active ? "true" : undefined}
       className={
@@ -197,6 +199,8 @@ async function Results({ searchParams }: { searchParams: SP }) {
           {f.sayfa > 1 ? (
             <Link
               href={href(f, { sayfa: f.sayfa - 1 })}
+              prefetch={false}
+              rel="nofollow"
               className="rounded-lg border border-line px-4 py-2 hover:border-accent"
             >
               ← Önceki
@@ -208,6 +212,8 @@ async function Results({ searchParams }: { searchParams: SP }) {
           {f.sayfa < totalPages ? (
             <Link
               href={href(f, { sayfa: f.sayfa + 1 })}
+              prefetch={false}
+              rel="nofollow"
               className="rounded-lg border border-line px-4 py-2 hover:border-accent"
             >
               Sonraki →

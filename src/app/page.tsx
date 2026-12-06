@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
 import Link from "next/link";
 import { SearchBox } from "@/components/search-box";
 import { PosterGrid, PosterGridSkeleton } from "@/components/poster-card";
@@ -8,6 +7,8 @@ import { ContinueWatching } from "@/components/continue-watching";
 import { getTrending, hasTmdbCredentials } from "@/lib/tmdb";
 import { toCard } from "@/lib/to-card";
 import { tvmCard, tvmToday } from "@/lib/tvmaze";
+
+export const revalidate = 900;
 
 export default function Home() {
   return (
@@ -46,8 +47,6 @@ export default function Home() {
 }
 
 async function Discover() {
-  await connection();
-
   if (hasTmdbCredentials()) {
     const [week, day] = await Promise.all([getTrending("week"), getTrending("day")]);
     return (
@@ -55,7 +54,7 @@ async function Discover() {
         <section className="mx-auto max-w-6xl px-4 py-10">
           <div className="mb-5 flex items-baseline justify-between">
             <h2 className="font-display text-3xl">Bugün gündemde</h2>
-            <Link href="/kesfet" className="text-sm text-muted hover:text-accent">
+            <Link href="/kesfet" prefetch={false} className="text-sm text-muted hover:text-accent">
               Keşfet →
             </Link>
           </div>

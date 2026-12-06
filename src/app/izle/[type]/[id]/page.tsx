@@ -243,6 +243,7 @@ async function Watch({
           </p>
           <Link
             href={`/tvm/${show.id}/season/${season}`}
+            prefetch={false}
             className="mt-4 inline-block text-accent underline"
           >
             Bölümlere dön

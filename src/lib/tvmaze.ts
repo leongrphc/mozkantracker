@@ -1,5 +1,3 @@
-import { cacheLife } from "next/cache";
-
 /**
  * TVmaze: anahtar gerektirmeyen yedek kaynak. Sadece dizi verisi var
  * (film yok, platform/nerede izlenir bilgisi yok).
@@ -74,6 +72,7 @@ export interface TvmShowFull extends TvmShow {
 async function tvm<T>(path: string): Promise<T | null> {
   const res = await fetch(API + path, {
     headers: { "User-Agent": "mozkantracker" },
+    next: { revalidate: 3600 },
   });
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`TVmaze ${res.status} ${path}`);
@@ -81,8 +80,6 @@ async function tvm<T>(path: string): Promise<T | null> {
 }
 
 export async function tvmSearch(query: string) {
-  "use cache";
-  cacheLife("hours");
   const data = await tvm<{ score: number; show: TvmShow }[]>(
     `/search/shows?q=${encodeURIComponent(query)}`,
   );
@@ -90,8 +87,6 @@ export async function tvmSearch(query: string) {
 }
 
 export async function tvmShow(id: number) {
-  "use cache";
-  cacheLife("hours");
   return tvm<TvmShowFull>(
     `/shows/${id}?embed[]=seasons&embed[]=cast&embed[]=episodes`,
   );
@@ -99,8 +94,6 @@ export async function tvmShow(id: number) {
 
 /** Bugün yayına giren yeni bölümlerin dizileri (popülerliğe göre). */
 export async function tvmToday(date: string) {
-  "use cache";
-  cacheLife("hours");
   const [web, tv] = await Promise.all([
     tvm<(TvmEpisode & { _embedded?: { show: TvmShow } })[]>(
       `/schedule/web?date=${date}`,
