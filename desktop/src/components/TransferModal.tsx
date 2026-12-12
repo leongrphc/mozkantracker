@@ -71,7 +71,7 @@ export function TransferModal({ onClose, onImported }: TransferModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-line bg-bg p-6 shadow-2xl">
+      <div className="w-full max-w-md rounded-md border border-line bg-bg p-6 shadow-2xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Wifi className="h-5 w-5 text-accent" />
@@ -90,7 +90,7 @@ export function TransferModal({ onClose, onImported }: TransferModalProps) {
           Aynı Wi-Fi ağındaki başka bir bilgisayarla sunucusuz, tek kodla listeni eşitle.
         </p>
 
-        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1">
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-md border border-line bg-surface p-1">
           <button
             type="button"
             onClick={() => setMode("receive")}
@@ -116,7 +116,7 @@ export function TransferModal({ onClose, onImported }: TransferModalProps) {
             Wi-Fi aktarımı yalnızca Tauri masaüstü uygulamasında çalışır.
           </p>
         ) : mode === "receive" ? (
-          <div className="mt-5 rounded-xl border border-line bg-surface p-5 text-center">
+          <div className="mt-5 rounded-md border border-line bg-surface p-5 text-center">
             {receiveInfo ? (
               <>
                 <p className="text-xs text-muted">Diğer cihazda bu kodu girin:</p>
@@ -135,12 +135,12 @@ export function TransferModal({ onClose, onImported }: TransferModalProps) {
               value={codeInput}
               onChange={(e) => setCodeInput(e.target.value)}
               placeholder="Örn: 23-07-4821"
-              className="w-full rounded-xl border border-line bg-surface px-4 py-2.5 text-center font-mono text-lg tracking-wider text-fg focus:border-accent focus:outline-none"
+              className="w-full rounded-md border border-line bg-surface px-4 py-2.5 text-center font-mono text-lg tracking-wider text-fg focus:border-accent focus:outline-none"
             />
             <button
               type="submit"
               disabled={busy}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-2.5 text-xs font-semibold text-accent-ink disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-md bg-accent py-2.5 text-xs font-semibold text-accent-ink disabled:opacity-60"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               Listeyi Gönder

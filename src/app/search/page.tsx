@@ -24,7 +24,7 @@ export async function generateMetadata({
 
 export default function SearchPage({ searchParams }: { searchParams: SP }) {
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
+    <div className="px-gutter py-8">
       <Suspense
         fallback={
           <>
@@ -88,7 +88,7 @@ async function Results({ searchParams }: { searchParams: SP }) {
               href={{ pathname: "/search", query: { q, page: page - 1 } }}
               prefetch={false}
               rel="nofollow"
-              className="rounded-lg border border-line px-4 py-2 hover:border-accent"
+              className="rounded-lg border border-line px-4 py-2 hover:border-fg/60"
             >
               ← Önceki
             </Link>
@@ -101,7 +101,7 @@ async function Results({ searchParams }: { searchParams: SP }) {
               href={{ pathname: "/search", query: { q, page: page + 1 } }}
               prefetch={false}
               rel="nofollow"
-              className="rounded-lg border border-line px-4 py-2 hover:border-accent"
+              className="rounded-lg border border-line px-4 py-2 hover:border-fg/60"
             >
               Sonraki →
             </Link>
@@ -114,7 +114,7 @@ async function Results({ searchParams }: { searchParams: SP }) {
 
 function NoResults() {
   return (
-    <div className="rounded-xl border border-line bg-surface p-8 text-center">
+    <div className="rounded-md border border-line bg-surface p-8 text-center">
       <p className="text-lg">Hiç sonuç bulunamadı.</p>
       <p className="mt-1 text-sm text-muted">
         Yazımı kontrol et ya da orijinal (İngilizce) adını dene.

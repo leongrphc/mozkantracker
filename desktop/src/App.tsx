@@ -3,6 +3,7 @@ import {
   BarChart3,
   Bookmark,
   Calendar,
+  ChevronDown,
   Compass,
   Download,
   Home,
@@ -16,7 +17,12 @@ import {
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { HeroBanner } from "./components/HeroBanner";
 import type { PlayRequest } from "./components/HlsPlayerModal";
-import { MediaCard } from "./components/MediaCard";
+import { MediaCard, RankedCard } from "./components/MediaCard";
+import { MediaRow } from "./components/MediaRow";
+import { ProfileMenu } from "./components/ProfileMenu";
+import { WindowControls } from "./components/WindowControls";
+import { ClassicHeroBanner } from "./components/classic/HeroBanner";
+import { ClassicSearchBar } from "./components/classic/SearchBar";
 import { SearchBar } from "./components/SearchBar";
 
 const CalendarView = lazy(() =>
@@ -27,6 +33,9 @@ const CommandPaletteModal = lazy(() =>
 );
 const DetailView = lazy(() =>
   import("./components/DetailView").then((m) => ({ default: m.DetailView })),
+);
+const ClassicDetailView = lazy(() =>
+  import("./components/classic/DetailView").then((m) => ({ default: m.ClassicDetailView })),
 );
 const DiscoverView = lazy(() =>
   import("./components/DiscoverView").then((m) => ({ default: m.DiscoverView })),
@@ -69,7 +78,7 @@ import { useT } from "./lib/i18n";
 import { getDisabledProviders, getMinimizeToTray } from "./lib/player-prefs";
 import { useProfiles } from "./lib/profiles";
 import { cardFromTracked, computeNextEpisode } from "./lib/stats";
-import { mediaGridClass, useCardDensity } from "./lib/theme";
+import { mediaGridClass, useAppDesign, useCardDensity } from "./lib/theme";
 import {
   desktopApi,
   isTauriRuntime,
@@ -98,6 +107,7 @@ type HistoryEntry = { type: TmdbMediaType; id: number };
 
 export function App() {
   const t = useT();
+  const design = useAppDesign();
   const density = useCardDensity();
   const gridClass = mediaGridClass(density);
   const { active: profile } = useProfiles();
@@ -127,6 +137,10 @@ export function App() {
 
   const [trending, setTrending] = useState<TmdbCard[]>([]);
   const [forYou, setForYou] = useState<TmdbCard[]>([]);
+  const [popularTv, setPopularTv] = useState<TmdbCard[]>([]);
+  const [popularMovies, setPopularMovies] = useState<TmdbCard[]>([]);
+  const [headerSolid, setHeaderSolid] = useState(false);
+  const [browseOpen, setBrowseOpen] = useState(false);
   const [scraperPopular, setScraperPopular] = useState<ScraperMediaItem[]>([]);
   const [loadingHome, setLoadingHome] = useState(false);
 
@@ -200,16 +214,30 @@ export function App() {
     };
   }, []);
 
+  // Gezinme çubuğu: üstte saydam, kaydırınca koyu
+  useEffect(() => {
+    const onScroll = () => setHeaderSolid(window.scrollY > 8);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   const loadHome = useCallback(async () => {
     setLoadingHome(true);
     const tmdbTask = hasTmdbKey()
       ? tmdbTrending("all").then((items) => setTrending(items))
       : Promise.resolve().then(() => setTrending([]));
+    const tvTask = hasTmdbKey()
+      ? tmdbDiscover({ type: "tv", sortBy: "popularity.desc", page: 1 }).then(setPopularTv)
+      : Promise.resolve().then(() => setPopularTv([]));
+    const movieTask = hasTmdbKey()
+      ? tmdbDiscover({ type: "movie", sortBy: "popularity.desc", page: 1 }).then(setPopularMovies)
+      : Promise.resolve().then(() => setPopularMovies([]));
     const scraperTask = isTauriRuntime()
       ? desktopApi.popular(false).then((pop) => setScraperPopular(pop.slice(0, 24)))
       : Promise.resolve();
 
-    await Promise.allSettled([tmdbTask, scraperTask]);
+    await Promise.allSettled([tmdbTask, tvTask, movieTask, scraperTask]);
     setLoadingHome(false);
   }, []);
 
@@ -473,193 +501,263 @@ export function App() {
     { id: "downloads", label: t.navDownloads, icon: Download },
   ];
 
-  return (
-    <div className="flex min-h-screen bg-bg text-fg">
-      <aside className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-line bg-surface/60 p-4">
-        <button
-          type="button"
-          onClick={() => {
-            setHistoryStack([]);
-            setSearchResults(null);
-            setTab("home");
-          }}
-          className="px-2 text-left font-display text-3xl leading-none tracking-tight"
-        >
-          mozkan<span className="text-accent">tracker</span>
-          <span className="mt-1 block font-sans text-[10px] uppercase tracking-[0.2em] text-muted">
-            Desktop
-          </span>
-        </button>
+  const goTab = (id: NavTab) => {
+    setHistoryStack([]);
+    setSearchResults(null);
+    setBrowseOpen(false);
+    setTab(id);
+    window.scrollTo({ top: 0 });
+  };
+  const activeTab = !selected && searchResults === null ? tab : null;
+  const activeLabel = navItems.find((n) => n.id === activeTab)?.label ?? t.navHome;
+  const onHome = (activeTab === "home" && trending.length > 0) || Boolean(selected);
 
-        <nav className="mt-7 flex-1 space-y-1">
-          {navItems.map(({ id, label, icon: Icon }) => {
-            const active = !selected && searchResults === null && tab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  setHistoryStack([]);
-                  setSearchResults(null);
-                  setTab(id);
-                }}
-                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-                  active
-                    ? "bg-accent/15 text-accent"
-                    : "text-muted hover:bg-surface-2 hover:text-fg"
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                {label}
-              </button>
-            );
-          })}
-        </nav>
+  const cinemaHome = (
+            <div className="pb-10">
+              {trending.length > 0 ? (
+                <HeroBanner items={trending} onSelect={openMedia} onPlay={quickPlayCard} />
+              ) : (
+                <div className="h-6" />
+              )}
 
-        <div className="space-y-2 border-t border-line pt-4">
-          {availableUpdate && (
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="flex w-full items-center gap-2 rounded-xl border border-accent/50 bg-accent/15 px-3 py-2 text-xs font-medium text-accent transition hover:bg-accent/25"
-            >
-              <Download className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{t.newVersion}: v{availableUpdate.version}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setShortcutsOpen(true)}
-            className="flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-xs text-muted transition hover:bg-surface-2 hover:text-fg"
-          >
-            <span className="inline-flex items-center gap-2">
-              <Keyboard className="h-3.5 w-3.5" /> {t.shortcuts}
-            </span>
-            <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px]">
-              ?
-            </kbd>
-          </button>
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="flex w-full items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg transition hover:border-accent/50"
-          >
-            <span
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-black"
-              style={{ backgroundColor: profile.color }}
-            >
-              {profile.name.slice(0, 1).toUpperCase()}
-            </span>
-            <span className="flex-1 truncate text-left">{profile.name}</span>
-            <Settings className="h-3.5 w-3.5 text-muted" />
-          </button>
-        </div>
-      </aside>
+              <div className={`relative z-10 space-y-3 ${trending.length > 0 ? "-mt-[7vw]" : ""}`}>
+                {continueWatching.length > 0 && (
+                  <MediaRow title={t.continueWatching} onSeeAll={() => goTab("list")}>
+                    {continueWatching.map((item) => {
+                      const k = itemKey(item.type, item.id);
+                      const prog = tracker.progress[k];
+                      const ratio =
+                        prog && prog.duration > 0 ? prog.position / prog.duration : undefined;
+                      const sub =
+                        item.type === "tv" && prog?.season
+                          ? `S${prog.season}:B${prog.episode}`
+                          : item.year;
+                      return (
+                        <MediaCard
+                          key={k}
+                          item={item}
+                          variant="landscape"
+                          subtitle={sub}
+                          progressRatio={ratio ?? 0.02}
+                          onSelect={openMedia}
+                          onQuickPlay={quickPlayCard}
+                        />
+                      );
+                    })}
+                  </MediaRow>
+                )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex items-center gap-4 border-b border-line bg-bg/85 px-6 py-3 backdrop-blur">
-          <SearchBar
-            value={searchQuery}
-            onChange={setSearchQuery}
-            onSubmitQuery={(q) => void runSearch(q)}
-            onClear={() => {
-              setSearchQuery("");
-              setSearchResults(null);
-              setScraperSearch([]);
-            }}
-            onSelectSuggestion={(card) => {
-              setSearchResults(null);
-              openMedia(card);
-            }}
-            inputRef={searchInputRef}
-          />
+                {upNextShows.length > 0 && (
+                  <MediaRow
+                    title={t.upNext}
+                    onSeeAll={() => goTab("calendar")}
+                    seeAllLabel={t.navCalendar}
+                    itemClassName="w-[80vw] sm:w-[46vw] md:w-[34vw] lg:w-[26vw] xl:w-[22vw]"
+                  >
+                    {upNextShows.map(({ show, next }) => (
+                      <div
+                        key={`next:${show.id}`}
+                        className="group relative flex overflow-hidden rounded-md bg-surface shadow-lg ring-1 ring-white/5 transition hover:ring-white/25"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => openMedia(cardFromTracked(show))}
+                          className="aspect-[2/3] w-20 shrink-0 bg-surface-2"
+                          aria-label={show.title}
+                        >
+                          {show.poster && (
+                            <img src={show.poster} alt="" className="h-full w-full object-cover" />
+                          )}
+                        </button>
+                        <div className="flex min-w-0 flex-1 flex-col p-3">
+                          <button
+                            type="button"
+                            onClick={() => openMedia(cardFromTracked(show))}
+                            className="truncate text-left font-bold text-fg hover:underline"
+                          >
+                            {show.title}
+                          </button>
+                          <p className="text-sm text-fg/70">
+                            Sıradaki: S{next.season}:B{next.episode}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPlayReq({
+                                title: show.title,
+                                originalTitle: show.originalTitle,
+                                tmdbId: show.id,
+                                mediaType: "tv",
+                                season: next.season,
+                                episode: next.episode,
+                                poster: show.poster,
+                                runtime: show.runtime,
+                              })
+                            }
+                            className="mt-auto inline-flex items-center gap-1.5 self-start rounded bg-fg px-3 py-1.5 text-xs font-bold text-black transition hover:bg-fg/75"
+                            title={`S${next.season}E${next.episode} Oynat`}
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current" /> Oynat
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </MediaRow>
+                )}
 
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            className="hidden items-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-1.5 text-xs text-muted hover:border-accent/50 hover:text-fg sm:inline-flex"
-            title="Komut Paleti"
-          >
-            <span>Komut</span>
-            <kbd className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-fg/80">
-              Ctrl+K
-            </kbd>
-          </button>
+                {loadingHome && trending.length === 0 ? (
+                  <div className="py-16 text-center">
+                    <Loader2 className="mx-auto h-7 w-7 animate-spin text-accent" />
+                  </div>
+                ) : (
+                  <>
+                    {trending.length > 0 && (
+                      <MediaRow title="Bu hafta İlk 10" itemClassName="w-auto">
+                        {trending.slice(0, 10).map((item, n) => (
+                          <RankedCard
+                            key={`top:${item.type}:${item.id}`}
+                            item={item}
+                            rank={n + 1}
+                            onSelect={openMedia}
+                          />
+                        ))}
+                      </MediaRow>
+                    )}
 
-          {!tmdbReady && (
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="rounded-xl border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/20"
-            >
-              TMDB Anahtarı Ekle
-            </button>
-          )}
-        </header>
+                    {trending.length > 10 && (
+                      <MediaRow title={t.trendingWeek} onSeeAll={() => goTab("discover")}>
+                        {trending.slice(10).map((item) => (
+                          <MediaCard
+                            key={`${item.type}:${item.id}`}
+                            item={item}
+                            variant="landscape"
+                            onSelect={openMedia}
+                          />
+                        ))}
+                      </MediaRow>
+                    )}
 
-        <main className="flex-1">
-          <Suspense
-            fallback={
-              <div className="flex min-h-[50vh] items-center justify-center">
-                <Loader2 className="h-7 w-7 animate-spin text-accent" />
+                    {forYou.length > 0 && (
+                      <MediaRow title={t.forYou}>
+                        {forYou.map((item) => (
+                          <MediaCard
+                            key={`rec:${item.type}:${item.id}`}
+                            item={item}
+                            variant="landscape"
+                            onSelect={openMedia}
+                          />
+                        ))}
+                      </MediaRow>
+                    )}
+
+                    {popularTv.length > 0 && (
+                      <MediaRow
+                        title="Popüler diziler"
+                        onSeeAll={() => {
+                          setDiscType("tv");
+                          goTab("discover");
+                        }}
+                      >
+                        {popularTv.map((item) => (
+                          <MediaCard
+                            key={`ptv:${item.id}`}
+                            item={item}
+                            variant="landscape"
+                            onSelect={openMedia}
+                          />
+                        ))}
+                      </MediaRow>
+                    )}
+
+                    {popularMovies.length > 0 && (
+                      <MediaRow
+                        title="Popüler filmler"
+                        onSeeAll={() => {
+                          setDiscType("movie");
+                          goTab("discover");
+                        }}
+                        itemClassName="w-[30vw] sm:w-[22vw] md:w-[16vw] xl:w-[13.5vw]"
+                      >
+                        {popularMovies.map((item) => (
+                          <MediaCard
+                            key={`pmv:${item.id}`}
+                            item={item}
+                            onSelect={openMedia}
+                          />
+                        ))}
+                      </MediaRow>
+                    )}
+
+                    {scraperPopular.length > 0 && (
+                      <MediaRow
+                        title={t.localPopular}
+                        itemClassName="w-[30vw] sm:w-[22vw] md:w-[16vw] xl:w-[13.5vw]"
+                      >
+                        {scraperPopular.map((item) => (
+                          <button
+                            key={`${item.providerId}:${item.url}`}
+                            type="button"
+                            onClick={() =>
+                              setPlayReq({
+                                title: item.title,
+                                originalTitle: item.originalTitle ?? undefined,
+                                mediaType: item.mediaType === "series" ? "tv" : "movie",
+                                scraperItem: item,
+                              })
+                            }
+                            className="group flex w-full flex-col text-left"
+                          >
+                            <div className="relative aspect-[2/3] overflow-hidden rounded-md bg-surface-2 shadow-lg transition duration-300 group-hover:scale-[1.04]">
+                              {item.poster && (
+                                <img
+                                  src={item.poster}
+                                  alt={item.title}
+                                  loading="lazy"
+                                  className="h-full w-full object-cover"
+                                />
+                              )}
+                              <span className="absolute left-2 top-2 rounded-sm bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-fg">
+                                {item.providerName}
+                              </span>
+                            </div>
+                            <p className="mt-2 line-clamp-1 text-sm font-medium text-fg/90 group-hover:text-fg">
+                              {item.title}
+                            </p>
+                            <p className="text-xs text-muted">{item.year || "—"}</p>
+                          </button>
+                        ))}
+                      </MediaRow>
+                    )}
+
+                    {trending.length === 0 && scraperPopular.length === 0 && (
+                      <div className="px-gutter py-16">
+                        <h2 className="max-w-3xl text-5xl font-black leading-[0.95] tracking-tight text-fg">
+                          mozkantracker Desktop’a <span className="text-accent">hoş geldin.</span>
+                        </h2>
+                        <p className="mt-4 max-w-xl text-lg text-fg/80">
+                          Başlamak için Ayarlar’dan ücretsiz TMDB Read Token’ını gir; hem Türkiye’deki
+                          platformları ve yayın takvimini gör, hem de yerel kaynaklardan reklamsız
+                          HLS oynatıcıyla izle.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setSettingsOpen(true)}
+                          className="mt-8 rounded bg-accent px-7 py-3 text-lg font-bold text-accent-ink transition hover:bg-[#f6121d]"
+                        >
+                          TMDB Anahtarını Ayarla
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
-            }
-          >
-          {selected ? (
-            <DetailView
-              type={selected.type}
-              id={selected.id}
-              onBack={goBack}
-              onSelectMedia={openMedia}
-              onPlay={setPlayReq}
-            />
-          ) : searchResults !== null ? (
-            <SearchResultsView
-              query={searchQuery}
-              searching={searching}
-              tmdbResults={searchResults}
-              scraperResults={scraperSearch}
-              onSelectMedia={openMedia}
-              onPlayScraper={setPlayReq}
-            />
-          ) : tab === "list" ? (
-            <MyListView
-              onSelectMedia={openMedia}
-              onOpenRoulette={() => setRouletteOpen(true)}
-            />
-          ) : tab === "stats" ? (
-            <StatsView onSelectMedia={openMedia} />
-          ) : tab === "calendar" ? (
-            <CalendarView onSelectMedia={openMedia} />
-          ) : tab === "robot" ? (
-            <RobotView onSelectMedia={openMedia} />
-          ) : tab === "live" ? (
-            <LiveTvView onPlay={setPlayReq} />
-          ) : tab === "downloads" ? (
-            <DownloadsView onPlay={setPlayReq} />
-          ) : tab === "discover" ? (
-            <DiscoverView
-              tmdbReady={tmdbReady}
-              onOpenSettings={() => setSettingsOpen(true)}
-              discType={discType}
-              onChangeType={setDiscType}
-              discProvider={discProvider}
-              onChangeProvider={setDiscProvider}
-              discGenre={discGenre}
-              onChangeGenre={setDiscGenre}
-              discSort={discSort}
-              onChangeSort={setDiscSort}
-              discItems={discItems}
-              discPage={discPage}
-              loading={loadingDisc}
-              loadingMore={loadingMoreDisc}
-              onLoadMore={() => void loadMoreDiscover()}
-              onSelectMedia={openMedia}
-            />
-          ) : (
+            </div>
+  );
+
+  const classicHome = (
             <div className="mx-auto max-w-6xl space-y-10 px-6 py-6">
               {trending.length > 0 && (
-                <HeroBanner items={trending} onSelect={openMedia} onPlay={quickPlayCard} />
+                <ClassicHeroBanner items={trending} onSelect={openMedia} onPlay={quickPlayCard} />
               )}
 
               {upNextShows.length > 0 && (
@@ -846,12 +944,89 @@ export function App() {
                 </>
               )}
             </div>
+  );
+
+  const mainArea = (
+        <main className="flex-1">
+          <Suspense
+            fallback={
+              <div className="flex min-h-[50vh] items-center justify-center">
+                <Loader2 className="h-7 w-7 animate-spin text-accent" />
+              </div>
+            }
+          >
+          {selected ? (
+            design === "classic" ? (
+              <ClassicDetailView
+                type={selected.type}
+                id={selected.id}
+                onBack={goBack}
+                onSelectMedia={openMedia}
+                onPlay={setPlayReq}
+              />
+            ) : (
+              <DetailView
+                type={selected.type}
+                id={selected.id}
+                onBack={goBack}
+                onSelectMedia={openMedia}
+                onPlay={setPlayReq}
+              />
+            )
+          ) : searchResults !== null ? (
+            <SearchResultsView
+              query={searchQuery}
+              searching={searching}
+              tmdbResults={searchResults}
+              scraperResults={scraperSearch}
+              onSelectMedia={openMedia}
+              onPlayScraper={setPlayReq}
+            />
+          ) : tab === "list" ? (
+            <MyListView
+              onSelectMedia={openMedia}
+              onOpenRoulette={() => setRouletteOpen(true)}
+            />
+          ) : tab === "stats" ? (
+            <StatsView onSelectMedia={openMedia} />
+          ) : tab === "calendar" ? (
+            <CalendarView onSelectMedia={openMedia} />
+          ) : tab === "robot" ? (
+            <RobotView onSelectMedia={openMedia} />
+          ) : tab === "live" ? (
+            <LiveTvView onPlay={setPlayReq} />
+          ) : tab === "downloads" ? (
+            <DownloadsView onPlay={setPlayReq} />
+          ) : tab === "discover" ? (
+            <DiscoverView
+              tmdbReady={tmdbReady}
+              onOpenSettings={() => setSettingsOpen(true)}
+              discType={discType}
+              onChangeType={setDiscType}
+              discProvider={discProvider}
+              onChangeProvider={setDiscProvider}
+              discGenre={discGenre}
+              onChangeGenre={setDiscGenre}
+              discSort={discSort}
+              onChangeSort={setDiscSort}
+              discItems={discItems}
+              discPage={discPage}
+              loading={loadingDisc}
+              loadingMore={loadingMoreDisc}
+              onLoadMore={() => void loadMoreDiscover()}
+              onSelectMedia={openMedia}
+            />
+          ) : (
+            design === "classic" ? classicHome : cinemaHome
           )}
           </Suspense>
         </main>
-      </div>
+  );
 
+  const modals = (
       <Suspense fallback={null}>
+        {/* Yerel başlık çubuğu kapalı: oynatıcı açıkken kendi kontrolleri olduğundan gizle */}
+        {!playReq && <WindowControls />}
         {playReq && (
           <HlsPlayerModal
             request={playReq}
@@ -902,6 +1077,290 @@ export function App() {
           />
         )}
       </Suspense>
+  );
+
+  // Klasik tasarım: orijinal yan menü + üst arama çubuğu
+  if (design === "classic") {
+    return (
+      <div className="flex min-h-screen bg-bg text-fg">
+      <aside data-tauri-drag-region className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-line bg-surface/60 p-4">
+        <button
+          type="button"
+          onClick={() => {
+            setHistoryStack([]);
+            setSearchResults(null);
+            setTab("home");
+          }}
+          className="px-2 text-left font-display text-3xl leading-none tracking-tight"
+        >
+          mozkan<span className="text-accent">tracker</span>
+          <span className="mt-1 block font-sans text-[10px] uppercase tracking-[0.2em] text-muted">
+            Desktop
+          </span>
+        </button>
+
+        <nav className="mt-7 flex-1 space-y-1">
+          {navItems.map(({ id, label, icon: Icon }) => {
+            const active = !selected && searchResults === null && tab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setHistoryStack([]);
+                  setSearchResults(null);
+                  setTab(id);
+                }}
+                className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                  active
+                    ? "bg-accent/15 text-accent"
+                    : "text-muted hover:bg-surface-2 hover:text-fg"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="space-y-2 border-t border-line pt-4">
+          {availableUpdate && (
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="flex w-full items-center gap-2 rounded-xl border border-accent/50 bg-accent/15 px-3 py-2 text-xs font-medium text-accent transition hover:bg-accent/25"
+            >
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{t.newVersion}: v{availableUpdate.version}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShortcutsOpen(true)}
+            className="flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-xs text-muted transition hover:bg-surface-2 hover:text-fg"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Keyboard className="h-3.5 w-3.5" /> {t.shortcuts}
+            </span>
+            <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px]">
+              ?
+            </kbd>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="flex w-full items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg transition hover:border-accent/50"
+          >
+            <span
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-black"
+              style={{ backgroundColor: profile.color }}
+            >
+              {profile.name.slice(0, 1).toUpperCase()}
+            </span>
+            <span className="flex-1 truncate text-left">{profile.name}</span>
+            <Settings className="h-3.5 w-3.5 text-muted" />
+          </button>
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header data-tauri-drag-region className="tauri-inset sticky top-0 z-20 flex items-center gap-4 border-b border-line bg-bg/85 px-6 py-3 backdrop-blur">
+          <ClassicSearchBar
+            value={searchQuery}
+            onChange={setSearchQuery}
+            onSubmitQuery={(q) => void runSearch(q)}
+            onClear={() => {
+              setSearchQuery("");
+              setSearchResults(null);
+              setScraperSearch([]);
+            }}
+            onSelectSuggestion={(card) => {
+              setSearchResults(null);
+              openMedia(card);
+            }}
+            inputRef={searchInputRef}
+          />
+
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="hidden items-center gap-1.5 rounded-xl border border-line bg-surface px-2.5 py-1.5 text-xs text-muted hover:border-accent/50 hover:text-fg sm:inline-flex"
+            title="Komut Paleti"
+          >
+            <span>Komut</span>
+            <kbd className="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-fg/80">
+              Ctrl+K
+            </kbd>
+          </button>
+
+          {!tmdbReady && (
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="rounded-xl border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent/20"
+            >
+              TMDB Anahtarı Ekle
+            </button>
+          )}
+        </header>
+
+        {mainArea}
+        </div>
+        {modals}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-bg text-fg">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header
+          data-tauri-drag-region
+          className={`tauri-inset sticky top-0 z-30 flex h-16 items-center gap-6 px-gutter transition-colors duration-500 lg:gap-8 ${
+            headerSolid || !onHome
+              ? "bg-bg shadow-[0_1px_0_rgba(255,255,255,0.04)]"
+              : "bg-gradient-to-b from-black/80 via-black/40 to-transparent"
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => goTab("home")}
+            className="shrink-0 text-2xl font-black uppercase leading-none tracking-tight text-accent"
+          >
+            mozkan<span className="font-semibold text-fg/90">tracker</span>
+          </button>
+
+          <nav aria-label="Ana menü" className="flex items-center text-sm">
+            <ul className="hidden items-center gap-4 whitespace-nowrap min-[1280px]:flex 2xl:gap-5">
+              {navItems.map(({ id, label }) => {
+                const active = activeTab === id;
+                return (
+                  <li key={id}>
+                    <button
+                      type="button"
+                      onClick={() => goTab(id)}
+                      aria-current={active ? "page" : undefined}
+                      className={
+                        active
+                          ? "font-semibold text-fg"
+                          : "text-fg/75 transition-colors hover:text-fg/50"
+                      }
+                    >
+                      {label}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <div className="relative min-[1280px]:hidden">
+              <button
+                type="button"
+                onClick={() => setBrowseOpen((o) => !o)}
+                aria-expanded={browseOpen}
+                className="inline-flex items-center gap-1 font-semibold text-fg"
+              >
+                {activeLabel}
+                <ChevronDown className={`h-4 w-4 transition-transform ${browseOpen ? "rotate-180" : ""}`} />
+              </button>
+              {browseOpen && (
+                <ul className="absolute left-0 top-full mt-4 w-56 border-t-2 border-fg bg-black/95 py-2 shadow-2xl">
+                  {navItems.map(({ id, label, icon: Icon }) => (
+                    <li key={id}>
+                      <button
+                        type="button"
+                        onClick={() => goTab(id)}
+                        className={`flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/5 ${
+                          activeTab === id ? "font-semibold text-fg" : "text-fg/70"
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" />
+                        {label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </nav>
+
+          <div className="ml-auto flex items-center gap-4">
+            <SearchBar
+              value={searchQuery}
+              onChange={setSearchQuery}
+              onSubmitQuery={(q) => void runSearch(q)}
+              onClear={() => {
+                setSearchQuery("");
+                setSearchResults(null);
+                setScraperSearch([]);
+              }}
+              onSelectSuggestion={(card) => {
+                setSearchResults(null);
+                openMedia(card);
+              }}
+              inputRef={searchInputRef}
+            />
+
+            {!tmdbReady && (
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                className="rounded-sm bg-accent px-3 py-1.5 text-xs font-bold text-accent-ink hover:bg-[#f6121d]"
+              >
+                TMDB Anahtarı Ekle
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => goTab("downloads")}
+              className={`transition hover:text-fg ${activeTab === "downloads" ? "text-fg" : "text-fg/85"}`}
+              title={t.navDownloads}
+              aria-label={t.navDownloads}
+            >
+              <Download className="h-5 w-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="hidden text-fg/85 hover:text-fg 2xl:block"
+              title="Komut Paleti (Ctrl+K)"
+              aria-label="Komut Paleti"
+            >
+              <Sparkles className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(true)}
+              className="hidden text-fg/85 hover:text-fg 2xl:block"
+              title={`${t.shortcuts} (?)`}
+              aria-label={t.shortcuts}
+            >
+              <Keyboard className="h-5 w-5" />
+            </button>
+
+            <ProfileMenu />
+
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="relative text-fg/85 transition hover:text-fg"
+              title={availableUpdate ? `Ayarlar · ${t.newVersion}: v${availableUpdate.version}` : "Ayarlar"}
+              aria-label="Ayarlar"
+            >
+              <Settings className="h-5 w-5" />
+              {availableUpdate && (
+                <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-accent" />
+              )}
+            </button>
+          </div>
+        </header>
+
+        {mainArea}
+      </div>
+      {modals}
     </div>
   );
 }

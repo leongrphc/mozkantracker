@@ -70,9 +70,12 @@ import {
   type ProviderInfo,
 } from "@/lib/tauri-api";
 import {
+  DESIGN_OPTIONS,
   THEME_OPTIONS,
+  setAppDesign,
   setAppTheme,
   setCardDensity,
+  useAppDesign,
   useAppTheme,
   useCardDensity,
 } from "@/lib/theme";
@@ -130,6 +133,7 @@ export function SettingsModal({
   const uiLang = useUiLang();
   const titleLang = useTitleLang();
   const appTheme = useAppTheme();
+  const appDesign = useAppDesign();
   const cardDensity = useCardDensity();
   const t = useT();
   const [appVersion, setAppVersion] = useState("0.1.0");
@@ -280,7 +284,7 @@ export function SettingsModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-line bg-bg p-6 shadow-2xl">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-md border border-line bg-bg p-6 shadow-2xl">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-3xl text-fg">{t.settingsTitle}</h2>
           <div className="flex items-center gap-2">
@@ -288,7 +292,7 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={onOpenOnboarding}
-                className="rounded-xl border border-line bg-surface px-3 py-1.5 text-xs text-muted hover:border-accent/50 hover:text-fg"
+                className="rounded-md border border-line bg-surface px-3 py-1.5 text-xs text-muted hover:border-accent/50 hover:text-fg"
               >
                 Kurulum Sihirbazını Aç
               </button>
@@ -336,12 +340,12 @@ export function SettingsModal({
               value={tmdbKey}
               onChange={(e) => setTmdbKey(e.target.value)}
               placeholder="eyJhbGciOi... veya v3 API Key"
-              className="flex-1 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+              className="flex-1 rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
             />
             <button
               type="button"
               onClick={saveTmdb}
-              className="rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-ink"
+              className="rounded-md bg-accent px-4 py-2 text-xs font-semibold text-accent-ink"
             >
               Kaydet
             </button>
@@ -352,7 +356,34 @@ export function SettingsModal({
           <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
             <Palette className="h-3.5 w-3.5 text-accent" /> Görünüm & Tema Stüdyosu
           </h3>
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <p className="mt-3 text-xs font-medium text-fg">Arayüz tasarımı</p>
+          <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Arayüz tasarımı">
+            {DESIGN_OPTIONS.map((opt) => {
+              const active = appDesign === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => {
+                    setAppDesign(opt.id);
+                    setSavedMsg(`Tasarım: ${opt.label}`);
+                  }}
+                  className={`rounded-md border p-3 text-left transition ${
+                    active
+                      ? "border-accent bg-accent/15"
+                      : "border-line bg-surface hover:border-accent/40"
+                  }`}
+                >
+                  <span className="block text-sm font-semibold text-fg">{opt.label}</span>
+                  <span className="mt-0.5 block text-[11px] text-muted">{opt.hint}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-4 text-xs font-medium text-fg">Renk teması</p>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
             {THEME_OPTIONS.map((opt) => {
               const activeTheme = appTheme === opt.id;
               return (
@@ -363,7 +394,7 @@ export function SettingsModal({
                     setAppTheme(opt.id);
                     setSavedMsg(`Tema: ${opt.label}`);
                   }}
-                  className={`rounded-xl border p-2.5 text-left transition ${
+                  className={`rounded-md border p-2.5 text-left transition ${
                     activeTheme
                       ? "border-accent bg-accent/15"
                       : "border-line bg-surface hover:border-accent/40"
@@ -388,7 +419,7 @@ export function SettingsModal({
 
           <div className="mt-3 flex items-center justify-between gap-3">
             <span className="text-xs text-muted">Poster Kartı Yoğunluğu</span>
-            <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1">
+            <div className="grid grid-cols-2 gap-1 rounded-md border border-line bg-surface p-1">
               {(
                 [
                   ["relaxed", "Rahat (Geniş)"],
@@ -422,7 +453,7 @@ export function SettingsModal({
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-[11px] text-muted">Arayüz Dili</label>
-              <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1">
+              <div className="mt-1 grid grid-cols-2 gap-1 rounded-md border border-line bg-surface p-1">
                 {(
                   [
                     ["tr", "Türkçe"],
@@ -450,7 +481,7 @@ export function SettingsModal({
 
             <div>
               <label className="block text-[11px] text-muted">Film / Dizi Başlıkları</label>
-              <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1">
+              <div className="mt-1 grid grid-cols-2 gap-1 rounded-md border border-line bg-surface p-1">
                 {(
                   [
                     ["tr", "Türkçe"],
@@ -523,7 +554,7 @@ export function SettingsModal({
                   setProfilePreset(getPlaybackProfile());
                   setSavedMsg("Varsayılan dil tercihi kaydedildi.");
                 }}
-                className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+                className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
               >
                 {AUDIO_PREF_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -544,7 +575,7 @@ export function SettingsModal({
                   setProfilePreset(getPlaybackProfile());
                   setSavedMsg("Birincil altyazı tercihi kaydedildi.");
                 }}
-                className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+                className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
               >
                 {SUBTITLE_LANG_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -565,7 +596,7 @@ export function SettingsModal({
                   setProfilePreset(getPlaybackProfile());
                   setSavedMsg("İkincil altyazı tercihi kaydedildi.");
                 }}
-                className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+                className="mt-1 w-full rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
               >
                 {SUBTITLE_LANG_OPTIONS.filter((o) => o.value !== "auto").map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -585,7 +616,7 @@ export function SettingsModal({
             {profiles.map((p) => (
               <div
                 key={p.id}
-                className="flex items-center justify-between rounded-xl border border-line bg-surface px-3 py-2"
+                className="flex items-center justify-between rounded-md border border-line bg-surface px-3 py-2"
               >
                 <button
                   type="button"
@@ -634,11 +665,11 @@ export function SettingsModal({
               value={newProfileName}
               onChange={(e) => setNewProfileName(e.target.value)}
               placeholder="Yeni profil adı…"
-              className="flex-1 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+              className="flex-1 rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
             />
             <button
               type="submit"
-              className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface-2 px-3 py-2 text-xs text-fg hover:border-accent"
+              className="inline-flex items-center gap-1 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-fg hover:border-accent"
             >
               <Plus className="h-3.5 w-3.5" /> Ekle
             </button>
@@ -657,12 +688,12 @@ export function SettingsModal({
               value={panicKey}
               onChange={(e) => setPanicKey(e.target.value)}
               placeholder="F9"
-              className="w-40 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+              className="w-40 rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
             />
             <button
               type="button"
               onClick={() => void savePanic()}
-              className="rounded-xl border border-line bg-surface-2 px-3.5 py-2 text-xs text-fg hover:border-accent"
+              className="rounded-md border border-line bg-surface-2 px-3.5 py-2 text-xs text-fg hover:border-accent"
             >
               Uygula
             </button>
@@ -741,13 +772,13 @@ export function SettingsModal({
               value={gistToken}
               onChange={(e) => setGistToken(e.target.value)}
               placeholder="ghp_... GitHub Token"
-              className="rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+              className="rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
             />
             <input
               value={gistId}
               onChange={(e) => setGistId(e.target.value)}
               placeholder="Gist ID (ilk yedekte boş bırak)"
-              className="rounded-xl border border-line bg-surface px-3 py-2 font-mono text-xs text-fg focus:border-accent focus:outline-none"
+              className="rounded-md border border-line bg-surface px-3 py-2 font-mono text-xs text-fg focus:border-accent focus:outline-none"
             />
           </div>
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -755,7 +786,7 @@ export function SettingsModal({
               type="button"
               disabled={syncingGist}
               onClick={() => void handleGistPush()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:brightness-110 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:brightness-110 disabled:opacity-60"
             >
               {syncingGist && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Buluta Yedekle
@@ -764,7 +795,7 @@ export function SettingsModal({
               type="button"
               disabled={syncingGist || !gistId.trim()}
               onClick={() => void handleGistPull("merge")}
-              className="rounded-xl border border-line bg-surface-2 px-3 py-1.5 text-xs text-fg hover:border-accent disabled:opacity-50"
+              className="rounded-md border border-line bg-surface-2 px-3 py-1.5 text-xs text-fg hover:border-accent disabled:opacity-50"
             >
               Buluttan Birleştir
             </button>
@@ -772,7 +803,7 @@ export function SettingsModal({
               type="button"
               disabled={syncingGist || !gistId.trim()}
               onClick={() => void handleGistPull("replace")}
-              className="rounded-xl border border-line bg-surface-2 px-3 py-1.5 text-xs text-muted hover:border-danger/50 hover:text-danger disabled:opacity-50"
+              className="rounded-md border border-line bg-surface-2 px-3 py-1.5 text-xs text-muted hover:border-danger/50 hover:text-danger disabled:opacity-50"
             >
               Üzerine Yaz
             </button>
@@ -853,7 +884,7 @@ export function SettingsModal({
                 type="button"
                 disabled={checkingUpdate || installingUpdate}
                 onClick={() => void checkUpdates()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 py-1.5 text-xs text-fg hover:border-accent disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface-2 px-3 py-1.5 text-xs text-fg hover:border-accent disabled:opacity-60"
               >
                 {checkingUpdate && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Güncellemeleri Denetle
@@ -877,7 +908,7 @@ export function SettingsModal({
             {updateMsg && <p className="mt-2 text-xs text-muted">{updateMsg}</p>}
 
             {updateResult && updateResult.kind === "tauri-update" && (
-              <div className="mt-3 rounded-xl border border-accent/40 bg-accent/10 p-3.5 text-xs">
+              <div className="mt-3 rounded-md border border-accent/40 bg-accent/10 p-3.5 text-xs">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold text-accent">
                     Yeni sürüm hazır: v{updateResult.version}
@@ -925,7 +956,7 @@ export function SettingsModal({
             )}
 
             {updateResult && updateResult.kind === "manual-release" && (
-              <div className="mt-3 rounded-xl border border-accent/40 bg-accent/10 p-3.5 text-xs">
+              <div className="mt-3 rounded-md border border-accent/40 bg-accent/10 p-3.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-accent">
                     Yeni sürüm: v{updateResult.version}

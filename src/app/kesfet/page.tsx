@@ -76,7 +76,7 @@ function Chip({
       className={
         active
           ? "flex shrink-0 items-center gap-2 rounded-full bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink"
-          : "flex shrink-0 items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-sm text-muted hover:border-accent hover:text-fg"
+          : "flex shrink-0 items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-sm text-muted hover:border-fg/60 hover:text-fg"
       }
     >
       {children}
@@ -86,7 +86,7 @@ function Chip({
 
 export default function DiscoverPage({ searchParams }: { searchParams: SP }) {
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
+    <div className="px-gutter py-8">
       <h1 className="font-display text-4xl sm:text-5xl">Keşfet</h1>
       <p className="mt-1 text-sm text-muted">
         Türkiye&apos;deki platformlara ve türe göre filtrele.
@@ -94,7 +94,7 @@ export default function DiscoverPage({ searchParams }: { searchParams: SP }) {
       <Suspense
         fallback={
           <div className="mt-6">
-            <div className="mb-6 h-24 animate-pulse rounded-xl bg-surface-2" />
+            <div className="mb-6 h-24 animate-pulse rounded-md bg-surface-2" />
             <PosterGridSkeleton />
           </div>
         }
@@ -150,7 +150,7 @@ async function Results({ searchParams }: { searchParams: SP }) {
           ))}
         </div>
 
-        <div className="scroll-row -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+        <div className="scroll-row -mx-[var(--gutter)] flex gap-2 overflow-x-auto px-gutter pb-1">
           <Chip href={href(f, { platform: undefined })} active={!f.platform}>
             Tüm platformlar
           </Chip>
@@ -172,7 +172,7 @@ async function Results({ searchParams }: { searchParams: SP }) {
           ))}
         </div>
 
-        <div className="scroll-row -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+        <div className="scroll-row -mx-[var(--gutter)] flex gap-2 overflow-x-auto px-gutter pb-1">
           <Chip href={href(f, { kategori: undefined })} active={!f.kategori}>
             Tüm türler
           </Chip>
@@ -188,7 +188,7 @@ async function Results({ searchParams }: { searchParams: SP }) {
         {data.results.length ? (
           <PosterGrid items={data.results.map(toCard)} />
         ) : (
-          <p className="rounded-xl border border-line bg-surface p-8 text-center text-muted">
+          <p className="rounded-md border border-line bg-surface p-8 text-center text-muted">
             Bu filtrelerle sonuç yok.
           </p>
         )}
@@ -201,7 +201,7 @@ async function Results({ searchParams }: { searchParams: SP }) {
               href={href(f, { sayfa: f.sayfa - 1 })}
               prefetch={false}
               rel="nofollow"
-              className="rounded-lg border border-line px-4 py-2 hover:border-accent"
+              className="rounded-lg border border-line px-4 py-2 hover:border-fg/60"
             >
               ← Önceki
             </Link>
@@ -214,7 +214,7 @@ async function Results({ searchParams }: { searchParams: SP }) {
               href={href(f, { sayfa: f.sayfa + 1 })}
               prefetch={false}
               rel="nofollow"
-              className="rounded-lg border border-line px-4 py-2 hover:border-accent"
+              className="rounded-lg border border-line px-4 py-2 hover:border-fg/60"
             >
               Sonraki →
             </Link>

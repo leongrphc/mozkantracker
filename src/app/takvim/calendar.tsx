@@ -26,7 +26,7 @@ export function Calendar() {
 
   if (empty) {
     return (
-      <div className="mt-8 rounded-2xl border border-dashed border-line p-10 text-center">
+      <div className="mt-8 rounded-md border border-dashed border-line p-10 text-center">
         <p className="text-lg">Takvim boş.</p>
         <p className="mt-1 text-sm text-muted">
           Dizileri &quot;İzliyorum&quot; ya da &quot;İzleyeceğim&quot; listene
@@ -46,7 +46,7 @@ export function Calendar() {
     return (
       <div className="mt-8 space-y-3">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-20 animate-pulse rounded-xl bg-surface-2" />
+          <div key={i} className="h-20 animate-pulse rounded-md bg-surface-2" />
         ))}
       </div>
     );
@@ -97,7 +97,7 @@ export function Calendar() {
                         <Link
                           href={episodeHref(item, n.season, n.episode)}
                           prefetch={false}
-                          className="flex items-center gap-3 rounded-xl border border-line bg-surface/60 p-2 pr-4 hover:border-accent"
+                          className="flex items-center gap-3 rounded-md border border-line bg-surface/60 p-2 pr-4 hover:border-fg/60"
                         >
                           <div className="relative aspect-[2/3] w-10 shrink-0 overflow-hidden rounded bg-surface-2">
                             {item.poster ? (

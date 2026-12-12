@@ -1516,7 +1516,7 @@ export function HlsPlayerModal({
       {/* Video alanı */}
       <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-black">
         {dragOver && (
-          <div className="pointer-events-none absolute inset-4 z-40 flex items-center justify-center rounded-2xl border-2 border-dashed border-accent bg-black/75 text-sm font-medium text-accent">
+          <div className="pointer-events-none absolute inset-4 z-40 flex items-center justify-center rounded-md border-2 border-dashed border-accent bg-black/75 text-sm font-medium text-accent">
             Altyazı eklemek için .srt veya .vtt dosyasını bırakın
           </div>
         )}
@@ -1529,7 +1529,7 @@ export function HlsPlayerModal({
         )}
 
         {error && (
-          <div className="mx-4 max-w-md rounded-2xl border border-danger/40 bg-surface p-6 text-center">
+          <div className="mx-4 max-w-md rounded-md border border-danger/40 bg-surface p-6 text-center">
             <AlertCircle className="mx-auto h-8 w-8 text-danger" />
             <p className="mt-3 text-sm text-fg">{error}</p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -1622,7 +1622,7 @@ export function HlsPlayerModal({
               if (videoRef.current) videoRef.current.currentTime = activeSkipSegment.end;
               flashOsd(activeSkipSegment.kind === "recap" ? "Özet Atlandı" : "Jenerik Atlandı");
             }}
-            className="absolute bottom-24 right-6 z-30 inline-flex items-center gap-1.5 rounded-xl border border-accent/60 bg-surface/95 px-4 py-2.5 text-xs font-semibold text-accent shadow-2xl backdrop-blur transition hover:bg-accent hover:text-accent-ink"
+            className="absolute bottom-24 right-6 z-30 inline-flex items-center gap-1.5 rounded-md border border-accent/60 bg-surface/95 px-4 py-2.5 text-xs font-semibold text-accent shadow-2xl backdrop-blur transition hover:bg-accent hover:text-accent-ink"
           >
             <SkipForward className="h-4 w-4" />
             {activeSkipSegment.kind === "recap" ? "Özeti Atla" : "Jeneriği Atla"}
@@ -1631,7 +1631,7 @@ export function HlsPlayerModal({
 
         {/* Sıradaki Bölüm (Auto-Next) */}
         {showNextBanner && nextEp && (
-          <div className="absolute bottom-24 right-6 z-30 flex items-center gap-3 rounded-2xl border border-accent/40 bg-surface/95 p-4 shadow-2xl backdrop-blur">
+          <div className="absolute bottom-24 right-6 z-30 flex items-center gap-3 rounded-md border border-accent/40 bg-surface/95 p-4 shadow-2xl backdrop-blur">
             <div>
               <p className="text-[11px] uppercase tracking-wider text-accent">
                 {autoNextSec !== null ? `${autoNextSec} sn sonra sıradaki bölüm` : "Sıradaki Bölüm"}
@@ -1647,7 +1647,7 @@ export function HlsPlayerModal({
                   outroDismissedRef.current = true;
                   setAutoNextSec(null);
                 }}
-                className="rounded-xl border border-line px-3 py-2 text-xs text-muted hover:text-fg"
+                className="rounded-md border border-line px-3 py-2 text-xs text-muted hover:text-fg"
               >
                 İptal
               </button>
@@ -1655,7 +1655,7 @@ export function HlsPlayerModal({
             <button
               type="button"
               onClick={goNextEpisode}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-ink hover:brightness-110"
+              className="inline-flex items-center gap-1.5 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-accent-ink hover:brightness-110"
             >
               <SkipForward className="h-4 w-4" /> Şimdi Geç
             </button>

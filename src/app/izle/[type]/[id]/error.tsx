@@ -28,7 +28,7 @@ export default function WatchError({
         </button>
         <Link
           href="/"
-          className="rounded-full border border-line px-5 py-2 text-sm hover:border-accent"
+          className="rounded-full border border-line px-5 py-2 text-sm hover:border-fg/60"
         >
           Ana sayfa
         </Link>

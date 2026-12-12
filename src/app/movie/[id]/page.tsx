@@ -93,7 +93,7 @@ async function Movie({ params }: { params: Params }) {
           m.vote_count > 0 && `★ ${m.vote_average.toFixed(1)} (${m.vote_count} oy)`,
         ]}
       >
-        <p className="mt-4 max-w-2xl leading-relaxed text-fg/90">
+        <p className="mt-4 max-w-2xl text-base leading-snug text-fg/90 drop-shadow sm:text-lg">
           {m.overview || "Türkçe özet bulunmuyor."}
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-3">

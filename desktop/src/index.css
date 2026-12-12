@@ -1,6 +1,31 @@
 @import "tailwindcss";
 
+/* Arayüz tasarımı: <html data-design="cinema|classic"> (bkz. lib/theme.ts) */
+@custom-variant classic (&:where(html[data-design="classic"], html[data-design="classic"] *));
+
+/* Varsayılan "Sinema" teması: #141414 zemin, kırmızı vurgu */
 :root {
+  --bg: #141414;
+  --surface: #181818;
+  --surface-2: #2a2a2a;
+  --line: #333333;
+  --fg: #ffffff;
+  --muted: #a3a3a3;
+  --accent: #e50914;
+  --accent-ink: #ffffff;
+  --good: #46d369;
+  --danger: #e87c03;
+  --gutter: clamp(1.25rem, 4vw, 3.75rem);
+  --display-font: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+/* Klasik tasarım: serif başlıklar, yumuşak köşeler, ortalanmış 6xl kapsayıcı */
+html[data-design="classic"] {
+  --display-font: "Instrument Serif", Georgia, serif;
+  --radius-md: 0.75rem;
+}
+
+html[data-theme="gold"] {
   --bg: #0d0c0b;
   --surface: #171512;
   --surface-2: #211e1a;
@@ -62,7 +87,7 @@ html[data-density="compact"] .media-card-title {
   --color-good: var(--good);
   --color-danger: var(--danger);
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
-  --font-display: "Instrument Serif", Georgia, serif;
+  --font-display: var(--display-font);
 }
 
 html {
@@ -92,4 +117,64 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #464037;
+}
+
+/* Sinema: başlıklar kalın, sıkı sans */
+html:not([data-design="classic"]) .font-display {
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+@utility px-gutter {
+  padding-inline: var(--gutter);
+}
+html[data-design="classic"] .px-gutter {
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: 1.5rem;
+}
+
+.scroll-row {
+  scrollbar-width: none;
+}
+.scroll-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* İlk 10 rafındaki büyük, içi boş rakamlar */
+.rank-number {
+  font-weight: 900;
+  line-height: 0.8;
+  letter-spacing: -0.08em;
+  color: var(--bg);
+  -webkit-text-stroke: 3px #595959;
+  paint-order: stroke fill;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Tauri: yerel başlık çubuğu kapalı, sağ üstte 3 × 46px pencere düğmesi var */
+html[data-tauri] .tauri-inset {
+  padding-right: calc(var(--gutter) + 138px);
+}
+html[data-tauri][data-design="classic"] .tauri-inset {
+  padding-right: calc(1.5rem + 138px);
 }

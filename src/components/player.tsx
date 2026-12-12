@@ -373,7 +373,7 @@ export function Player({
         className={
           i === active
             ? "rounded-full bg-accent px-3 py-1.5 font-medium text-accent-ink"
-            : "rounded-full border border-line bg-surface px-3 py-1.5 text-muted hover:border-accent hover:text-fg"
+            : "rounded-full border border-line bg-surface px-3 py-1.5 text-muted hover:border-fg/60 hover:text-fg"
         }
       >
         {s.ads ? "⚠ " : ""}
@@ -389,12 +389,12 @@ export function Player({
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
+    <div className="px-gutter py-6 sm:py-8">
       <Link href={backHref} prefetch={false} className="text-sm text-muted hover:text-accent">
         ← Geri
       </Link>
 
-      <div className="relative mt-3 aspect-video w-full overflow-hidden rounded-2xl border border-line bg-black">
+      <div className="relative mt-3 aspect-video w-full overflow-hidden rounded-md border border-line bg-black">
         <iframe
           key={`${source.id}-${retry}`}
           ref={frame}
@@ -441,7 +441,7 @@ export function Player({
                   key={s.id}
                   type="button"
                   onClick={() => switchTo(i)}
-                  className="rounded-full border border-line bg-surface px-4 py-2 text-sm hover:border-accent"
+                  className="rounded-full border border-line bg-surface px-4 py-2 text-sm hover:border-fg/60"
                 >
                   {s.name}
                 </button>
@@ -452,7 +452,7 @@ export function Player({
                   type="button"
                   onClick={() => switchTo(i)}
                   title="Reklam açabilir"
-                  className="rounded-full border border-line bg-surface px-4 py-2 text-sm text-muted hover:border-accent hover:text-fg"
+                  className="rounded-full border border-line bg-surface px-4 py-2 text-sm text-muted hover:border-fg/60 hover:text-fg"
                 >
                   ⚠ {s.name}
                 </button>
@@ -498,7 +498,7 @@ export function Player({
                   <button
                     type="button"
                     onClick={() => setAutoNextCanceled(true)}
-                    className="rounded-full border border-line px-5 py-2 text-sm hover:border-accent"
+                    className="rounded-full border border-line px-5 py-2 text-sm hover:border-fg/60"
                   >
                     İptal
                   </button>
@@ -582,7 +582,7 @@ export function Player({
             <Link
               href={nextHref}
               prefetch={false}
-              className="rounded-full border border-line bg-surface px-4 py-2 text-sm hover:border-accent"
+              className="rounded-full border border-line bg-surface px-4 py-2 text-sm hover:border-fg/60"
             >
               {nextLabel} →
             </Link>

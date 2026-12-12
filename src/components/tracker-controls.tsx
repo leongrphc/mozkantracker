@@ -31,8 +31,8 @@ export function StatusPicker({ card }: { card: Card }) {
             }
             className={
               active
-                ? "rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-ink"
-                : "rounded-full border border-line bg-surface px-4 py-2 text-sm hover:border-accent"
+                ? "rounded bg-fg/90 px-4 py-2.5 text-sm font-bold text-black transition hover:bg-fg classic:rounded-full classic:bg-accent classic:py-2 classic:font-medium classic:text-accent-ink classic:hover:bg-accent"
+                : "rounded bg-[rgba(109,109,110,0.7)] px-4 py-2.5 text-sm font-semibold text-fg transition hover:bg-[rgba(109,109,110,0.45)] classic:rounded-full classic:border classic:border-line classic:bg-surface classic:py-2 classic:font-normal classic:hover:border-accent classic:hover:bg-surface"
             }
           >
             {active ? "✓ " : "+ "}
@@ -118,7 +118,7 @@ export function EpisodeToggle({
       className={
         on
           ? "flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-good text-bg"
-          : "flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line text-muted hover:border-good hover:text-good"
+          : "flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-fg/40 text-fg/70 transition hover:border-fg hover:text-fg classic:border classic:border-line classic:text-muted classic:hover:border-good classic:hover:text-good"
       }
     >
       ✓
@@ -144,7 +144,7 @@ export function SeasonMarkAll({
     <button
       type="button"
       onClick={() => setEpisodes(card, keys, !all)}
-      className="rounded-full border border-line bg-surface px-4 py-2 text-sm hover:border-good"
+      className="rounded bg-[rgba(109,109,110,0.7)] px-4 py-2 text-sm font-semibold transition hover:bg-[rgba(109,109,110,0.45)] classic:rounded-full classic:border classic:border-line classic:bg-surface classic:font-normal classic:hover:border-good classic:hover:bg-surface"
     >
       {all ? "Sezonu izlenmedi yap" : "Tüm sezonu izledim"}
     </button>

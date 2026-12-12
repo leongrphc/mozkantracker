@@ -1,6 +1,33 @@
 @import "tailwindcss";
+/* Masaüstü uygulaması kendi Tailwind derlemesini kullanır; Rust çıktısı (target/) kilitli olabilir */
+@source not "../../desktop";
 
+/*
+ * İki arayüz tasarımı: "cinema" (varsayılan) ve "classic" (eski altın tema).
+ * Seçim <html data-design="..."> ile yapılır; bkz. src/lib/design.ts
+ */
+@custom-variant classic (&:where(html[data-design="classic"], html[data-design="classic"] *));
+@custom-variant cinema (&:where(html:not([data-design="classic"]), html:not([data-design="classic"]) *));
+
+/*
+ * Sinema tarzı karanlık tema: saf siyaha yakın zemin, kırmızı vurgu,
+ * kalın sans başlıklar, tam genişlikte yatay raflar.
+ */
 :root {
+  --bg: #141414;
+  --surface: #181818;
+  --surface-2: #2a2a2a;
+  --line: #333333;
+  --fg: #ffffff;
+  --muted: #a3a3a3;
+  --accent: #e50914;
+  --accent-ink: #ffffff;
+  --good: #46d369;
+  --gutter: clamp(1rem, 4vw, 3.75rem);
+  --display-font: var(--font-geist-sans);
+}
+
+html[data-design="classic"] {
   --bg: #0d0c0b;
   --surface: #171512;
   --surface-2: #211e1a;
@@ -10,6 +37,9 @@
   --accent: #f2b544;
   --accent-ink: #1a1306;
   --good: #7cc58a;
+  --gutter: 1rem;
+  --display-font: var(--font-instrument), Georgia, serif;
+  --radius-md: 0.75rem;
 }
 
 @theme inline {
@@ -23,7 +53,7 @@
   --color-accent-ink: var(--accent-ink);
   --color-good: var(--good);
   --font-sans: var(--font-geist-sans);
-  --font-display: var(--font-display);
+  --font-display: var(--display-font);
 }
 
 html {
@@ -36,17 +66,52 @@ body {
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
 
+/* Sinema: başlıklar serif yerine sıkı, kalın sans */
+html:not([data-design="classic"]) .font-display {
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+/* Bir tasarıma özel bloklar: etkin olan kutusuz akar, diğeri gizlenir */
+[data-only] {
+  display: contents;
+}
+html[data-design="classic"] [data-only="cinema"],
+html:not([data-design="classic"]) [data-only="classic"] {
+  display: none !important;
+}
+
 ::selection {
   background: var(--accent);
   color: var(--accent-ink);
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--fg);
   outline-offset: 2px;
 }
+html[data-design="classic"] :focus-visible {
+  outline-color: var(--accent);
+}
 
-.scroll-row {
+/* Sayfa kenar boşluğu: raflar ve başlıklar aynı hizada */
+@utility px-gutter {
+  padding-inline: var(--gutter);
+}
+/* Klasik: ortak sayfalarda eski ortalanmış 6xl kapsayıcı */
+html[data-design="classic"] .px-gutter {
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+html:not([data-design="classic"]) .scroll-row {
+  scrollbar-width: none;
+}
+html:not([data-design="classic"]) .scroll-row::-webkit-scrollbar {
+  display: none;
+}
+html[data-design="classic"] .scroll-row {
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
@@ -54,5 +119,28 @@ body {
 input:focus-visible,
 select:focus-visible {
   outline: none;
+  border-color: var(--fg);
+}
+html[data-design="classic"] input:focus-visible,
+html[data-design="classic"] select:focus-visible {
   border-color: var(--accent);
+}
+
+/* İlk 10 rafındaki büyük, içi boş rakamlar */
+.rank-number {
+  font-weight: 900;
+  line-height: 0.8;
+  letter-spacing: -0.08em;
+  color: var(--bg);
+  -webkit-text-stroke: 3px #595959;
+  paint-order: stroke fill;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

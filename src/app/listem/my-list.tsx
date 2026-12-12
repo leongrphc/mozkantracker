@@ -47,7 +47,7 @@ function Stats() {
   return (
     <dl className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
       {tiles.map((t) => (
-        <div key={t.label} className="rounded-xl border border-line bg-surface/60 p-4">
+        <div key={t.label} className="rounded-md border border-line bg-surface/60 p-4">
           <dt className="text-xs text-muted">{t.label}</dt>
           <dd className="mt-1 font-display text-3xl tabular-nums">{t.value}</dd>
         </div>
@@ -128,7 +128,7 @@ export function MyList() {
       </div>
 
       {shown.length === 0 ? (
-        <div className="mt-8 rounded-2xl border border-dashed border-line p-10 text-center">
+        <div className="mt-8 rounded-md border border-dashed border-line p-10 text-center">
           <p className="text-lg">Burada henüz bir şey yok.</p>
           <p className="mt-1 text-sm text-muted">
             Bir dizi ya da film aç, &quot;İzleyeceğim&quot; veya
@@ -181,14 +181,14 @@ export function MyList() {
         <button
           type="button"
           onClick={download}
-          className="rounded-lg border border-line px-4 py-2 hover:border-accent"
+          className="rounded-lg border border-line px-4 py-2 hover:border-fg/60"
         >
           Yedeği indir (JSON)
         </button>
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          className="rounded-lg border border-line px-4 py-2 hover:border-accent"
+          className="rounded-lg border border-line px-4 py-2 hover:border-fg/60"
         >
           Yedekten geri yükle
         </button>

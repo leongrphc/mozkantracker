@@ -49,10 +49,10 @@ export function DiscoverView({
   const t = useT();
   const density = useCardDensity();
   return (
-    <div className="mx-auto max-w-6xl px-6 py-6">
+    <div className="px-gutter py-6">
       <h1 className="font-display text-4xl text-fg">{t.discoverTitle}</h1>
       {!tmdbReady ? (
-        <div className="mt-6 rounded-2xl border border-line bg-surface p-6 text-sm text-muted">
+        <div className="mt-6 rounded-md border border-line bg-surface p-6 text-sm text-muted">
           Keşfet ve Türkiye platform filtreleri için{" "}
           <button
             type="button"
@@ -66,7 +66,7 @@ export function DiscoverView({
       ) : (
         <>
           <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            <div className="flex rounded-xl border border-line bg-surface p-1">
+            <div className="flex rounded-md border border-line bg-surface p-1">
               {(["movie", "tv"] as TmdbMediaType[]).map((typeOpt) => (
                 <button
                   key={typeOpt}
@@ -88,7 +88,7 @@ export function DiscoverView({
               onChange={(e) =>
                 onChangeProvider(e.target.value ? Number(e.target.value) : undefined)
               }
-              className="rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg"
+              className="rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg"
             >
               <option value="">{t.allPlatforms}</option>
               {TURKEY_PLATFORMS.map((p) => (
@@ -103,7 +103,7 @@ export function DiscoverView({
               onChange={(e) =>
                 onChangeGenre(e.target.value ? Number(e.target.value) : undefined)
               }
-              className="rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg"
+              className="rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg"
             >
               <option value="">{t.allGenres}</option>
               {TMDB_GENRES.map((g) => (
@@ -116,7 +116,7 @@ export function DiscoverView({
             <select
               value={discSort}
               onChange={(e) => onChangeSort(e.target.value)}
-              className="rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg"
+              className="rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg"
             >
               <option value="popularity.desc">{t.sortPopular}</option>
               <option value="vote_average.desc">{t.sortTop}</option>
@@ -145,7 +145,7 @@ export function DiscoverView({
                     type="button"
                     onClick={onLoadMore}
                     disabled={loadingMore}
-                    className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-6 py-2.5 text-xs font-medium text-fg transition hover:border-accent disabled:opacity-60"
+                    className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-6 py-2.5 text-xs font-medium text-fg transition hover:border-accent disabled:opacity-60"
                   >
                     {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                     {t.loadMore} ({discPage + 1})

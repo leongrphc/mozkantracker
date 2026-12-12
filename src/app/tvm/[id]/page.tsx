@@ -105,7 +105,7 @@ async function Show({ params }: { params: Params }) {
           s.rating.average ? `★ ${s.rating.average.toFixed(1)}` : null,
         ]}
       >
-        <p className="mt-4 max-w-2xl leading-relaxed text-fg/90">
+        <p className="mt-4 max-w-2xl text-base leading-snug text-fg/90 drop-shadow sm:text-lg">
           {stripHtml(s.summary) || "Özet bulunmuyor."}
         </p>
         <p className="mt-2 text-xs text-muted">
@@ -176,7 +176,7 @@ async function Show({ params }: { params: Params }) {
       />
 
       <Section title="Platform bilgisi">
-        <p className="rounded-2xl border border-line bg-surface/50 p-5 text-sm text-muted">
+        <p className="rounded-md border border-line bg-surface/50 p-5 text-sm text-muted">
           Türkiye platform bilgisi (Netflix, Prime, Disney+ vb.) için TMDB anahtarı
           ekle. Ayrıntılar README dosyasında.
         </p>

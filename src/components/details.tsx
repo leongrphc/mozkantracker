@@ -1,7 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { PosterCard, type PosterCardData } from "@/components/poster-card";
+import type { ComponentProps, ReactNode } from "react";
+import * as Classic from "@/components/classic/details";
+import { Design } from "@/components/design";
+import { PlayIcon } from "@/components/billboard";
+import { MediaRow } from "@/components/media-row";
+import { LandscapeCard, type PosterCardData } from "@/components/poster-card";
 import { SeasonCount } from "@/components/tracker-controls";
 import {
   img,
@@ -28,8 +32,8 @@ export interface NormalizedSeason {
   href: string;
 }
 
-/** backdrop ve poster tam URL olarak verilir (TMDB ya da TVmaze). */
-export function DetailHero({
+/** backdrop ve poster tam URL olarak verilir (TMDB ya da TVmaze); backdrop yoksa afiş bulanık zemin olur. */
+function CinemaDetailHero({
   backdrop,
   poster,
   title,
@@ -47,47 +51,47 @@ export function DetailHero({
   children?: ReactNode;
 }) {
   return (
-    <section className="relative isolate overflow-hidden border-b border-line">
-      {backdrop ? (
+    <section className="relative isolate -mt-16 flex min-h-[70vh] items-end overflow-hidden sm:min-h-[min(56.25vw,88vh)]">
+      {backdrop || poster ? (
         <Image
-          src={backdrop}
+          src={(backdrop ?? poster)!}
           alt=""
           fill
           priority
           sizes="100vw"
-          className="-z-10 object-cover opacity-30"
+          className={`-z-20 object-cover object-[center_20%] ${backdrop ? "" : "scale-110 blur-2xl"}`}
         />
-      ) : null}
-      <div className="absolute inset-0 -z-10 bg-gradient-to-t from-bg via-bg/80 to-bg/30" />
-      <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 sm:flex-row sm:items-end sm:py-16">
-        <div className="relative mx-auto aspect-[2/3] w-44 shrink-0 overflow-hidden rounded-xl border border-line bg-surface-2 shadow-2xl sm:mx-0 sm:w-60">
-          {poster ? (
-            <Image
-              src={poster}
-              alt={`${title} afişi`}
-              fill
-              priority
-              sizes="240px"
-              className="object-cover"
-            />
-          ) : null}
-        </div>
-        <div className="min-w-0 flex-1">
-          <h1 className="font-display text-4xl leading-tight tracking-tight sm:text-6xl">
+      ) : (
+        <div className="absolute inset-0 -z-20 bg-surface" />
+      )}
+      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black/90 via-black/55 to-black/10" />
+      <div className="absolute inset-x-0 bottom-0 -z-10 h-1/2 bg-gradient-to-t from-bg via-bg/70 to-transparent" />
+      <div className="px-gutter flex w-full flex-col gap-6 pb-10 pt-28 sm:flex-row sm:items-end sm:gap-10 sm:pb-16">
+        <div className="min-w-0 max-w-3xl flex-1">
+          <h1 className="text-4xl font-black leading-[0.95] tracking-tight drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)] sm:text-6xl">
             {title}
           </h1>
           {originalTitle && originalTitle !== title ? (
-            <p className="mt-1 text-muted">{originalTitle}</p>
+            <p className="mt-2 text-fg/60">{originalTitle}</p>
           ) : null}
-          <p className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted">
+          <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-fg/80">
             {meta.filter(Boolean).map((m, i) => (
-              <span key={i} className="after:ml-3 after:content-['·'] last:after:content-none">
+              <span
+                key={i}
+                className={
+                  typeof m === "string" && m.startsWith("★")
+                    ? "font-bold text-good"
+                    : i === 0
+                      ? "rounded-sm border border-fg/50 px-1.5 text-xs leading-5"
+                      : ""
+                }
+              >
                 {m}
               </span>
             ))}
           </p>
           {tagline ? (
-            <p className="mt-4 font-display text-xl italic text-accent">
+            <p className="mt-4 text-lg font-semibold italic text-fg/90">
               {tagline}
             </p>
           ) : null}
@@ -98,7 +102,7 @@ export function DetailHero({
   );
 }
 
-export function PlayLink({
+function CinemaPlayLink({
   href,
   children = "İzle",
 }: {
@@ -109,15 +113,15 @@ export function PlayLink({
     <Link
       href={href}
       prefetch={false}
-      className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink hover:brightness-110"
+      className="inline-flex items-center gap-2 rounded bg-fg px-6 py-2.5 text-base font-bold text-black transition hover:bg-fg/75 sm:px-8 sm:text-lg"
     >
-      <span aria-hidden="true">▶</span>
+      <PlayIcon />
       {children}
     </Link>
   );
 }
 
-export function Section({
+function CinemaSection({
   title,
   children,
   aside,
@@ -127,9 +131,9 @@ export function Section({
   aside?: ReactNode;
 }) {
   return (
-    <section className="mx-auto max-w-6xl px-4 py-8">
+    <section className="px-gutter py-6 sm:py-8">
       <div className="mb-4 flex items-baseline justify-between gap-4">
-        <h2 className="font-display text-3xl">{title}</h2>
+        <h2 className="text-lg font-bold sm:text-xl lg:text-2xl">{title}</h2>
         {aside}
       </div>
       {children}
@@ -149,14 +153,14 @@ function ProviderRow({ label, items }: { label: string; items?: Provider[] }) {
         {sorted.map((p) => (
           <li
             key={p.provider_id}
-            className="flex items-center gap-2 rounded-xl border border-line bg-surface py-1.5 pl-1.5 pr-3"
+            className="flex items-center gap-2 rounded-md bg-surface-2/70 py-1.5 pl-1.5 pr-3 ring-1 ring-white/5"
           >
             <Image
               src={img(p.logo_path, "w92")!}
               alt=""
               width={32}
               height={32}
-              className="rounded-lg"
+              className="rounded"
             />
             <span className="text-sm">{p.provider_name}</span>
           </li>
@@ -166,7 +170,7 @@ function ProviderRow({ label, items }: { label: string; items?: Provider[] }) {
   );
 }
 
-export function WhereToWatch({
+function CinemaWhereToWatch({
   providers,
   title,
 }: {
@@ -182,12 +186,12 @@ export function WhereToWatch({
       providers.buy?.length);
 
   return (
-    <Section
+    <CinemaSection
       title="Nerede izlenir?"
       aside={<span className="text-xs text-muted">Türkiye · JustWatch verisi</span>}
     >
       {has ? (
-        <div className="space-y-5 rounded-2xl border border-line bg-surface/50 p-5">
+        <div className="max-w-4xl space-y-5 rounded-md bg-surface p-5">
           <ProviderRow label="Abonelikle" items={providers.flatrate} />
           <ProviderRow label="Ücretsiz" items={providers.free} />
           <ProviderRow label="Reklamlı ücretsiz" items={providers.ads} />
@@ -198,14 +202,14 @@ export function WhereToWatch({
               href={providers.link}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-medium text-accent-ink hover:brightness-110"
+              className="inline-flex items-center gap-2 rounded bg-accent px-5 py-2.5 text-sm font-bold text-accent-ink transition hover:bg-[#f6121d]"
             >
               Platform bağlantılarını aç ↗
             </a>
           ) : null}
         </div>
       ) : (
-        <div className="rounded-2xl border border-line bg-surface/50 p-5 text-sm text-muted">
+        <div className="max-w-4xl rounded-md bg-surface p-5 text-sm text-muted">
           <p>
             Şu an Türkiye&apos;de yasal bir platformda bulunamadı. Sinemada
             gösterimde olabilir ya da henüz yayına girmemiş olabilir.
@@ -214,21 +218,21 @@ export function WhereToWatch({
             href={`https://www.justwatch.com/tr/arama?q=${encodeURIComponent(title)}`}
             target="_blank"
             rel="noreferrer"
-            className="mt-3 inline-block text-accent underline"
+            className="mt-3 inline-block font-semibold text-fg underline"
           >
             JustWatch&apos;ta ara ↗
           </a>
         </div>
       )}
-    </Section>
+    </CinemaSection>
   );
 }
 
-export function Trailer({ video }: { video: Video | null }) {
+function CinemaTrailer({ video }: { video: Video | null }) {
   if (!video) return null;
   return (
-    <Section title="Fragman">
-      <div className="aspect-video overflow-hidden rounded-2xl border border-line bg-surface">
+    <CinemaSection title="Fragman">
+      <div className="aspect-video max-w-5xl overflow-hidden rounded-md bg-black shadow-2xl">
         <iframe
           src={`https://www.youtube-nocookie.com/embed/${video.key}?rel=0`}
           title={video.name}
@@ -238,33 +242,33 @@ export function Trailer({ video }: { video: Video | null }) {
           className="h-full w-full"
         />
       </div>
-    </Section>
+    </CinemaSection>
   );
 }
 
-export function CastRow({ cast }: { cast: NormalizedCast[] }) {
+function CinemaCastRow({ cast }: { cast: NormalizedCast[] }) {
   const list = cast.slice(0, 15);
   if (!list.length) return null;
   return (
-    <Section title="Oyuncular">
-      <ul className="scroll-row -mx-4 flex gap-4 overflow-x-auto px-4 pb-2">
+    <CinemaSection title="Oyuncular">
+      <ul className="scroll-row -mx-[var(--gutter)] flex gap-3 overflow-x-auto px-gutter pb-2">
         {list.map((c) => (
-          <li key={c.key} className="w-28 shrink-0">
-            <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-line bg-surface-2">
+          <li key={c.key} className="w-24 shrink-0 text-center sm:w-28">
+            <div className="relative mx-auto aspect-square w-full overflow-hidden rounded-full bg-surface-2 ring-1 ring-white/10">
               {c.photo ? (
                 <Image src={c.photo} alt="" fill sizes="112px" className="object-cover" />
               ) : null}
             </div>
             <p className="mt-2 text-sm font-medium leading-tight">{c.name}</p>
-            <p className="text-xs text-muted">{c.character}</p>
+            <p className="line-clamp-2 text-xs text-muted">{c.character}</p>
           </li>
         ))}
       </ul>
-    </Section>
+    </CinemaSection>
   );
 }
 
-export function SeasonGrid({
+function CinemaSeasonGrid({
   card,
   seasons,
 }: {
@@ -273,22 +277,22 @@ export function SeasonGrid({
 }) {
   if (!seasons.length) return null;
   return (
-    <Section title="Sezonlar">
+    <CinemaSection title="Sezonlar">
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {seasons.map((s) => (
           <li key={s.key}>
             <Link
               href={s.href}
               prefetch={false}
-              className="flex gap-4 rounded-xl border border-line bg-surface/60 p-3 hover:border-accent"
+              className="flex gap-4 rounded-md bg-surface p-3 ring-1 ring-white/5 transition hover:bg-surface-2 hover:ring-white/25"
             >
-              <div className="relative aspect-[2/3] w-16 shrink-0 overflow-hidden rounded-lg bg-surface-2">
+              <div className="relative aspect-[2/3] w-16 shrink-0 overflow-hidden rounded bg-surface-2">
                 {s.poster ? (
                   <Image src={s.poster} alt="" fill sizes="64px" className="object-cover" />
                 ) : null}
               </div>
               <div className="min-w-0 py-1">
-                <p className="font-medium">{s.name}</p>
+                <p className="font-bold">{s.name}</p>
                 <p className="text-sm text-muted">
                   {s.episodeCount} bölüm
                   {s.year ? ` · ${s.year}` : ""}
@@ -301,11 +305,11 @@ export function SeasonGrid({
           </li>
         ))}
       </ul>
-    </Section>
+    </CinemaSection>
   );
 }
 
-export function NextEpisodes({
+function CinemaNextEpisodes({
   items,
 }: {
   items: { label: string; href: string; code: string; name: string; date: string }[];
@@ -318,11 +322,11 @@ export function NextEpisodes({
           key={i.label}
           href={i.href}
           prefetch={false}
-          className="block rounded-xl border border-line bg-surface/70 px-4 py-3 hover:border-accent"
+          className="block rounded-md bg-black/50 px-4 py-3 ring-1 ring-white/15 backdrop-blur transition hover:bg-black/70 hover:ring-white/40"
         >
-          <p className="text-xs uppercase tracking-wider text-muted">{i.label}</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-fg/60">{i.label}</p>
           <p className="mt-0.5 text-sm">
-            <span className="font-medium text-accent">{i.code}</span> {i.name} ·{" "}
+            <span className="font-bold text-fg">{i.code}</span> {i.name} ·{" "}
             <span className="text-muted">{i.date}</span>
           </p>
         </Link>
@@ -331,7 +335,7 @@ export function NextEpisodes({
   );
 }
 
-export function CardRow({
+function CinemaCardRow({
   title,
   items,
 }: {
@@ -340,27 +344,65 @@ export function CardRow({
 }) {
   if (!items.length) return null;
   return (
-    <Section title={title}>
-      <ul className="scroll-row -mx-4 flex gap-4 overflow-x-auto px-4 pb-2">
-        {items.map((i) => (
-          <li key={`${i.type}-${i.id}`} className="w-36 shrink-0 sm:w-40">
-            <PosterCard item={i} />
-          </li>
-        ))}
-      </ul>
-    </Section>
+    <MediaRow title={title}>
+      {items.map((i) => (
+        <LandscapeCard key={`${i.type}-${i.id}`} item={i} />
+      ))}
+    </MediaRow>
   );
 }
 
-export function DetailSkeleton() {
+function CinemaDetailSkeleton() {
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-16 sm:flex-row sm:items-end">
-      <div className="mx-auto aspect-[2/3] w-44 animate-pulse rounded-xl bg-surface-2 sm:mx-0 sm:w-60" />
-      <div className="flex-1 space-y-3">
-        <div className="h-12 w-2/3 animate-pulse rounded bg-surface-2" />
-        <div className="h-4 w-1/3 animate-pulse rounded bg-surface-2" />
-        <div className="h-20 w-full animate-pulse rounded bg-surface-2" />
+    <div className="-mt-16 flex min-h-[70vh] items-end bg-surface">
+      <div className="px-gutter w-full space-y-4 pb-16">
+        <div className="h-14 w-2/3 max-w-xl animate-pulse rounded bg-surface-2" />
+        <div className="h-4 w-1/3 max-w-xs animate-pulse rounded bg-surface-2" />
+        <div className="h-20 w-full max-w-2xl animate-pulse rounded bg-surface-2" />
+        <div className="h-12 w-40 animate-pulse rounded bg-surface-2" />
       </div>
     </div>
   );
+}
+
+/* ---------- tasarıma göre seçilen ortak bileşenler ---------- */
+
+export function DetailHero(props: ComponentProps<typeof CinemaDetailHero>) {
+  return <Design cinema={<CinemaDetailHero {...props} />} classic={<Classic.DetailHero {...props} />} />;
+}
+
+export function PlayLink(props: ComponentProps<typeof CinemaPlayLink>) {
+  return <Design cinema={<CinemaPlayLink {...props} />} classic={<Classic.PlayLink {...props} />} />;
+}
+
+export function Section(props: ComponentProps<typeof CinemaSection>) {
+  return <Design cinema={<CinemaSection {...props} />} classic={<Classic.Section {...props} />} />;
+}
+
+export function WhereToWatch(props: ComponentProps<typeof CinemaWhereToWatch>) {
+  return <Design cinema={<CinemaWhereToWatch {...props} />} classic={<Classic.WhereToWatch {...props} />} />;
+}
+
+export function Trailer(props: ComponentProps<typeof CinemaTrailer>) {
+  return <Design cinema={<CinemaTrailer {...props} />} classic={<Classic.Trailer {...props} />} />;
+}
+
+export function CastRow(props: ComponentProps<typeof CinemaCastRow>) {
+  return <Design cinema={<CinemaCastRow {...props} />} classic={<Classic.CastRow {...props} />} />;
+}
+
+export function SeasonGrid(props: ComponentProps<typeof CinemaSeasonGrid>) {
+  return <Design cinema={<CinemaSeasonGrid {...props} />} classic={<Classic.SeasonGrid {...props} />} />;
+}
+
+export function NextEpisodes(props: ComponentProps<typeof CinemaNextEpisodes>) {
+  return <Design cinema={<CinemaNextEpisodes {...props} />} classic={<Classic.NextEpisodes {...props} />} />;
+}
+
+export function CardRow(props: ComponentProps<typeof CinemaCardRow>) {
+  return <Design cinema={<CinemaCardRow {...props} />} classic={<Classic.CardRow {...props} />} />;
+}
+
+export function DetailSkeleton() {
+  return <Design cinema={<CinemaDetailSkeleton />} classic={<Classic.DetailSkeleton />} />;
 }

@@ -31,7 +31,7 @@ export function StatsView({ onSelectMedia }: StatsViewProps) {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8 px-6 py-6">
+    <div className="px-gutter space-y-8  py-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-4xl text-fg">İzleme İstatistikleri & Wrapped</h1>
@@ -43,7 +43,7 @@ export function StatsView({ onSelectMedia }: StatsViewProps) {
         <button
           type="button"
           onClick={() => void copySummary()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/10 px-4 py-2 text-xs font-medium text-accent transition hover:bg-accent/20"
+          className="inline-flex items-center gap-1.5 rounded-md border border-accent/40 bg-accent/10 px-4 py-2 text-xs font-medium text-accent transition hover:bg-accent/20"
         >
           {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
           {copied ? "Özet Kopyalandı" : "Özeti Kopyala (Wrapped)"}
@@ -65,7 +65,7 @@ export function StatsView({ onSelectMedia }: StatsViewProps) {
         ].map(({ label, value, icon: Icon }) => (
           <div
             key={label}
-            className="rounded-2xl border border-line bg-surface p-4"
+            className="rounded-md border border-line bg-surface p-4"
           >
             <dt className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-muted">
               <Icon className="h-3.5 w-3.5 text-accent" /> {label}
@@ -76,14 +76,14 @@ export function StatsView({ onSelectMedia }: StatsViewProps) {
       </dl>
 
       {stats.totalTracked === 0 ? (
-        <div className="rounded-2xl border border-line bg-surface p-8 text-center text-sm text-muted">
+        <div className="rounded-md border border-line bg-surface p-8 text-center text-sm text-muted">
           Henüz takip ettiğin içerik yok. Film veya dizi ekleyip puanladıkça grafikler ve günlüğün burada oluşacak.
         </div>
       ) : (
         <>
           {/* Son 12 Ay Aktivite & Puan Dağılımı */}
           <div className="grid gap-6 lg:grid-cols-2">
-            <section className="rounded-2xl border border-line bg-surface p-5">
+            <section className="rounded-md border border-line bg-surface p-5">
               <h2 className="font-display text-2xl text-fg">Son 12 Ay Aktivitesi</h2>
               <p className="mt-0.5 text-xs text-muted">İzleme tarihine veya son güncellemeye göre</p>
               <div className="mt-6 flex h-40 items-end gap-2">
@@ -113,7 +113,7 @@ export function StatsView({ onSelectMedia }: StatsViewProps) {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-line bg-surface p-5">
+            <section className="rounded-md border border-line bg-surface p-5">
               <h2 className="font-display text-2xl text-fg">Puan Dağılımım</h2>
               <p className="mt-0.5 text-xs text-muted">1–10 arası kişisel puanların</p>
               <div className="mt-4 space-y-1.5">
@@ -135,13 +135,13 @@ export function StatsView({ onSelectMedia }: StatsViewProps) {
 
           {/* Favori Türler */}
           {stats.topGenres.length > 0 && (
-            <section className="rounded-2xl border border-line bg-surface p-5">
+            <section className="rounded-md border border-line bg-surface p-5">
               <h2 className="font-display text-2xl text-fg">En Çok İzlenen Türler</h2>
               <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {stats.topGenres.map((g) => (
                   <div
                     key={g.name}
-                    className="rounded-xl border border-line bg-surface-2/60 p-3"
+                    className="rounded-md border border-line bg-surface-2/60 p-3"
                   >
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-medium text-fg">{g.name}</span>
@@ -182,7 +182,7 @@ export function StatsView({ onSelectMedia }: StatsViewProps) {
               İzleme tarihi veya kişisel not eklediğin yapımlar
             </p>
             {stats.diaryEntries.length === 0 ? (
-              <p className="mt-3 rounded-xl border border-line bg-surface p-4 text-xs text-muted">
+              <p className="mt-3 rounded-md border border-line bg-surface p-4 text-xs text-muted">
                 Henüz günlük kaydın yok. Bir film/dizi detayında izleme tarihi veya not ekleyebilirsin.
               </p>
             ) : (
@@ -192,7 +192,7 @@ export function StatsView({ onSelectMedia }: StatsViewProps) {
                     key={itemKey(item.type, item.id)}
                     type="button"
                     onClick={() => onSelectMedia(cardFromTracked(item))}
-                    className="flex items-start gap-3 rounded-xl border border-line bg-surface p-3 text-left transition hover:border-accent/50"
+                    className="flex items-start gap-3 rounded-md border border-line bg-surface p-3 text-left transition hover:border-accent/50"
                   >
                     {item.poster && (
                       <img

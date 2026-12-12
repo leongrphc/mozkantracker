@@ -116,14 +116,14 @@ export function SearchBar({
   };
 
   return (
-    <div ref={wrapRef} className="relative flex-1 max-w-xl">
+    <div ref={wrapRef} className="relative w-52 2xl:w-72">
       <form
         onSubmit={(e) => {
           e.preventDefault();
           submit(value);
         }}
       >
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg/80" />
         <input
           ref={inputRef}
           value={value}
@@ -134,7 +134,7 @@ export function SearchBar({
             setOpen(true);
           }}
           placeholder={t.searchPlaceholder}
-          className="w-full rounded-xl border border-line bg-surface py-2 pl-10 pr-24 text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none"
+          className="w-full rounded-sm border border-fg/25 bg-black/60 py-1.5 pl-9 pr-8 text-sm text-fg placeholder:text-fg/50 transition focus:border-fg/80 focus:bg-black/85 focus:outline-none"
         />
         {value && (
           <button
@@ -144,21 +144,23 @@ export function SearchBar({
               setSuggestions([]);
               setActiveIdx(-1);
             }}
-            className="absolute right-14 top-1/2 -translate-y-1/2 text-xs text-muted hover:text-fg"
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-fg/60 hover:text-fg"
+            aria-label={t.clearBtn}
+            title={t.clearBtn}
           >
-            {t.clearBtn}
+            <X className="h-4 w-4" />
           </button>
         )}
         <button
           type="submit"
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-surface-2 px-3 py-1 text-xs font-medium text-fg hover:bg-accent hover:text-accent-ink"
+          className="sr-only"
         >
           {t.searchBtn}
         </button>
       </form>
 
       {dropdownVisible && (
-        <div className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
+        <div className="absolute right-0 top-full z-40 mt-2 w-[22rem] overflow-hidden rounded border border-line bg-black/95 shadow-2xl">
           {showingRecents ? (
             <div className="p-2">
               <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
@@ -219,8 +221,8 @@ export function SearchBar({
                     </p>
                   </div>
                   {s.rating ? (
-                    <span className="inline-flex items-center gap-1 text-xs text-accent">
-                      <Star className="h-3 w-3 fill-accent" />
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-good">
+                      <Star className="h-3 w-3 fill-good" />
                       {s.rating.toFixed(1)}
                     </span>
                   ) : null}

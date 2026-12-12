@@ -69,7 +69,7 @@ export function DownloadsView({ onPlay }: DownloadsViewProps) {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 px-6 py-6">
+    <div className="px-gutter space-y-6 py-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 font-display text-4xl text-fg">
@@ -80,7 +80,7 @@ export function DownloadsView({ onPlay }: DownloadsViewProps) {
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs text-fg">
+        <div className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-3.5 py-2 text-xs text-fg">
           <HardDrive className="h-3.5 w-3.5 text-accent" />
           <span>Toplam Kullanım:</span>
           <span className="font-mono font-semibold text-accent">{formatBytes(totalBytes)}</span>
@@ -88,7 +88,7 @@ export function DownloadsView({ onPlay }: DownloadsViewProps) {
       </div>
 
       {error && (
-        <p className="rounded-xl border border-danger/40 bg-danger/10 px-4 py-2.5 text-xs text-danger">
+        <p className="rounded-md border border-danger/40 bg-danger/10 px-4 py-2.5 text-xs text-danger">
           {error}
         </p>
       )}
@@ -98,7 +98,7 @@ export function DownloadsView({ onPlay }: DownloadsViewProps) {
           <Loader2 className="mx-auto h-7 w-7 animate-spin text-accent" />
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-line p-12 text-center text-sm text-muted">
+        <div className="rounded-md border border-dashed border-line p-12 text-center text-sm text-muted">
           Henüz çevrimdışı kaydedilmiş film veya bölüm yok.
         </div>
       ) : (
@@ -110,16 +110,16 @@ export function DownloadsView({ onPlay }: DownloadsViewProps) {
             return (
               <div
                 key={item.id}
-                className="flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-surface p-3.5"
+                className="flex flex-wrap items-center gap-4 rounded-md border border-line bg-surface p-3.5"
               >
                 {posterSrc ? (
                   <img
                     src={posterSrc}
                     alt={item.title}
-                    className="h-20 w-14 shrink-0 rounded-xl border border-line object-cover"
+                    className="h-20 w-14 shrink-0 rounded-md border border-line object-cover"
                   />
                 ) : (
-                  <div className="flex h-20 w-14 shrink-0 items-center justify-center rounded-xl border border-line bg-surface-2 text-muted">
+                  <div className="flex h-20 w-14 shrink-0 items-center justify-center rounded-md border border-line bg-surface-2 text-muted">
                     {item.mediaType === "tv" ? <Tv className="h-5 w-5" /> : <Film className="h-5 w-5" />}
                   </div>
                 )}
@@ -196,7 +196,7 @@ export function DownloadsView({ onPlay }: DownloadsViewProps) {
                           directSubLabel: item.subtitleLabel ?? undefined,
                         })
                       }
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink hover:brightness-110"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink hover:brightness-110"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" /> Çevrimdışı İzle
                     </button>
@@ -206,7 +206,7 @@ export function DownloadsView({ onPlay }: DownloadsViewProps) {
                     <button
                       type="button"
                       onClick={() => void desktopApi.offlineRetry(item.id).then(refresh)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-accent/50 bg-accent/15 px-3 py-2 text-xs font-semibold text-accent hover:bg-accent hover:text-accent-ink"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-accent/50 bg-accent/15 px-3 py-2 text-xs font-semibold text-accent hover:bg-accent hover:text-accent-ink"
                     >
                       <RotateCcw className="h-3.5 w-3.5" /> Tekrar Dene
                     </button>
@@ -216,7 +216,7 @@ export function DownloadsView({ onPlay }: DownloadsViewProps) {
                     <button
                       type="button"
                       onClick={() => void desktopApi.offlineCancel(item.id).then(refresh)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-line bg-surface-2 px-3 py-2 text-xs text-muted hover:text-danger"
+                      className="inline-flex items-center gap-1 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-muted hover:text-danger"
                     >
                       <X className="h-3.5 w-3.5" /> İptal
                     </button>
@@ -224,7 +224,7 @@ export function DownloadsView({ onPlay }: DownloadsViewProps) {
                     <button
                       type="button"
                       onClick={() => void desktopApi.offlineDelete(item.id).then(refresh)}
-                      className="rounded-xl border border-line bg-surface-2 p-2 text-muted hover:border-danger/50 hover:text-danger"
+                      className="rounded-md border border-line bg-surface-2 p-2 text-muted hover:border-danger/50 hover:text-danger"
                       title="İndirileni sil"
                     >
                       <Trash2 className="h-4 w-4" />

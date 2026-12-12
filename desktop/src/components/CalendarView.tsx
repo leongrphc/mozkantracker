@@ -84,7 +84,7 @@ export function CalendarView({ onSelectMedia }: CalendarViewProps) {
           <Loader2 className="mx-auto h-7 w-7 animate-spin text-accent" />
         </div>
       ) : entries.length === 0 ? (
-        <div className="mt-10 rounded-2xl border border-dashed border-line p-12 text-center text-sm text-muted">
+        <div className="mt-10 rounded-md border border-dashed border-line p-12 text-center text-sm text-muted">
           <Calendar className="mx-auto mb-3 h-8 w-8 text-muted/60" />
           {t.calendarEmpty}
         </div>
@@ -95,7 +95,7 @@ export function CalendarView({ onSelectMedia }: CalendarViewProps) {
               key={`${e.show.id}-${e.airDate}`}
               type="button"
               onClick={() => onSelectMedia(e.show)}
-              className="flex w-full items-center gap-4 rounded-xl border border-line bg-surface p-3 text-left transition hover:border-accent/50"
+              className="flex w-full items-center gap-4 rounded-md border border-line bg-surface p-3 text-left transition hover:border-accent/50"
             >
               {e.show.poster && (
                 <img

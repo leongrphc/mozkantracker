@@ -306,7 +306,7 @@ async function Watch({
 function Notice({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-2xl px-4 py-12">
-      <div className="rounded-2xl border border-line bg-surface/60 p-6">
+      <div className="rounded-md border border-line bg-surface/60 p-6">
         {children}
       </div>
     </div>
@@ -315,9 +315,9 @@ function Notice({ children }: { children: React.ReactNode }) {
 
 function PlayerSkeleton() {
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
+    <div className="px-gutter py-6 sm:py-8">
       <div className="h-4 w-16 animate-pulse rounded bg-surface-2" />
-      <div className="mt-3 aspect-video w-full animate-pulse rounded-2xl bg-surface-2" />
+      <div className="mt-3 aspect-video w-full animate-pulse rounded-md bg-surface-2" />
       <div className="mt-5 space-y-3">
         <div className="h-8 w-1/2 animate-pulse rounded bg-surface-2" />
         <div className="h-4 w-1/3 animate-pulse rounded bg-surface-2" />

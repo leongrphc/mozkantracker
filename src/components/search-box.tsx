@@ -6,15 +6,37 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import type { PosterCardData } from "@/components/poster-card";
 
+function SearchIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      aria-hidden="true"
+      className={className}
+    >
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="m15.5 15.5 5 5" />
+    </svg>
+  );
+}
+
+/**
+ * nav: gezinme çubuğunda ikona dönüşen, odaklanınca açılan kutu.
+ * page: sayfa içinde tam genişlikte büyük kutu.
+ */
 export function SearchBox({
   defaultValue,
-  compact = false,
+  variant = "page",
   autoFocus = false,
 }: {
   defaultValue?: string;
-  compact?: boolean;
+  variant?: "nav" | "page";
   autoFocus?: boolean;
 }) {
+  const nav = variant === "nav";
   const router = useRouter();
   const id = useId();
   const listId = `${id}-list`;
@@ -59,10 +81,14 @@ export function SearchBox({
   }
 
   return (
-    <div ref={boxRef} className="relative w-full">
+    <div ref={boxRef} className={nav ? "relative" : "relative w-full"}>
       <Form
         action="/search"
-        className="relative w-full"
+        className={
+          nav
+            ? "group relative flex h-9 items-center border border-transparent transition-colors focus-within:border-fg/80 focus-within:bg-black/80 has-[input:not(:placeholder-shown)]:border-fg/80 has-[input:not(:placeholder-shown)]:bg-black/80"
+            : "relative flex w-full items-center"
+        }
         role="search"
         onSubmit={(e) => {
           if (active >= 0 && shown[active]) {
@@ -73,8 +99,12 @@ export function SearchBox({
           }
         }}
       >
-        <label htmlFor={`${id}-q`} className="sr-only">
-          Dizi veya film ara
+        <label
+          htmlFor={`${id}-q`}
+          className={nav ? "flex h-full cursor-pointer items-center px-2" : "pointer-events-none absolute left-4 flex items-center text-muted"}
+        >
+          <SearchIcon className={nav ? "h-5 w-5" : "h-5 w-5"} />
+          <span className="sr-only">Dizi veya film ara</span>
         </label>
         <input
           id={`${id}-q`}
@@ -106,19 +136,19 @@ export function SearchBox({
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={active >= 0 ? `${id}-opt-${active}` : undefined}
-          placeholder="Dizi veya film adı yaz…"
+          placeholder={nav ? "Başlık, oyuncu, tür" : "Dizi veya film adı yaz…"}
           className={
-            compact
-              ? "w-full rounded-lg border border-line bg-surface py-2 pl-3 pr-20 text-sm placeholder:text-muted focus:border-accent focus:outline-none"
-              : "w-full rounded-2xl border border-line bg-surface py-4 pl-5 pr-28 text-lg placeholder:text-muted focus:border-accent focus:outline-none"
+            nav
+              ? "w-0 bg-transparent text-sm outline-none transition-[width] duration-300 placeholder:text-fg/60 focus:w-28 focus:pr-2 sm:focus:w-60 [&:not(:placeholder-shown)]:w-28 [&:not(:placeholder-shown)]:pr-2 sm:[&:not(:placeholder-shown)]:w-60 [&::-webkit-search-cancel-button]:hidden"
+              : "w-full rounded-md border border-fg/30 bg-black/70 py-4 pl-12 pr-28 text-lg placeholder:text-muted focus:border-fg focus:outline-none"
           }
         />
         <button
           type="submit"
           className={
-            compact
-              ? "absolute right-1 top-1 bottom-1 rounded-md bg-accent px-3 text-sm font-medium text-accent-ink hover:brightness-110"
-              : "absolute right-2 top-2 bottom-2 rounded-xl bg-accent px-5 font-medium text-accent-ink hover:brightness-110"
+            nav
+              ? "sr-only"
+              : "absolute right-2 top-2 bottom-2 rounded bg-accent px-6 font-semibold text-accent-ink transition hover:bg-[#f6121d]"
           }
         >
           Ara
@@ -129,7 +159,9 @@ export function SearchBox({
         <ul
           id={listId}
           role="listbox"
-          className="absolute inset-x-0 top-full z-40 mt-2 overflow-hidden rounded-xl border border-line bg-surface text-left shadow-2xl"
+          className={`absolute top-full z-40 mt-2 overflow-hidden rounded border border-line bg-black/95 text-left shadow-2xl ${
+            nav ? "right-0 w-[min(22rem,calc(100vw-2rem))]" : "inset-x-0"
+          }`}
         >
           {shown.map((item, i) => (
             <li
@@ -143,7 +175,7 @@ export function SearchBox({
                 go(item);
               }}
               className={`flex cursor-pointer items-center gap-3 px-3 py-2 ${
-                i === active ? "bg-surface-2" : ""
+                i === active ? "bg-white/10" : ""
               }`}
             >
               <div className="relative aspect-[2/3] w-8 shrink-0 overflow-hidden rounded bg-surface-2">
@@ -159,7 +191,7 @@ export function SearchBox({
                 </p>
               </div>
               {item.rating ? (
-                <span className="text-xs tabular-nums text-accent">
+                <span className="text-xs font-semibold tabular-nums text-good">
                   ★ {item.rating.toFixed(1)}
                 </span>
               ) : null}

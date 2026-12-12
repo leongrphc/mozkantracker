@@ -156,7 +156,7 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-6">
+    <div className="px-gutter py-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-4xl text-fg">{t.listTitle}</h1>
@@ -170,7 +170,7 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
             <button
               type="button"
               onClick={onOpenRoulette}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-xs font-semibold text-accent-ink hover:brightness-110"
+              className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-2 text-xs font-semibold text-accent-ink hover:brightness-110"
             >
               <Dices className="h-3.5 w-3.5" /> Ne İzlesem?
             </button>
@@ -178,21 +178,21 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
           <button
             type="button"
             onClick={() => setTransferOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-accent/40 bg-accent/10 px-3 py-2 text-xs font-medium text-accent hover:bg-accent/20"
+            className="inline-flex items-center gap-1.5 rounded-md border border-accent/40 bg-accent/10 px-3 py-2 text-xs font-medium text-accent hover:bg-accent/20"
           >
             <Wifi className="h-3.5 w-3.5" /> Wi-Fi ile Aktar
           </button>
           <button
             type="button"
             onClick={() => void handleExport()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-accent/50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-accent/50"
           >
             <Download className="h-3.5 w-3.5" /> JSON İndir
           </button>
           <button
             type="button"
             onClick={() => void handleExportCsv()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-accent/50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-accent/50"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" /> CSV İndir
           </button>
@@ -200,7 +200,7 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
             type="button"
             disabled={importingExternal}
             onClick={() => externalFileRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-accent/50 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-accent/50 disabled:opacity-50"
           >
             {importingExternal ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -212,7 +212,7 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
           <select
             value={importMode}
             onChange={(e) => setImportMode(e.target.value as "merge" | "replace")}
-            className="rounded-xl border border-line bg-surface px-2.5 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+            className="rounded-md border border-line bg-surface px-2.5 py-2 text-xs text-fg focus:border-accent focus:outline-none"
             title="Yedek yükleme modu"
           >
             <option value="merge">Birleştir</option>
@@ -221,7 +221,7 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-accent/50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-accent/50"
           >
             <Upload className="h-3.5 w-3.5" /> Yedek Yükle
           </button>
@@ -268,7 +268,7 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
           { label: "İzlenen Film", value: finishedMovies.length },
           { label: "Ekran Süresi", value: formatDuration(totalMinutes) },
         ].map((tile) => (
-          <div key={tile.label} className="rounded-xl border border-line bg-surface p-4">
+          <div key={tile.label} className="rounded-md border border-line bg-surface p-4">
             <dt className="text-xs text-muted">{tile.label}</dt>
             <dd className="mt-1 font-display text-3xl text-fg">{tile.value}</dd>
           </div>
@@ -355,11 +355,11 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               placeholder="Listemde ara…"
-              className="w-full rounded-xl border border-line bg-surface py-1.5 pl-8 pr-3 text-xs text-fg placeholder:text-muted focus:border-accent focus:outline-none"
+              className="w-full rounded-md border border-line bg-surface py-1.5 pl-8 pr-3 text-xs text-fg placeholder:text-muted focus:border-accent focus:outline-none"
             />
           </div>
 
-          <div className="flex rounded-xl border border-line bg-surface p-0.5 text-xs">
+          <div className="flex rounded-md border border-line bg-surface p-0.5 text-xs">
             {(
               [
                 ["all", "Tümü"],
@@ -383,7 +383,7 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-            className="rounded-xl border border-line bg-surface px-3 py-1.5 text-xs text-fg focus:border-accent focus:outline-none"
+            className="rounded-md border border-line bg-surface px-3 py-1.5 text-xs text-fg focus:border-accent focus:outline-none"
           >
             <option value="recent">Son Güncellenen</option>
             <option value="myRating">Kişisel Puanım</option>
@@ -394,7 +394,7 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
       )}
 
       {shown.length === 0 ? (
-        <div className="mt-12 rounded-2xl border border-dashed border-line p-12 text-center text-sm text-muted">
+        <div className="mt-12 rounded-md border border-dashed border-line p-12 text-center text-sm text-muted">
           Bu listede henüz içerik yok.
         </div>
       ) : (

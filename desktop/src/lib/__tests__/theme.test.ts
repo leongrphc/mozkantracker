@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  getAppDesign,
   getAppTheme,
   getCardDensity,
   mediaGridClass,
+  setAppDesign,
   setAppTheme,
   setCardDensity,
 } from "../theme";
@@ -40,8 +42,8 @@ describe("theme", () => {
     vi.unstubAllGlobals();
   });
 
-  it("defaults to gold theme and relaxed density", () => {
-    expect(getAppTheme()).toBe("gold");
+  it("defaults to cinema theme and relaxed density", () => {
+    expect(getAppTheme()).toBe("cinema");
     expect(getCardDensity()).toBe("relaxed");
   });
 
@@ -52,5 +54,20 @@ describe("theme", () => {
     expect(getCardDensity()).toBe("compact");
     expect(mediaGridClass("compact")).toContain("md:grid-cols-8");
     expect(mediaGridClass("relaxed")).toContain("md:grid-cols-6");
+  });
+
+  it("defaults to cinema design and pairs the default palette with each design", () => {
+    expect(getAppDesign()).toBe("cinema");
+    setAppDesign("classic");
+    expect(getAppDesign()).toBe("classic");
+    expect(getAppTheme()).toBe("gold");
+    setAppDesign("cinema");
+    expect(getAppTheme()).toBe("cinema");
+  });
+
+  it("keeps a custom palette when switching design", () => {
+    setAppTheme("nord");
+    setAppDesign("classic");
+    expect(getAppTheme()).toBe("nord");
   });
 });

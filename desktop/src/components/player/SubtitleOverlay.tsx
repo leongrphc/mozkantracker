@@ -59,7 +59,7 @@ export function SubtitleOverlay({
     >
       {secondaryText && (
         <div
-          className={`max-w-4xl whitespace-pre-line rounded-xl px-3.5 py-1 text-center font-medium leading-snug text-fg/80 ${SUBTITLE_BG_CLASS[bg]}`}
+          className={`max-w-4xl whitespace-pre-line rounded-md px-3.5 py-1 text-center font-medium leading-snug text-fg/80 ${SUBTITLE_BG_CLASS[bg]}`}
           style={{
             fontSize: `${Math.max(13, Math.round(px * 0.8))}px`,
             textShadow: OUTLINE_SHADOW[outline],
@@ -70,7 +70,7 @@ export function SubtitleOverlay({
       )}
       {text && (
         <div
-          className={`max-w-4xl whitespace-pre-line rounded-xl px-4 py-1.5 text-center font-medium leading-snug ${SUBTITLE_COLOR_CLASS[color]} ${SUBTITLE_BG_CLASS[bg]}`}
+          className={`max-w-4xl whitespace-pre-line rounded-md px-4 py-1.5 text-center font-medium leading-snug ${SUBTITLE_COLOR_CLASS[color]} ${SUBTITLE_BG_CLASS[bg]}`}
           style={{
             fontSize: `${px}px`,
             textShadow: OUTLINE_SHADOW[outline],

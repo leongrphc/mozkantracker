@@ -136,7 +136,7 @@ async function Tv({ params }: { params: Params }) {
           t.vote_count > 0 && `★ ${t.vote_average.toFixed(1)}`,
         ]}
       >
-        <p className="mt-4 max-w-2xl leading-relaxed text-fg/90">
+        <p className="mt-4 max-w-2xl text-base leading-snug text-fg/90 drop-shadow sm:text-lg">
           {t.overview || "Türkçe özet bulunmuyor."}
         </p>
         <div className="mt-6 space-y-4">

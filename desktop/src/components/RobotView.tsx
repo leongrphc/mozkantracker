@@ -32,7 +32,7 @@ export function RobotView({ onSelectMedia }: RobotViewProps) {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-6">
+    <div className="px-gutter py-6">
       <div className="flex items-center gap-2.5">
         <Sparkles className="h-6 w-6 text-accent" />
         <h1 className="font-display text-4xl text-fg">{t.robotTitle}</h1>
@@ -52,12 +52,12 @@ export function RobotView({ onSelectMedia }: RobotViewProps) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Örn: Bu akşam güldürecek 2024 komedi filmi veya yüksek puanlı bilim kurgu dizisi…"
-          className="flex-1 rounded-xl border border-line bg-surface px-4 py-3 text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none"
+          className="flex-1 rounded-md border border-line bg-surface px-4 py-3 text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none"
         />
         <button
           type="submit"
           disabled={loading}
-          className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-md bg-accent px-5 py-3 text-sm font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-60"
         >
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           {t.robotBtn}

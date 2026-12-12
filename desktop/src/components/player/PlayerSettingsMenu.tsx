@@ -122,7 +122,7 @@ export function PlayerSettingsMenu({
   };
 
   return (
-    <div className="absolute bottom-20 right-5 z-30 max-h-[76vh] w-80 space-y-3 overflow-y-auto rounded-2xl border border-line bg-surface/95 p-4 text-xs shadow-2xl backdrop-blur">
+    <div className="absolute bottom-20 right-5 z-30 max-h-[76vh] w-80 space-y-3 overflow-y-auto rounded-md border border-line bg-surface/95 p-4 text-xs shadow-2xl backdrop-blur">
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
           Ses / Altyazı Önceliği

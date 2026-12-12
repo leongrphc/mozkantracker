@@ -85,7 +85,7 @@ export function RouletteModal({ onClose, onSelectMedia, onPlay }: RouletteModalP
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-xl rounded-2xl border border-line bg-bg p-6 shadow-2xl"
+        className="w-full max-w-xl rounded-md border border-line bg-bg p-6 shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -112,7 +112,7 @@ export function RouletteModal({ onClose, onSelectMedia, onPlay }: RouletteModalP
             onChange={(e) =>
               setFilter((f) => ({ ...f, scope: e.target.value as RouletteFilter["scope"] }))
             }
-            className="rounded-xl border border-line bg-surface px-2.5 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+            className="rounded-md border border-line bg-surface px-2.5 py-2 text-xs text-fg focus:border-accent focus:outline-none"
           >
             <option value="plan">İzleyeceğim</option>
             <option value="unwatched">Bitirmediklerim</option>
@@ -127,7 +127,7 @@ export function RouletteModal({ onClose, onSelectMedia, onPlay }: RouletteModalP
                 mediaType: e.target.value as RouletteFilter["mediaType"],
               }))
             }
-            className="rounded-xl border border-line bg-surface px-2.5 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+            className="rounded-md border border-line bg-surface px-2.5 py-2 text-xs text-fg focus:border-accent focus:outline-none"
           >
             <option value="all">Film & Dizi</option>
             <option value="movie">Sadece Film</option>
@@ -137,7 +137,7 @@ export function RouletteModal({ onClose, onSelectMedia, onPlay }: RouletteModalP
           <select
             value={filter.genre}
             onChange={(e) => setFilter((f) => ({ ...f, genre: e.target.value }))}
-            className="rounded-xl border border-line bg-surface px-2.5 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+            className="rounded-md border border-line bg-surface px-2.5 py-2 text-xs text-fg focus:border-accent focus:outline-none"
           >
             <option value="">Tüm Türler</option>
             {genres.map((g) => (
@@ -155,7 +155,7 @@ export function RouletteModal({ onClose, onSelectMedia, onPlay }: RouletteModalP
                 maxMinutes: e.target.value ? Number(e.target.value) : null,
               }))
             }
-            className="rounded-xl border border-line bg-surface px-2.5 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+            className="rounded-md border border-line bg-surface px-2.5 py-2 text-xs text-fg focus:border-accent focus:outline-none"
           >
             <option value="">Süre Farketmez</option>
             <option value="90">≤ 90 dk</option>
@@ -166,7 +166,7 @@ export function RouletteModal({ onClose, onSelectMedia, onPlay }: RouletteModalP
 
         {/* Seçilen Önizleme Kartı */}
         <div
-          className={`mt-5 rounded-2xl border p-4 transition ${
+          className={`mt-5 rounded-md border p-4 transition ${
             winner
               ? "border-accent bg-accent/10"
               : "border-line bg-surface"
@@ -190,10 +190,10 @@ export function RouletteModal({ onClose, onSelectMedia, onPlay }: RouletteModalP
                 <img
                   src={shown.poster}
                   alt={shown.title}
-                  className="h-32 w-22 shrink-0 rounded-xl border border-line object-cover shadow-lg"
+                  className="h-32 w-22 shrink-0 rounded-md border border-line object-cover shadow-lg"
                 />
               ) : (
-                <div className="flex h-32 w-22 shrink-0 items-center justify-center rounded-xl border border-line bg-surface-2 text-muted">
+                <div className="flex h-32 w-22 shrink-0 items-center justify-center rounded-md border border-line bg-surface-2 text-muted">
                   {shown.type === "tv" ? <Tv className="h-7 w-7" /> : <Film className="h-7 w-7" />}
                 </div>
               )}
@@ -239,7 +239,7 @@ export function RouletteModal({ onClose, onSelectMedia, onPlay }: RouletteModalP
               type="button"
               disabled={!pool.length || spinning}
               onClick={spin}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-ink hover:brightness-110 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-md bg-accent px-4 py-2 text-xs font-semibold text-accent-ink hover:brightness-110 disabled:opacity-50"
             >
               <Dices className={`h-4 w-4 ${spinning ? "animate-spin" : ""}`} />
               {spinning ? "Seçiliyor…" : winner ? "Tekrar Çevir" : "Çarkı Çevir"}
@@ -253,7 +253,7 @@ export function RouletteModal({ onClose, onSelectMedia, onPlay }: RouletteModalP
                     onSelectMedia(cardFromTracked(winner));
                     onClose();
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs text-fg hover:border-accent"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3.5 py-2 text-xs text-fg hover:border-accent"
                 >
                   <ExternalLink className="h-3.5 w-3.5" /> Detaya Git
                 </button>
@@ -275,7 +275,7 @@ export function RouletteModal({ onClose, onSelectMedia, onPlay }: RouletteModalP
                       });
                       onClose();
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-accent/50 bg-accent/15 px-3.5 py-2 text-xs font-semibold text-accent hover:bg-accent hover:text-accent-ink"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-accent/50 bg-accent/15 px-3.5 py-2 text-xs font-semibold text-accent hover:bg-accent hover:text-accent-ink"
                   >
                     <Play className="h-3.5 w-3.5 fill-current" /> Hemen İzle
                   </button>

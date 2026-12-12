@@ -18,7 +18,7 @@ export function StorageNotice() {
     <div className="fixed inset-x-0 bottom-4 z-50 mx-auto max-w-md px-4">
       <div
         role="alert"
-        className="flex items-start gap-3 rounded-xl border border-line bg-surface p-4 text-sm shadow-lg"
+        className="flex items-start gap-3 rounded-md border border-line bg-surface p-4 text-sm shadow-lg"
       >
         <p className="flex-1 leading-relaxed">
           Tarayıcı depolaması dolu; değişiklikler kaydedilemiyor. Listeni dışa

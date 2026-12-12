@@ -37,7 +37,7 @@ export function ShortcutsModal({ onClose }: ShortcutsModalProps) {
   const t = useT();
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-2xl border border-line bg-bg p-6 shadow-2xl">
+      <div className="w-full max-w-lg rounded-md border border-line bg-bg p-6 shadow-2xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Keyboard className="h-5 w-5 text-accent" />
@@ -58,7 +58,7 @@ export function ShortcutsModal({ onClose }: ShortcutsModalProps) {
               <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
                 {g.title}
               </h3>
-              <div className="mt-2 divide-y divide-line/60 rounded-xl border border-line bg-surface">
+              <div className="mt-2 divide-y divide-line/60 rounded-md border border-line bg-surface">
                 {g.items.map((item) => (
                   <div
                     key={item.key}

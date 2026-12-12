@@ -44,7 +44,7 @@ export function DownloadCards({ release }: { release: DesktopRelease }) {
 
   return (
     <div className="space-y-8">
-      <div className="rounded-2xl border border-accent/40 bg-surface p-6 text-center shadow-xl">
+      <div className="rounded-md border border-accent/40 bg-surface p-6 text-center shadow-xl">
         <span className="inline-block rounded-full border border-accent/30 bg-accent/15 px-3 py-1 font-mono text-xs text-accent">
           Son Sürüm · v{release.version}
         </span>
@@ -53,7 +53,7 @@ export function DownloadCards({ release }: { release: DesktopRelease }) {
           {primaryAsset.asset ? (
             <a
               href={primaryAsset.asset.url}
-              className="inline-flex items-center gap-2 rounded-xl bg-accent px-6 py-3 text-sm font-semibold text-accent-ink transition hover:brightness-110"
+              className="inline-flex items-center gap-2 rounded-md bg-accent px-6 py-3 text-sm font-semibold text-accent-ink transition hover:brightness-110"
             >
               <span>{primaryAsset.label}</span>
               {primaryAsset.asset.size > 0 && (
@@ -67,7 +67,7 @@ export function DownloadCards({ release }: { release: DesktopRelease }) {
               href={release.pageUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl bg-accent px-6 py-3 text-sm font-semibold text-accent-ink transition hover:brightness-110"
+              className="inline-flex items-center gap-2 rounded-md bg-accent px-6 py-3 text-sm font-semibold text-accent-ink transition hover:brightness-110"
             >
               GitHub Releases Sayfasından İndir
             </a>
@@ -76,7 +76,7 @@ export function DownloadCards({ release }: { release: DesktopRelease }) {
             href={release.pageUrl}
             target="_blank"
             rel="noreferrer"
-            className="rounded-xl border border-line bg-surface-2 px-5 py-3 text-sm text-fg transition hover:border-accent/50"
+            className="rounded-md border border-line bg-surface-2 px-5 py-3 text-sm text-fg transition hover:border-fg/60/50"
           >
             Tüm Sürümler & Değişiklikler
           </a>
@@ -89,7 +89,7 @@ export function DownloadCards({ release }: { release: DesktopRelease }) {
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div
-          className={`rounded-2xl border bg-surface p-5 ${
+          className={`rounded-md border bg-surface p-5 ${
             os === "windows" ? "border-accent/60" : "border-line"
           }`}
         >
@@ -99,7 +99,7 @@ export function DownloadCards({ release }: { release: DesktopRelease }) {
             {release.assets.windows ? (
               <a
                 href={release.assets.windows.url}
-                className="block rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 text-xs font-medium text-fg transition hover:border-accent hover:text-accent"
+                className="block rounded-md border border-line bg-surface-2 px-3.5 py-2.5 text-xs font-medium text-fg transition hover:border-fg/60 hover:text-accent"
               >
                 {release.assets.windows.name}
                 {release.assets.windows.size > 0 && (
@@ -122,7 +122,7 @@ export function DownloadCards({ release }: { release: DesktopRelease }) {
         </div>
 
         <div
-          className={`rounded-2xl border bg-surface p-5 ${
+          className={`rounded-md border bg-surface p-5 ${
             os === "macos" ? "border-accent/60" : "border-line"
           }`}
         >
@@ -132,7 +132,7 @@ export function DownloadCards({ release }: { release: DesktopRelease }) {
             {release.assets.macArm && (
               <a
                 href={release.assets.macArm.url}
-                className="block rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 text-xs font-medium text-fg transition hover:border-accent hover:text-accent"
+                className="block rounded-md border border-line bg-surface-2 px-3.5 py-2.5 text-xs font-medium text-fg transition hover:border-fg/60 hover:text-accent"
               >
                 Apple Silicon ({formatMb(release.assets.macArm.size)})
               </a>
@@ -140,7 +140,7 @@ export function DownloadCards({ release }: { release: DesktopRelease }) {
             {release.assets.macIntel && (
               <a
                 href={release.assets.macIntel.url}
-                className="block rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 text-xs font-medium text-fg transition hover:border-accent hover:text-accent"
+                className="block rounded-md border border-line bg-surface-2 px-3.5 py-2.5 text-xs font-medium text-fg transition hover:border-fg/60 hover:text-accent"
               >
                 Intel x64 ({formatMb(release.assets.macIntel.size)})
               </a>
@@ -159,7 +159,7 @@ export function DownloadCards({ release }: { release: DesktopRelease }) {
         </div>
 
         <div
-          className={`rounded-2xl border bg-surface p-5 ${
+          className={`rounded-md border bg-surface p-5 ${
             os === "linux" ? "border-accent/60" : "border-line"
           }`}
         >
@@ -169,7 +169,7 @@ export function DownloadCards({ release }: { release: DesktopRelease }) {
             {release.assets.linuxAppImage && (
               <a
                 href={release.assets.linuxAppImage.url}
-                className="block rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 text-xs font-medium text-fg transition hover:border-accent hover:text-accent"
+                className="block rounded-md border border-line bg-surface-2 px-3.5 py-2.5 text-xs font-medium text-fg transition hover:border-fg/60 hover:text-accent"
               >
                 AppImage ({formatMb(release.assets.linuxAppImage.size)})
               </a>
@@ -177,7 +177,7 @@ export function DownloadCards({ release }: { release: DesktopRelease }) {
             {release.assets.linuxDeb && (
               <a
                 href={release.assets.linuxDeb.url}
-                className="block rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 text-xs font-medium text-fg transition hover:border-accent hover:text-accent"
+                className="block rounded-md border border-line bg-surface-2 px-3.5 py-2.5 text-xs font-medium text-fg transition hover:border-fg/60 hover:text-accent"
               >
                 Debian / Ubuntu .deb ({formatMb(release.assets.linuxDeb.size)})
               </a>

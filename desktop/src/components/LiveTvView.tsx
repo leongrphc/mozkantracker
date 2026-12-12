@@ -253,7 +253,7 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
   }, [visibleCount, filtered.length]);
 
   return (
-    <div className="mx-auto max-w-6xl px-6 py-6">
+    <div className="px-gutter py-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
           <Radio className="h-6 w-6 text-accent" />
@@ -264,14 +264,14 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink"
+            className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink"
           >
             <Plus className="h-3.5 w-3.5" /> IPTV Ekle (M3U / Xtream)
           </button>
           <button
             type="button"
             onClick={() => void loadChannels(activeSourceId, true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-muted hover:text-fg"
+            className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-xs text-muted hover:text-fg"
           >
             <RefreshCw className="h-3.5 w-3.5" /> Yenile
           </button>
@@ -317,7 +317,7 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
       </div>
 
       {account && (
-        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-4 py-2.5 text-xs">
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface px-4 py-2.5 text-xs">
           <span className="inline-flex items-center gap-1.5 font-medium text-fg">
             Durum:
             <span className="rounded bg-good/20 px-2 py-0.5 text-[11px] font-semibold text-good">
@@ -345,7 +345,7 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
       )}
 
       {!isTauriRuntime() ? (
-        <div className="mt-10 rounded-2xl border border-dashed border-line p-10 text-center text-sm text-muted">
+        <div className="mt-10 rounded-md border border-dashed border-line p-10 text-center text-sm text-muted">
           Canlı TV ve IPTV akışları yerel Rust proxy’si üzerinden çalışır. Tauri masaüstü
           uygulamasını <code className="rounded bg-surface-2 px-1.5 py-0.5 text-fg">npm run tauri:dev</code>{" "}
           ile başlatın.
@@ -359,7 +359,7 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Kanal ara…"
-                className="w-full rounded-xl border border-line bg-surface py-2 pl-9 pr-3 text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none"
+                className="w-full rounded-md border border-line bg-surface py-2 pl-9 pr-3 text-sm text-fg placeholder:text-muted focus:border-accent focus:outline-none"
               />
             </div>
 
@@ -367,7 +367,7 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
               <select
                 value={group}
                 onChange={(e) => setGroup(e.target.value)}
-                className="max-w-[240px] rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+                className="max-w-[240px] rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
               >
                 {groups.map((g) => (
                   <option key={g} value={g}>
@@ -410,7 +410,7 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
                   return (
                     <div
                       key={ch.id}
-                      className="group relative flex items-center gap-3 rounded-xl border border-line bg-surface p-3 transition hover:border-accent/60"
+                      className="group relative flex items-center gap-3 rounded-md border border-line bg-surface p-3 transition hover:border-accent/60"
                     >
                       <button
                         type="button"
@@ -458,7 +458,7 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
                   <button
                     type="button"
                     onClick={() => setVisibleCount((n) => Math.min(filtered.length, n + PAGE_SIZE))}
-                    className="rounded-xl border border-line bg-surface px-5 py-2 text-xs font-medium text-fg hover:border-accent"
+                    className="rounded-md border border-line bg-surface px-5 py-2 text-xs font-medium text-fg hover:border-accent"
                   >
                     Daha Fazla Göster ({visibleChannels.length} / {filtered.length})
                   </button>
@@ -471,7 +471,7 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
 
       {addOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-line bg-bg p-6 shadow-2xl">
+          <div className="w-full max-w-md rounded-md border border-line bg-bg p-6 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-2xl text-fg">IPTV Listesi Ekle</h3>
               <button
@@ -483,7 +483,7 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
               </button>
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-1 rounded-xl border border-line bg-surface p-1">
+            <div className="mt-4 grid grid-cols-3 gap-1 rounded-md border border-line bg-surface p-1">
               {(
                 [
                   ["m3u", "M3U URL"],
@@ -509,7 +509,7 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
                 value={srcName}
                 onChange={(e) => setSrcName(e.target.value)}
                 placeholder="Liste adı (örn. Ev IPTV)"
-                className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+                className="w-full rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
               />
               {kind === "m3u" ? (
                 <input
@@ -517,7 +517,7 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
                   value={m3uUrl}
                   onChange={(e) => setM3uUrl(e.target.value)}
                   placeholder="https://.../playlist.m3u8"
-                  className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+                  className="w-full rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
                 />
               ) : kind === "m3u_text" ? (
                 <textarea
@@ -526,7 +526,7 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
                   value={m3uText}
                   onChange={(e) => setM3uText(e.target.value)}
                   placeholder="#EXTM3U&#10;#EXTINF:-1,Kanal Adı&#10;https://..."
-                  className="w-full rounded-xl border border-line bg-surface px-3 py-2 font-mono text-[11px] text-fg focus:border-accent focus:outline-none"
+                  className="w-full rounded-md border border-line bg-surface px-3 py-2 font-mono text-[11px] text-fg focus:border-accent focus:outline-none"
                 />
               ) : (
                 <>
@@ -535,14 +535,14 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
                     value={xtServer}
                     onChange={(e) => setXtServer(e.target.value)}
                     placeholder="Sunucu URL (http://host:port)"
-                    className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+                    className="w-full rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
                   />
                   <input
                     required
                     value={xtUser}
                     onChange={(e) => setXtUser(e.target.value)}
                     placeholder="Kullanıcı adı"
-                    className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+                    className="w-full rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
                   />
                   <input
                     required
@@ -550,13 +550,13 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
                     value={xtPass}
                     onChange={(e) => setXtPass(e.target.value)}
                     placeholder="Şifre"
-                    className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+                    className="w-full rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
                   />
                 </>
               )}
               <button
                 type="submit"
-                className="w-full rounded-xl bg-accent py-2.5 text-xs font-semibold text-accent-ink"
+                className="w-full rounded-md bg-accent py-2.5 text-xs font-semibold text-accent-ink"
               >
                 Kaydet ve Yükle
               </button>

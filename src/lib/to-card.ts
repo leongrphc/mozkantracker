@@ -9,6 +9,7 @@ export function toCard(i: SearchItem): PosterCardData {
     title: titleOf(i),
     year: yearOf(i.release_date ?? i.first_air_date),
     poster: img(i.poster_path, "w342"),
+    backdrop: img(i.backdrop_path, "w780"),
     rating: i.vote_average || undefined,
   };
 }

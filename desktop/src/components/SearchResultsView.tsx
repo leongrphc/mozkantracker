@@ -22,7 +22,7 @@ export function SearchResultsView({
   onPlayScraper,
 }: SearchResultsViewProps) {
   return (
-    <div className="mx-auto max-w-6xl px-6 py-6">
+    <div className="px-gutter py-6">
       <h1 className="font-display text-3xl text-fg">“{query}” Arama Sonuçları</h1>
 
       {searching && tmdbResults.length === 0 && scraperResults.length === 0 ? (
@@ -74,7 +74,7 @@ export function SearchResultsView({
                     }
                     className="group flex flex-col text-left"
                   >
-                    <div className="relative aspect-[2/3] overflow-hidden rounded-xl border border-line bg-surface">
+                    <div className="relative aspect-[2/3] overflow-hidden rounded-md border border-line bg-surface">
                       {item.poster && (
                         <img
                           src={item.poster}

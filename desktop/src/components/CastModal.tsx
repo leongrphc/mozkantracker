@@ -172,7 +172,7 @@ export function CastModal({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-line bg-bg p-5 shadow-2xl">
+      <div className="w-full max-w-md rounded-md border border-line bg-bg p-5 shadow-2xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Cast className="h-5 w-5 text-accent" />
@@ -187,7 +187,7 @@ export function CastModal({
           </button>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface p-1">
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-md border border-line bg-surface p-1">
           <button
             type="button"
             onClick={() => setTab("chromecast")}
@@ -221,7 +221,7 @@ export function CastModal({
             </p>
 
             {status?.active && (
-              <div className="mt-4 rounded-xl border border-accent/40 bg-accent/10 p-3">
+              <div className="mt-4 rounded-md border border-accent/40 bg-accent/10 p-3">
                 <p className="text-xs font-semibold text-accent">{status.device} üzerinde oynuyor</p>
                 <p className="truncate text-xs text-fg">{status.title || title}</p>
                 <div className="mt-2.5 flex items-center gap-2">
@@ -259,7 +259,7 @@ export function CastModal({
                   Yerel ağ taranıyor…
                 </div>
               ) : devices.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-line py-6 text-center text-xs text-muted">
+                <p className="rounded-md border border-dashed border-line py-6 text-center text-xs text-muted">
                   Ağda Chromecast / Cast destekli TV bulunamadı.
                 </p>
               ) : (
@@ -269,7 +269,7 @@ export function CastModal({
                     type="button"
                     disabled={sendingId === d.id}
                     onClick={() => void sendToDevice(d)}
-                    className="flex w-full items-center justify-between rounded-xl border border-line bg-surface px-3.5 py-2.5 text-left transition hover:border-accent"
+                    className="flex w-full items-center justify-between rounded-md border border-line bg-surface px-3.5 py-2.5 text-left transition hover:border-accent"
                   >
                     <div>
                       <p className="text-sm font-medium text-fg">{d.name}</p>
@@ -306,7 +306,7 @@ export function CastModal({
             </p>
 
             {tvUrl ? (
-              <div className="rounded-xl border border-line bg-surface p-3.5">
+              <div className="rounded-md border border-line bg-surface p-3.5">
                 <p className="text-[11px] uppercase tracking-wider text-muted">TV Tarayıcı Adresi</p>
                 <div className="mt-1.5 flex items-center gap-2">
                   <code className="flex-1 truncate rounded-lg bg-bg px-2.5 py-1.5 font-mono text-xs text-accent">
@@ -336,14 +336,14 @@ export function CastModal({
               <button
                 type="button"
                 onClick={() => void desktopApi.tvPageStart(tvCode).then(setTvUrl)}
-                className="w-full rounded-xl bg-accent py-2 text-xs font-semibold text-accent-ink"
+                className="w-full rounded-md bg-accent py-2 text-xs font-semibold text-accent-ink"
               >
                 TV Sayfasını Başlat
               </button>
             )}
 
             {tvSession?.active && (
-              <div className="rounded-xl border border-accent/40 bg-accent/10 p-3">
+              <div className="rounded-md border border-accent/40 bg-accent/10 p-3">
                 <p className="text-xs font-semibold text-accent">
                   {tvSession.device || "TV"} üzerinde oynuyor
                 </p>
@@ -378,7 +378,7 @@ export function CastModal({
 
             <div className="space-y-2">
               {tvClients.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-line py-5 text-center text-xs text-muted">
+                <p className="rounded-md border border-dashed border-line py-5 text-center text-xs text-muted">
                   Henüz bağlanan bir TV tarayıcısı yok. Adresi TV’de açınca burada listelenir.
                 </p>
               ) : (
@@ -388,7 +388,7 @@ export function CastModal({
                     type="button"
                     disabled={sendingId === c.id}
                     onClick={() => void sendToTvClient(c.id)}
-                    className="flex w-full items-center justify-between rounded-xl border border-line bg-surface px-3.5 py-2.5 text-left transition hover:border-accent"
+                    className="flex w-full items-center justify-between rounded-md border border-line bg-surface px-3.5 py-2.5 text-left transition hover:border-accent"
                   >
                     <div className="flex items-center gap-2.5">
                       <Tv className="h-4 w-4 text-accent" />

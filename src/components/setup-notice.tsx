@@ -38,7 +38,7 @@ function Steps() {
 /** TMDB gerektiren sayfalar (film, platform bilgisi) için tam kart. */
 export function SetupNotice() {
   return (
-    <div className="mx-auto max-w-xl rounded-2xl border border-accent/40 bg-surface p-6">
+    <div className="mx-auto max-w-xl rounded-md border border-accent/40 bg-surface p-6">
       <h2 className="font-display text-2xl">TMDB anahtarı gerekli</h2>
       <p className="mt-2 text-sm text-muted">
         Bu sayfa film ve platform bilgisi için ücretsiz bir TMDB API anahtarı
@@ -52,7 +52,7 @@ export function SetupNotice() {
 /** Anahtarsız (TVmaze) modda gösterilen küçük bilgi şeridi. */
 export function LiteModeBanner() {
   return (
-    <details className="group rounded-xl border border-line bg-surface/60 px-4 py-3 text-sm">
+    <details className="group rounded-md border border-line bg-surface/60 px-4 py-3 text-sm">
       <summary className="cursor-pointer list-none text-muted marker:hidden">
         <span className="mr-2 rounded bg-accent/15 px-1.5 py-0.5 text-xs font-semibold text-accent">
           Basit mod

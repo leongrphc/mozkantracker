@@ -72,7 +72,7 @@ export function SeasonView({
             <li
               key={e.id}
               id={`e${e.number}`}
-              className="flex scroll-mt-24 gap-4 rounded-xl border border-line bg-surface/60 p-3 target:border-accent"
+              className="flex scroll-mt-24 gap-4 rounded-md border border-line bg-surface/60 p-3 target:border-accent"
             >
               <div className="relative hidden aspect-video w-44 shrink-0 overflow-hidden rounded-lg bg-surface-2 sm:block">
                 {e.still ? (
@@ -113,7 +113,7 @@ export function SeasonView({
           <Link
             href={prev.href}
             prefetch={false}
-            className="rounded-lg border border-line px-4 py-2 hover:border-accent"
+            className="rounded-lg border border-line px-4 py-2 hover:border-fg/60"
           >
             ← {prev.label}
           </Link>
@@ -124,7 +124,7 @@ export function SeasonView({
           <Link
             href={next.href}
             prefetch={false}
-            className="rounded-lg border border-line px-4 py-2 hover:border-accent"
+            className="rounded-lg border border-line px-4 py-2 hover:border-fg/60"
           >
             {next.label} →
           </Link>
@@ -139,7 +139,7 @@ export function SeasonSkeleton() {
     <div className="space-y-3">
       <div className="h-10 w-1/2 animate-pulse rounded bg-surface-2" />
       {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} className="h-28 animate-pulse rounded-xl bg-surface-2" />
+        <div key={i} className="h-28 animate-pulse rounded-md bg-surface-2" />
       ))}
     </div>
   );

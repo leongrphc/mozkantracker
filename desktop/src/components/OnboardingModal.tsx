@@ -92,7 +92,7 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-2xl border border-line bg-bg p-6 shadow-2xl">
+      <div className="w-full max-w-lg rounded-md border border-line bg-bg p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-wider text-accent">
@@ -144,7 +144,7 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
                       setUiLangState(code);
                       setUiLang(code);
                     }}
-                    className={`rounded-xl border px-3 py-2.5 text-xs font-medium transition ${
+                    className={`rounded-md border px-3 py-2.5 text-xs font-medium transition ${
                       uiLang === code
                         ? "border-accent bg-accent/15 text-accent"
                         : "border-line bg-surface text-fg hover:border-accent/40"
@@ -172,7 +172,7 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
                       setTitleLangState(code);
                       setTitleLang(code);
                     }}
-                    className={`rounded-xl border px-3 py-2.5 text-xs font-medium transition ${
+                    className={`rounded-md border px-3 py-2.5 text-xs font-medium transition ${
                       titleLang === code
                         ? "border-accent bg-accent/15 text-accent"
                         : "border-line bg-surface text-fg hover:border-accent/40"
@@ -202,7 +202,7 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
                       setProfile(opt.id);
                       applyPlaybackProfile(opt.id);
                     }}
-                    className={`flex items-center justify-between rounded-xl border p-3.5 text-left transition ${
+                    className={`flex items-center justify-between rounded-md border p-3.5 text-left transition ${
                       active
                         ? "border-accent bg-accent/15"
                         : "border-line bg-surface hover:border-accent/40"
@@ -236,7 +236,7 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
                 type="button"
                 disabled={importing}
                 onClick={() => extRef.current?.click()}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-xs font-medium text-fg hover:border-accent disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 rounded-md border border-line bg-surface px-4 py-3 text-xs font-medium text-fg hover:border-accent disabled:opacity-60"
               >
                 {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4 text-accent" />}
                 Letterboxd / Trakt
@@ -245,7 +245,7 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
                 type="button"
                 disabled={importing}
                 onClick={() => jsonRef.current?.click()}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-xs font-medium text-fg hover:border-accent disabled:opacity-60"
+                className="inline-flex items-center justify-center gap-2 rounded-md border border-line bg-surface px-4 py-3 text-xs font-medium text-fg hover:border-accent disabled:opacity-60"
               >
                 <Upload className="h-4 w-4 text-accent" />
                 JSON Yedeği Yükle
@@ -292,7 +292,7 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
             <button
               type="button"
               onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
-              className="rounded-xl border border-line bg-surface px-4 py-2 text-xs text-fg hover:border-accent"
+              className="rounded-md border border-line bg-surface px-4 py-2 text-xs text-fg hover:border-accent"
             >
               Geri
             </button>
@@ -310,7 +310,7 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
             <button
               type="button"
               onClick={() => setStep((s) => (s === 1 ? 2 : 3))}
-              className="rounded-xl bg-accent px-5 py-2 text-xs font-semibold text-accent-ink hover:brightness-110"
+              className="rounded-md bg-accent px-5 py-2 text-xs font-semibold text-accent-ink hover:brightness-110"
             >
               Devam Et
             </button>
@@ -318,7 +318,7 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
             <button
               type="button"
               onClick={finish}
-              className="rounded-xl bg-accent px-5 py-2 text-xs font-semibold text-accent-ink hover:brightness-110"
+              className="rounded-md bg-accent px-5 py-2 text-xs font-semibold text-accent-ink hover:brightness-110"
             >
               Uygulamaya Başla
             </button>

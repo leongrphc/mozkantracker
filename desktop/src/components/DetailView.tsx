@@ -44,6 +44,7 @@ import {
 } from "@/lib/tracker";
 import type { PlayRequest } from "./HlsPlayerModal";
 import { MediaCard } from "./MediaCard";
+import { MediaRow } from "./MediaRow";
 
 interface DetailViewProps {
   type: TmdbMediaType;
@@ -184,7 +185,7 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
 
   if (person) {
     return (
-      <div className="mx-auto max-w-6xl px-6 py-6">
+      <div className="px-gutter py-6">
         <button
           type="button"
           onClick={() => setPerson(null)}
@@ -198,7 +199,7 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
             <img
               src={person.profile_path}
               alt={person.name}
-              className="h-64 w-44 shrink-0 rounded-xl border border-line object-cover"
+              className="h-64 w-44 shrink-0 rounded-md border border-line object-cover"
             />
           )}
           <div>
@@ -224,37 +225,33 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
 
   return (
     <div className="pb-16">
-      <div className="relative overflow-hidden border-b border-line">
-        {detail.backdrop && (
+      <div className="relative isolate -mt-16 overflow-hidden">
+        {(detail.backdrop || detail.poster) && (
           <img
-            src={detail.backdrop}
+            src={(detail.backdrop ?? detail.poster)!}
             alt=""
-            className="absolute inset-0 h-full w-full object-cover opacity-25 blur-[2px]"
+            className={`absolute inset-x-0 top-0 -z-20 h-[88vh] w-full object-cover object-[center_20%] ${
+              detail.backdrop ? "" : "scale-110 blur-2xl"
+            }`}
           />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/80 to-bg/40" />
+        <div className="absolute inset-x-0 top-0 -z-10 h-[88vh] bg-gradient-to-r from-black/90 via-black/55 to-black/10" />
+        <div className="absolute inset-x-0 top-[38vh] -z-10 h-[50vh] bg-gradient-to-t from-bg via-bg/70 to-transparent" />
+        <div className="absolute inset-x-0 top-[88vh] bottom-0 -z-10 bg-bg" />
 
-        <div className="relative mx-auto max-w-6xl px-6 py-6">
+        <div className="relative px-gutter pb-6 pt-24">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface/80 px-3 py-1.5 text-xs text-muted backdrop-blur hover:text-fg"
+            className="inline-flex items-center gap-2 rounded-full bg-black/50 px-3 py-1.5 text-xs font-semibold text-fg/85 ring-1 ring-white/20 backdrop-blur transition hover:bg-black/70 hover:text-fg"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Geri
           </button>
 
-          <div className="mt-6 flex flex-col gap-6 md:flex-row">
-            {detail.poster && (
-              <img
-                src={detail.poster}
-                alt={detail.title}
-                className="w-48 shrink-0 self-start rounded-xl border border-line shadow-2xl md:w-56"
-              />
-            )}
-
-            <div className="flex-1">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                <span className="rounded bg-surface-2 px-2 py-0.5 uppercase text-fg">
+          <div className="mt-[18vh] flex flex-col gap-6 md:flex-row">
+            <div className="max-w-4xl flex-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-fg/80">
+                <span className="rounded-sm border border-fg/50 px-1.5 text-xs leading-5 text-fg">
                   {detail.type === "tv" ? "Dizi" : "Film"}
                 </span>
                 {detail.year && <span>{detail.year}</span>}
@@ -264,31 +261,31 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                   </span>
                 )}
                 {detail.rating > 0 && (
-                  <span className="inline-flex items-center gap-1 font-medium text-accent">
-                    <Star className="h-3.5 w-3.5 fill-accent" /> {detail.rating.toFixed(1)}
+                  <span className="inline-flex items-center gap-1 font-bold text-good">
+                    <Star className="h-3.5 w-3.5 fill-good" /> %{Math.round(detail.rating * 10)} puan
                   </span>
                 )}
               </div>
 
-              <h1 className="mt-2 font-display text-4xl tracking-tight text-fg sm:text-5xl">
+              <h1 className="mt-3 text-5xl font-black leading-[0.95] tracking-tight text-fg drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)] lg:text-6xl">
                 {detail.title}
               </h1>
               {detail.tagline && (
-                <p className="mt-1 text-sm italic text-muted">{detail.tagline}</p>
+                <p className="mt-3 text-lg font-semibold italic text-fg/90">{detail.tagline}</p>
               )}
 
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {detail.genres.map((g) => (
                   <span
                     key={g.id}
-                    className="rounded-full border border-line bg-surface/80 px-2.5 py-0.5 text-xs text-muted"
+                    className="text-sm text-fg/75 after:ml-1.5 after:text-fg/40 after:content-['•'] last:after:content-none"
                   >
                     {g.name}
                   </span>
                 ))}
               </div>
 
-              <p className="mt-4 max-w-3xl text-sm leading-relaxed text-fg/85">
+              <p className="mt-4 max-w-3xl text-lg leading-snug text-fg/90 drop-shadow">
                 {detail.overview || "Özet bilgisi bulunmuyor."}
               </p>
 
@@ -309,9 +306,9 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                       resumeAt: savedProgress?.position,
                     })
                   }
-                  className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink transition hover:brightness-110"
+                  className="inline-flex items-center gap-2 rounded bg-fg px-6 py-2.5 text-base font-bold text-black transition hover:bg-fg/75"
                 >
-                  <Play className="h-4 w-4 fill-current" />
+                  <Play className="h-5 w-5 fill-current" />
                   {detail.type === "tv"
                     ? savedProgress?.season
                       ? `Devam Et (S${savedProgress.season}E${savedProgress.episode})`
@@ -328,10 +325,10 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                       key={st}
                       type="button"
                       onClick={() => setItemStatus(baseTrackItem, st)}
-                      className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-medium transition ${
+                      className={`inline-flex items-center gap-1.5 rounded px-3.5 py-2.5 text-sm font-semibold transition ${
                         active
-                          ? "border-accent bg-accent/15 text-accent"
-                          : "border-line bg-surface text-muted hover:text-fg"
+                          ? "bg-fg/90 text-black hover:bg-fg"
+                          : "bg-[rgba(109,109,110,0.7)] text-fg hover:bg-[rgba(109,109,110,0.45)]"
                       }`}
                     >
                       {active && <Check className="h-3.5 w-3.5" />}
@@ -343,15 +340,15 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                 <button
                   type="button"
                   onClick={() => toggleInCustomList(FAVORITES_LIST_ID, baseTrackItem)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs transition ${
+                  className={`inline-flex h-10 w-10 items-center justify-center rounded-full border-2 transition ${
                     isFav
-                      ? "border-danger/60 bg-danger/15 text-danger"
-                      : "border-line bg-surface text-muted hover:text-fg"
+                      ? "border-accent bg-accent/20 text-accent"
+                      : "border-fg/50 bg-black/30 text-fg hover:border-fg"
                   }`}
                   title="Favorilere ekle/çıkar"
                 >
-                  <Heart className={`h-3.5 w-3.5 ${isFav ? "fill-current" : ""}`} />
-                  Favori
+                  <Heart className={`h-4 w-4 ${isFav ? "fill-current" : ""}`} />
+                  <span className="sr-only">Favori</span>
                 </button>
 
                 {tracker.customLists.length > 1 && (
@@ -362,7 +359,7 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                       toggleInCustomList(e.target.value, baseTrackItem);
                       e.target.value = "";
                     }}
-                    className="rounded-xl border border-line bg-surface px-3 py-2 text-xs text-muted"
+                    className="rounded bg-[rgba(109,109,110,0.7)] px-3 py-2.5 text-sm font-semibold text-fg"
                   >
                     <option value="">+ Listeye Ekle</option>
                     {tracker.customLists
@@ -380,7 +377,7 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                   <button
                     type="button"
                     onClick={() => removeTrackedItem(detail.type, detail.id)}
-                    className="rounded-xl border border-line bg-surface p-2 text-muted hover:border-danger/50 hover:text-danger"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-full border-2 border-fg/50 bg-black/30 text-fg transition hover:border-fg"
                     title="Listemden çıkar"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -391,15 +388,15 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                   <button
                     type="button"
                     onClick={() => setTrailerOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs text-muted hover:border-accent/60 hover:text-fg"
+                    className="inline-flex items-center gap-1.5 rounded bg-[rgba(109,109,110,0.7)] px-3.5 py-2.5 text-sm font-semibold text-fg transition hover:bg-[rgba(109,109,110,0.45)]"
                   >
-                    <Play className="h-3.5 w-3.5" /> Fragmanı İzle
+                    <Play className="h-4 w-4" /> Fragman
                   </button>
                 )}
               </div>
 
               {/* Kişisel puan, tarih ve not */}
-              <div className="mt-5 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface/70 p-3 text-xs">
+              <div className="mt-6 flex flex-wrap items-center gap-2 rounded-md bg-black/50 p-3 text-xs ring-1 ring-white/10 backdrop-blur">
                 <span className="font-medium text-muted">Puanım:</span>
                 <select
                   value={tracked?.userRating ?? ""}
@@ -453,7 +450,7 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
               </div>
 
               {detail.providersTR && (
-                <div className="mt-5 space-y-3 rounded-xl border border-line bg-surface/70 p-4">
+                <div className="mt-4 space-y-3 rounded-md bg-black/50 p-4 ring-1 ring-white/10 backdrop-blur">
                   <p className="text-xs font-medium uppercase tracking-wider text-muted">
                     Türkiye’de Nerede İzlenir? (JustWatch / TMDB)
                   </p>
@@ -511,12 +508,12 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
         </div>
       </div>
 
-      <div className="mx-auto max-w-6xl space-y-10 px-6 pt-8">
+      <div className="px-gutter space-y-10  pt-8">
         {detail.type === "tv" && detail.seasons && detail.seasons.length > 0 && (
           <section>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <h2 className="font-display text-2xl text-fg">Sezonlar ve Bölümler</h2>
+                <h2 className="text-xl font-bold text-fg lg:text-2xl">Sezonlar ve Bölümler</h2>
                 {episodes.length > 0 && (
                   <button
                     type="button"
@@ -588,7 +585,7 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                   return (
                     <div
                       key={ep.id}
-                      className="flex items-center justify-between gap-4 rounded-xl border border-line bg-surface p-3 transition hover:border-line/80"
+                      className="flex items-center justify-between gap-4 rounded-md border border-line bg-surface p-3 transition hover:border-line/80"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <button
@@ -676,16 +673,16 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
 
         {detail.cast.length > 0 && (
           <section>
-            <h2 className="font-display text-2xl text-fg">Oyuncular</h2>
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-6">
+            <h2 className="text-xl font-bold text-fg lg:text-2xl">Oyuncular</h2>
+            <div className="scroll-row -mx-[var(--gutter)] mt-4 flex gap-4 overflow-x-auto px-gutter pb-2">
               {detail.cast.map((c) => (
                 <button
                   key={c.id}
                   type="button"
                   onClick={() => void tmdbPerson(c.id).then(setPerson)}
-                  className="group rounded-xl border border-line bg-surface p-2 text-left transition hover:border-accent/50"
+                  className="group w-28 shrink-0 text-center"
                 >
-                  <div className="aspect-[3/4] overflow-hidden rounded-lg bg-surface-2">
+                  <div className="aspect-square overflow-hidden rounded-full bg-surface-2 ring-1 ring-white/10 transition group-hover:ring-2 group-hover:ring-fg">
                     {c.profile_path && (
                       <img
                         src={tmdbImg(c.profile_path, "w185") ?? ""}
@@ -694,7 +691,7 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                       />
                     )}
                   </div>
-                  <p className="mt-2 truncate text-xs font-medium text-fg group-hover:text-accent">
+                  <p className="mt-2 truncate text-sm font-semibold text-fg">
                     {c.name}
                   </p>
                   <p className="truncate text-[11px] text-muted">{c.character}</p>
@@ -705,20 +702,19 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
         )}
 
         {detail.similar.length > 0 && (
-          <section>
-            <h2 className="font-display text-2xl text-fg">Benzer Yapımlar</h2>
-            <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4 md:grid-cols-6">
+          <div className="-mx-[var(--gutter)]">
+            <MediaRow title="Benzer Yapımlar">
               {detail.similar.map((s) => (
-                <MediaCard key={`${s.type}:${s.id}`} item={s} onSelect={onSelectMedia} />
+                <MediaCard key={`${s.type}:${s.id}`} item={s} variant="landscape" onSelect={onSelectMedia} />
               ))}
-            </div>
-          </section>
+            </MediaRow>
+          </div>
         )}
       </div>
 
       {trailerOpen && detail.trailerKey && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-4xl overflow-hidden rounded-2xl border border-line bg-bg shadow-2xl">
+          <div className="w-full max-w-4xl overflow-hidden rounded-md border border-line bg-bg shadow-2xl">
             <div className="flex items-center justify-between border-b border-line px-4 py-3">
               <p className="truncate text-sm font-medium text-fg">{detail.title} · Fragman</p>
               <div className="flex items-center gap-3">

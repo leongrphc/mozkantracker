@@ -36,7 +36,7 @@ async function ReleaseLoader() {
     <div className="space-y-8">
       <DownloadCards release={release} />
       {release.notes && (
-        <section className="rounded-2xl border border-line bg-surface p-6">
+        <section className="rounded-md border border-line bg-surface p-6">
           <h2 className="font-display text-2xl text-fg">Sürüm Notları (v{release.version})</h2>
           <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-fg/85">
             {release.notes}
@@ -62,7 +62,7 @@ export default function DownloadPage() {
 
       <Suspense
         fallback={
-          <div className="h-64 animate-pulse rounded-2xl border border-line bg-surface" />
+          <div className="h-64 animate-pulse rounded-md border border-line bg-surface" />
         }
       >
         <ReleaseLoader />
@@ -70,7 +70,7 @@ export default function DownloadPage() {
 
       <section className="grid gap-4 sm:grid-cols-2">
         {HIGHLIGHTS.map((h) => (
-          <div key={h.title} className="rounded-2xl border border-line bg-surface p-5">
+          <div key={h.title} className="rounded-md border border-line bg-surface p-5">
             <h3 className="font-display text-xl text-fg">{h.title}</h3>
             <p className="mt-1.5 text-xs leading-relaxed text-muted">{h.desc}</p>
           </div>
