@@ -10,6 +10,7 @@ import {
   Loader2,
   Palette,
   Plus,
+  Scale,
   ShieldAlert,
   Trash2,
   User,
@@ -991,6 +992,36 @@ export function SettingsModal({
             )}
           </section>
         )}
+
+        <section className="mt-6 border-t border-line pt-5">
+          <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+            <Scale className="h-3.5 w-3.5 text-accent" /> Yasal Uyarı
+          </h3>
+          <div className="mt-3 space-y-2 text-[11px] leading-relaxed text-muted">
+            <p>
+              mozkantracker bir film ve dizi takip aracıdır;{" "}
+              <strong className="text-fg">hiçbir video, ses veya altyazı dosyası barındırmaz ya da dağıtmaz.</strong>{" "}
+              Meta veriler TMDB API&apos;sinden (TMDB tarafından onaylanmamıştır) alınır; oynatıcıdaki içerikler
+              internette zaten herkese açık olan üçüncü taraf kaynaklardan gösterilir ve sorumluluğu o kaynaklara aittir.
+            </p>
+            <p>
+              Telif hakkı size ait olan bir içeriğin kaldırılmasını istiyorsanız, hak sahipliğinizi gösteren
+              belgelerle{" "}
+              <a href="mailto:mozkandev@gmail.com" className="font-semibold text-fg underline">
+                mozkandev@gmail.com
+              </a>{" "}
+              adresine yazın. Geçerli bildirimler en geç 30 gün içinde işleme alınır.
+            </p>
+            <a
+              href="https://watch.mozkan.com.tr/yasal"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-accent underline"
+            >
+              Yasal uyarı ve telif hakkı politikasının tamamı <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+        </section>
       </div>
     </div>
   );

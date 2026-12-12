@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata, Viewport } from "next";
 import { Geist, Instrument_Serif } from "next/font/google";
 import type { ReactNode } from "react";
@@ -72,7 +73,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               JustWatch
             </a>{" "}
             kaynaklıdır. Bu ürün TMDB API&apos;sini kullanır ancak TMDB
-            tarafından onaylanmamıştır.
+            tarafından onaylanmamıştır. Bu site hiçbir video içeriği
+            barındırmaz; içerikler üçüncü taraf kaynaklardan gösterilir.{" "}
+            <Link href="/yasal" className="underline hover:text-fg">
+              Yasal uyarı ve telif hakkı bildirimi
+            </Link>
             </p>
             <div className="flex shrink-0 items-center gap-2">
               <span>Tasarım</span>

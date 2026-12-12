@@ -130,6 +130,10 @@ vercel --prod
 
 ## Yasal not / Disclaimer
 
-Bu ürün TMDB API'sini kullanır ancak TMDB tarafından onaylanmamıştır. Platform verileri JustWatch kaynaklıdır. Oynatıcıdaki içerikler üçüncü taraf sitelerden gömülür; bu proje herhangi bir video barındırmaz.
+**Bu proje hiçbir video içeriği barındırmaz.** Meta veriler TMDB API'sinden (TMDB tarafından onaylanmamıştır), platform verileri JustWatch'tan alınır; oynatıcıdaki içerikler internette zaten herkese açık olan üçüncü taraf sitelerden bağlantı/gömme yoluyla gösterilir.
 
-This product uses the TMDB API but is not endorsed or certified by TMDB. Streaming availability data is provided by JustWatch. Player content is embedded from third-party sites; this project does not host any video.
+Telif hakkı size ait olan bir içeriğin kaldırılmasını istiyorsanız, hak sahipliğinizi gösteren belgelerle birlikte **[mozkandev@gmail.com](mailto:mozkandev@gmail.com)** adresine yazın; geçerli bildirimler en geç 30 gün içinde işleme alınır. Ayrıntılar: [LEGAL.md](LEGAL.md).
+
+**This project does not host any video content.** Metadata comes from the TMDB API (not endorsed or certified by TMDB) and availability data from JustWatch; player content is linked or embedded from third-party sites where it is already publicly available.
+
+If you own the copyright to content you want removed, email **[mozkandev@gmail.com](mailto:mozkandev@gmail.com)** with proof of ownership; valid notices are actioned within 30 days at the latest. Full policy: [LEGAL.md](LEGAL.md).
