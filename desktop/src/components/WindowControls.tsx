@@ -5,10 +5,11 @@ import { isTauriRuntime } from "@/lib/tauri-api";
 
 /**
  * Yerel başlık çubuğu kapalıyken (tauri.conf.json → decorations: false)
- * sağ üst köşede duran şeffaf küçült / büyüt / kapat düğmeleri.
+ * başlığın son öğesi olarak duran şeffaf küçült / büyüt / kapat düğmeleri.
+ * Başlık akışının içinde durduğu için dar pencerede diğer öğelerin üstüne binmez.
  * Yalnızca Tauri içinde görünür; tarayıcıda hiçbir şey çizmez.
  */
-export function WindowControls() {
+export function WindowControls({ className = "" }: { className?: string }) {
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -32,7 +33,7 @@ export function WindowControls() {
     "flex h-9 w-[46px] items-center justify-center text-fg/80 transition-colors hover:text-fg focus:outline-none focus-visible:bg-white/15";
 
   return (
-    <div className="fixed right-0 top-0 z-[60] flex" role="group" aria-label="Pencere">
+    <div className={`flex shrink-0 self-start ${className}`} role="group" aria-label="Pencere">
       <button
         type="button"
         onClick={() => void win.minimize()}

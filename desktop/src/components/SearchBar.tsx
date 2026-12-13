@@ -116,7 +116,7 @@ export function SearchBar({
   };
 
   return (
-    <div ref={wrapRef} className="relative w-52 2xl:w-72">
+    <div ref={wrapRef} className="relative w-52 min-w-28 shrink 2xl:w-72">
       <form
         onSubmit={(e) => {
           e.preventDefault();
