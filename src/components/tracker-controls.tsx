@@ -1,5 +1,7 @@
 "use client";
 
+import { CollectionActions } from "./collections";
+
 import {
   STATUS_LABEL,
   epKey,
@@ -40,6 +42,7 @@ export function StatusPicker({ card }: { card: Card }) {
           </button>
         );
       })}
+      <CollectionActions card={card} />
     </div>
   );
 }

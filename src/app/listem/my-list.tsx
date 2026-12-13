@@ -2,10 +2,14 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { CollectionActions } from "@/components/collections";
 import { PosterCard } from "@/components/poster-card";
 import { TvProgress } from "@/components/tracker-controls";
 import {
   STATUS_LABEL,
+  collections,
+  itemKey,
+  toggleCollection,
   exportData,
   parseBackup,
   restoreBackup,
@@ -17,7 +21,7 @@ import {
   type TrackerState,
 } from "@/lib/tracker";
 
-const TABS: (Status | "all")[] = ["watching", "plan", "done", "all"];
+const TABS: (Status | "all")[] = ["all", "watching", "plan", "done"];
 
 function formatHours(min: number) {
   const h = Math.round(min / 60);
@@ -70,7 +74,11 @@ export function MyList() {
   const [preview, setPreview] = useState<TrackerState | null>(null);
   const [restore, setRestore] = useState<ReturnType<typeof restoreBackup>>(null);
   const [reading, setReading] = useState(false);
-  const [tab, setTab] = useState<Status | "all">("watching");
+  const [tab, setTab] = useState<Status | "all">("all");
+  const [collectionId, setCollectionId] = useState("");
+  const groups = collections(tracker);
+  const group = groups.find((entry) => entry.id === collectionId);
+  const members = group && new Set(group.items);
   const [typeFilter, setTypeFilter] = useState<"all" | "movie" | "tv">("all");
   const [query, setQuery] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
@@ -78,6 +86,7 @@ export function MyList() {
 
   const term = searchKey(query.trim());
   const items = Object.values(list)
+    .filter((item) => !members || members.has(itemKey(item.type, item.id)))
     .filter((item) => typeFilter === "all" || (typeFilter === "tv" ? item.type !== "movie" : item.type === "movie"))
     .filter((item) => !term || searchKey(item.title).includes(term))
     .sort((a, b) => b.updatedAt - a.updatedAt);
@@ -130,35 +139,49 @@ export function MyList() {
     <>
       <Stats />
       <div className="mt-6 flex flex-wrap items-center gap-2">
-        {TABS.map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setTab(t)}
-            aria-pressed={tab === t}
-            className={
-              tab === t
-                ? "rounded-full bg-fg px-4 py-1.5 text-sm font-medium text-bg"
-                : "rounded-full border border-line px-4 py-1.5 text-sm text-muted hover:text-fg"
-            }
-          >
-            {TAB_LABEL[t]}{" "}
-            <span className="tabular-nums opacity-60">{counts[t]}</span>
-          </button>
-        ))}
+        <select aria-label="Liste seç" value={group?.id ?? ""}
+          onChange={(event) => {
+            setCollectionId(event.target.value);
+            setTab("all");
+          }}
+          className="h-11 min-w-0 flex-1 basis-32 rounded-md border border-line bg-surface px-3 text-sm sm:max-w-xs">
+          <option value="">Tüm listem</option>
+          {groups.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+        </select>
+        <CollectionActions />
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <div className="scroll-row flex w-full gap-2 overflow-x-auto py-1 lg:w-auto">
+          {TABS.map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTab(t)}
+              aria-pressed={tab === t}
+              className={
+                tab === t
+                  ? "shrink-0 rounded-full bg-fg px-4 py-1.5 text-sm font-medium text-bg"
+                  : "shrink-0 rounded-full border border-line px-4 py-1.5 text-sm text-muted hover:text-fg"
+              }
+            >
+              {TAB_LABEL[t]}{" "}
+              <span className="tabular-nums opacity-60">{counts[t]}</span>
+            </button>
+          ))}
+        </div>
         <input
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Listemde ara"
           aria-label="Listemde ara"
-          className="min-w-0 flex-1 basis-40 rounded-lg border border-line bg-surface px-3 py-2 text-sm"
+          className="h-11 min-w-0 flex-1 basis-32 rounded-lg border border-line bg-surface px-3 text-base sm:text-sm"
         />
         <select
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}
           aria-label="Türe göre filtrele"
-          className="ml-auto rounded-lg border border-line bg-surface px-3 py-1.5 text-sm"
+          className="ml-auto h-11 rounded-lg border border-line bg-surface px-3 text-sm"
         >
           <option value="all">Dizi + Film</option>
           <option value="tv">Sadece dizi</option>
@@ -173,6 +196,15 @@ export function MyList() {
             setQuery("");
             setTypeFilter("all");
           }}>Filtreleri temizle</button>
+        </div>
+      ) : shown.length === 0 && group ? (
+        <div className="mt-8 rounded-md border border-dashed border-line p-8 text-center">
+          <p className="text-lg">Bu seçimde içerik yok.</p>
+          <p className="mt-1 text-sm text-muted">Afişlerdeki kalple favorilerini seçebilir, liste simgesiyle yapımları gruplandırabilirsin.</p>
+          <button type="button" className="mt-4 underline" onClick={() => {
+            setCollectionId("");
+            setTab("all");
+          }}>Tüm listemi göster</button>
         </div>
       ) : shown.length === 0 ? (
         <div className="mt-8 rounded-md border border-dashed border-line p-10 text-center">
@@ -192,7 +224,12 @@ export function MyList() {
         <ul className="mt-8 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-4 lg:grid-cols-6">
           {shown.map((i) => (
             <li key={`${i.type}-${i.id}`} className="flex flex-col">
-              <PosterCard item={i} />
+              <div className="relative">
+                <PosterCard item={i} />
+                <div className="absolute top-1.5 right-1.5 z-20 flex gap-1 classic:top-10">
+                  <CollectionActions card={i} compact />
+                </div>
+              </div>
               {i.type !== "movie" && i.totalEpisodes ? (
                 <TvProgress card={i} total={i.totalEpisodes} className="mt-2" />
               ) : null}
@@ -211,9 +248,9 @@ export function MyList() {
                 </select>
                 <button
                   type="button"
-                  onClick={() => removeItem(i.type, i.id)}
-                  aria-label={`${i.title} listeden çıkar`}
-                  title="Listeden çıkar"
+                  onClick={() => group ? toggleCollection(group.id, i) : removeItem(i.type, i.id)}
+                  aria-label={group ? `${i.title} sadece bu listeden çıkar` : `${i.title} listeden çıkar`}
+                  title={group ? "Sadece bu listeden çıkar" : "Listemden çıkar"}
                   className="rounded-md border border-line px-2 py-1 text-xs text-muted hover:border-red-400 hover:text-red-400"
                 >
                   ✕

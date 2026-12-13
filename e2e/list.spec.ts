@@ -6,6 +6,44 @@ const show = {
 };
 const initial = { list: { "tv:1": show }, watched: { "tv:1": ["s1e1"] } };
 
+test("favorites and custom lists survive reload, rename and safe removal", async ({ page }) => {
+  await page.addInitScript((data) => {
+    if (!localStorage.getItem("mozkantracker:v1")) localStorage.setItem("mozkantracker:v1", JSON.stringify(data));
+  }, initial);
+  await page.goto("/listem");
+  const favorite = page.getByRole("button", { name: "Dark favori" });
+  await favorite.click();
+  await page.getByRole("button", { name: "Dark için liste seç" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Favorilerim")).toBeChecked();
+  await dialog.getByLabel("Yeni liste").fill("Hafta sonu");
+  await dialog.getByText("Oluştur ve ekle").click();
+  await expect(dialog.getByLabel("Hafta sonu")).toBeChecked();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await expect(favorite).toHaveAttribute("aria-pressed", "true");
+  const filter = page.getByLabel("Liste seç", { exact: true });
+  await filter.selectOption({ label: "Favorilerim" });
+  await page.getByRole("button", { name: "Dark sadece bu listeden çıkar" }).click();
+  await expect(favorite).toHaveCount(0);
+  await filter.selectOption({ label: "Hafta sonu" });
+  await expect(favorite).toHaveAttribute("aria-pressed", "false");
+  await page.getByText("Listeleri yönet").click();
+  await dialog.getByText("Adı değiştir").click();
+  await dialog.getByLabel("Liste adı").fill("Favorilerim");
+  await dialog.getByText("Kaydet").click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await dialog.getByLabel("Liste adı").fill("Yeni isim");
+  await dialog.getByText("Kaydet").click();
+  await expect(dialog.getByText("Yeni isim")).toBeVisible();
+  page.once("dialog", (confirm) => confirm.accept());
+  await dialog.getByText("Sil", { exact: true }).click();
+  await expect(dialog.getByText("Yeni isim")).toHaveCount(0);
+  await dialog.getByLabel("Kapat").click();
+  await expect(page.getByLabel("Dark durumu")).toHaveValue("watching");
+  await expect(filter).toHaveValue("");
+});
+
 test("searches shows across TVmaze and TMDB with Turkish or ASCII letters", async ({ page }) => {
   await page.addInitScript((item) => {
     localStorage.setItem("mozkantracker:v1", JSON.stringify({
