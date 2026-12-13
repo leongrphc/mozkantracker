@@ -7,7 +7,7 @@ import {
   STATUS_LABEL,
   epKey,
   itemKey,
-  removeItem,
+  requestRemoval,
   setEpisodes,
   setStatus,
   useTracker,
@@ -30,7 +30,7 @@ export function StatusPicker({ card }: { card: Card }) {
             type="button"
             aria-pressed={active}
             onClick={() =>
-              active ? removeItem(card.type, card.id) : setStatus(card, s)
+              active ? requestRemoval(card) : setStatus(card, s)
             }
             className={
               active
