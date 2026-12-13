@@ -60,6 +60,17 @@ html {
   color-scheme: dark;
 }
 
+@media (width < 48rem) {
+  html:has(.mobile-nav) {
+    --nav-space: calc(4.5rem + env(safe-area-inset-bottom));
+    scroll-padding-bottom: var(--nav-space);
+  }
+
+  body {
+    padding-bottom: var(--nav-space, 0px);
+  }
+}
+
 body {
   background: var(--bg);
   color: var(--fg);

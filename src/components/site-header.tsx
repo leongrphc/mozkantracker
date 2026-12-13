@@ -14,6 +14,37 @@ const LINKS: [string, string][] = [
   ["/indir", "İndir"],
 ];
 
+const ICONS: Record<string, string> = {
+  "/": "M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z",
+  "/kesfet": "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM16 8l-2.5 5.5L8 16l2.5-5.5Z",
+  "/takvim": "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM7 3v4M17 3v4M3 10h18M8 15h2m4 0h2",
+  "/listem": "M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5-7 5ZM9 9h6m-3-3v6",
+  "/indir": "M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4",
+};
+
+export function MobileNav() {
+  const pathname = usePathname();
+  if (pathname.startsWith("/izle/")) return null;
+  return (
+    <nav aria-label="Mobil menü" className="mobile-nav fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg md:hidden">
+      {LINKS.map(([href, label]) => {
+        const active = isActive(pathname, href);
+        return (
+          <Link key={href} href={href} prefetch={false} aria-current={active ? "page" : undefined}
+            className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] focus-visible:outline-offset-[-3px] ${active ? "font-bold text-fg" : "font-medium text-muted"}`}>
+            {active && <span aria-hidden="true" className="absolute -top-px h-[3px] w-9 rounded-b bg-accent" />}
+            <svg viewBox="0 0 24 24" aria-hidden="true" className="size-[22px]" fill="none" stroke="currentColor"
+              strokeWidth={active ? 2.2 : 1.7} strokeLinecap="round" strokeLinejoin="round">
+              <path d={ICONS[href]} />
+            </svg>
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
 }
@@ -41,7 +72,7 @@ export function SiteHeader() {
           : "bg-gradient-to-b from-black/80 via-black/40 to-transparent"
       }`}
     >
-      <div className="px-gutter flex h-full items-center gap-4 sm:gap-6 lg:gap-10 max-sm:[&:has(input:focus)_nav]:hidden max-sm:[&:has(input:not(:placeholder-shown))_nav]:hidden">
+      <div className="px-gutter flex h-full items-center gap-4 sm:gap-6 lg:gap-10 max-sm:[&:has(input:focus)>a]:hidden max-sm:[&:has(input:not(:placeholder-shown))>a]:hidden md:max-lg:[&:has(input:focus)>a]:hidden md:max-lg:[&:has(input:not(:placeholder-shown))>a]:hidden">
         <Link
           href="/"
           prefetch={false}
@@ -50,8 +81,8 @@ export function SiteHeader() {
           mozkan<span className="font-semibold text-fg/90">tracker</span>
         </Link>
 
-        <nav aria-label="Ana menü" className="flex items-center text-sm">
-          <ul className="hidden items-center gap-5 md:flex">
+        <nav aria-label="Ana menü" className="hidden items-center text-sm md:flex">
+          <ul className="flex items-center gap-5">
             {LINKS.map(([href, label]) => {
               const active = isActive(pathname, href);
               return (
@@ -72,30 +103,6 @@ export function SiteHeader() {
               );
             })}
           </ul>
-
-          <details key={pathname} className="group relative md:hidden">
-            <summary className="flex cursor-pointer list-none items-center gap-1 whitespace-nowrap font-semibold [&::-webkit-details-marker]:hidden">
-              Göz at
-              <span aria-hidden="true" className="text-[10px] transition-transform group-open:rotate-180">
-                ▼
-              </span>
-            </summary>
-            <ul className="absolute left-1/2 top-full mt-4 w-56 -translate-x-1/2 border-t-2 border-fg bg-black/95 py-2 text-center shadow-2xl">
-              {LINKS.map(([href, label]) => (
-                <li key={href}>
-                  <Link
-                    href={href}
-                    prefetch={false}
-                    className={`block px-4 py-3 hover:bg-white/5 ${
-                      isActive(pathname, href) ? "font-semibold text-fg" : "text-fg/70"
-                    }`}
-                  >
-                    {label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </details>
         </nav>
 
         <div className="ml-auto flex items-center gap-1">

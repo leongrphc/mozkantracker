@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { ClassicHeader } from "@/components/classic/header";
 import { Design } from "@/components/design";
 import { DesignSwitch } from "@/components/design-switch";
-import { SiteHeader } from "@/components/site-header";
+import { MobileNav, SiteHeader } from "@/components/site-header";
 import { designBootScript } from "@/lib/design-script";
 import { StorageNotice } from "@/components/storage-notice";
 import "./globals.css";
@@ -50,6 +50,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="min-h-full flex flex-col">
         <Design cinema={<SiteHeader />} classic={<ClassicHeader />} />
         <main className="flex-1">{children}</main>
+        <MobileNav />
         <StorageNotice />
         <footer className="mt-16 classic:mt-0 classic:border-t classic:border-line">
           <div className="px-gutter mx-auto flex max-w-5xl flex-col gap-4 py-10 text-xs leading-relaxed text-[#808080] classic:py-6 classic:text-muted sm:flex-row sm:items-center sm:justify-between">

@@ -15,7 +15,7 @@ export function StorageNotice() {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-x-0 bottom-4 z-50 mx-auto max-w-md px-4">
+    <div className="fixed inset-x-0 bottom-[calc(1rem+var(--nav-space,0px))] z-50 mx-auto max-w-md px-4">
       <div
         role="alert"
         className="flex items-start gap-3 rounded-md border border-line bg-surface p-4 text-sm shadow-lg"
