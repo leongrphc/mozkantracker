@@ -38,6 +38,44 @@ describe("list backups", () => {
   const base = { list: { "tv:1": show }, watched: { "tv:1": ["s1e1"] } };
   afterEach(() => vi.unstubAllGlobals());
 
+  it("round-trips a web export through desktop without losing reviews or per-episode positions", async () => {
+    vi.resetModules();
+    const data = {
+      ...base,
+      list: {
+        "tv:1": { ...show, genres: ["Dram"], note: "Not", userRating: 8, watchedDate: "2024-02-29" },
+        "tvm:1": { ...show, type: "tvm", title: "Diğer dizi" },
+        "movie:1": { ...show, type: "movie", status: "done", runtime: 135 },
+      },
+      watched: { ...base.watched, "tvm:1": ["s1e2"] },
+      customLists: [
+        { id: "favorites", name: "Favorilerim", items: ["tv:1"], createdAt: 0 },
+        { id: "a", name: "Özel", items: ["movie:1", "tvm:1"], createdAt: 1 },
+      ],
+      progress: {
+        "tv:1:s1e1": { position: 5, duration: 100, updatedAt: 1 },
+        "tv:1:s1e2": { position: 6, duration: 120, updatedAt: 2 },
+      },
+    };
+    const storage = new Map([["mozkantracker:v1", JSON.stringify(data)]]);
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    const web = await import("./tracker");
+    const original = web.exportData();
+    storage.clear();
+    // Keep desktop-only dependencies out of the web TypeScript project.
+    const modulePath = "../../desktop/src/lib/tracker.ts";
+    const desktop = await import(modulePath);
+    desktop.importTrackerJson(original);
+    desktop.resetTrackerCache();
+    const restored = web.parseBackup(desktop.exportTrackerJson());
+    expect(restored).toEqual(web.parseBackup(original));
+    expect(web.restoreBackup(restored, "replace")).toBeTruthy();
+    expect(JSON.parse(web.exportData())).toEqual(JSON.parse(original));
+  });
+
   it("only creates a plan for a valid nonempty review and includes it in the backup", async () => {
     vi.resetModules();
     const setItem = vi.fn();

@@ -21,7 +21,7 @@ import {
   providersFor,
   yearOf,
 } from "@/lib/tmdb";
-import { tmdbCast, toCard } from "@/lib/to-card";
+import { tmdbCast, similarCards } from "@/lib/to-card";
 
 export const revalidate = 3600;
 
@@ -73,6 +73,7 @@ async function Movie({ params }: { params: Params }) {
     year: yearOf(m.release_date),
     poster: img(m.poster_path, "w342"),
     rating: m.vote_average || undefined,
+    genres: m.genres.map((genre) => genre.name),
     runtime: m.runtime ?? undefined,
   };
   const imdb = m.external_ids?.imdb_id;
@@ -117,9 +118,7 @@ async function Movie({ params }: { params: Params }) {
       <CastRow cast={tmdbCast(m.credits?.cast)} />
       <CardRow
         title="Bunları da sevebilirsin"
-        items={(m.recommendations?.results ?? [])
-          .map((r) => toCard({ ...r, media_type: r.media_type ?? "movie" }))
-          .slice(0, 15)}
+        items={similarCards("movie", m).slice(0, 15)}
       />
     </>
   );

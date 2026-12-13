@@ -77,7 +77,7 @@ describe("computeWatchStats", () => {
     expect(stats.topGenres[0]).toEqual({ name: "Dram", count: 2 });
     expect(stats.diaryEntries.map((d) => d.id)).toEqual([550]);
     expect(stats.monthlyActivity.find((m) => m.month === "2026-11")?.count).toBe(1);
-    expect(stats.monthlyActivity.find((m) => m.month === "2026-12")?.count).toBe(1);
-    expect(formatWrappedSummaryText(stats)).toContain("Toplam İzleme: 5 saat");
+    expect(stats.monthlyActivity.find((m) => m.month === "2026-12")?.count).toBe(0);
+    expect(formatWrappedSummaryText(stats)).toContain("Tahmini İzleme Süresi: 5 saat");
   });
 });

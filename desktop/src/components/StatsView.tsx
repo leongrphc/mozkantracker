@@ -53,7 +53,7 @@ export function StatsView({ onSelectMedia }: StatsViewProps) {
       {/* KPI Kartları */}
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {[
-          { label: "Toplam Süre", value: `${stats.totalHours} sa`, icon: Sparkles },
+          { label: "Tahmini süre", value: `${stats.totalHours} sa`, icon: Sparkles },
           { label: "Biten Film", value: String(stats.finishedMovies), icon: Film },
           { label: "Biten Dizi", value: String(stats.finishedShows), icon: Tv },
           { label: "İzlenen Bölüm", value: String(stats.totalEpisodes), icon: BarChart3 },
@@ -85,7 +85,7 @@ export function StatsView({ onSelectMedia }: StatsViewProps) {
           <div className="grid gap-6 lg:grid-cols-2">
             <section className="rounded-md border border-line bg-surface p-5">
               <h2 className="font-display text-2xl text-fg">Son 12 Ay Aktivitesi</h2>
-              <p className="mt-0.5 text-xs text-muted">İzleme tarihine veya son güncellemeye göre</p>
+              <p className="mt-0.5 text-xs text-muted">Yalnızca izleme tarihi eklediğin yapımlar</p>
               <div className="mt-6 flex h-40 items-end gap-2">
                 {stats.monthlyActivity.map((m) => {
                   const pct = m.count > 0 ? Math.max(10, Math.round((m.count / maxMonth) * 100)) : 4;
@@ -136,7 +136,7 @@ export function StatsView({ onSelectMedia }: StatsViewProps) {
           {/* Favori Türler */}
           {stats.topGenres.length > 0 && (
             <section className="rounded-md border border-line bg-surface p-5">
-              <h2 className="font-display text-2xl text-fg">En Çok İzlenen Türler</h2>
+              <h2 className="font-display text-2xl text-fg">Listemdeki Türler</h2>
               <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {stats.topGenres.map((g) => (
                   <div

@@ -1,3 +1,4 @@
+import { rankSimilar } from "../../shared/recommendations";
 import type { NormalizedCast } from "@/components/details";
 import type { PosterCardData } from "@/components/poster-card";
 import { img, titleOf, yearOf, type CastMember, type SearchItem } from "@/lib/tmdb";
@@ -12,6 +13,14 @@ export function toCard(i: SearchItem): PosterCardData {
     backdrop: img(i.backdrop_path, "w780"),
     rating: i.vote_average || undefined,
   };
+}
+
+export function similarCards(
+  type: "movie" | "tv",
+  detail: { id: number; genres?: { id: number }[]; recommendations?: { results?: SearchItem[] } },
+) {
+  return rankSimilar(type, detail.id, detail.genres ?? [], detail.recommendations?.results ?? [])
+    .map((item) => toCard({ ...item, media_type: item.media_type ?? type }));
 }
 
 export function tmdbCast(cast?: CastMember[]): NormalizedCast[] {

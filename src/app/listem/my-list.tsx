@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { ViewSwitch } from "@/components/view-switch";
+import { Charts } from "./charts";
+import { Recommendations } from "./recommendations";
 import { CollectionActions } from "@/components/collections";
 import { ReviewButton } from "@/components/review";
 import { PosterCard } from "@/components/poster-card";
@@ -22,6 +25,7 @@ import {
   type TrackerState,
 } from "@/lib/tracker";
 
+const VIEWS = { list: "Listem", recommendations: "Bana özel öner", charts: "Grafikler" };
 const TABS: (Status | "all")[] = ["all", "watching", "plan", "done"];
 
 function formatHours(min: number) {
@@ -70,11 +74,23 @@ function searchKey(value: string) {
 }
 
 export function MyList() {
+  const [view, setView] = useState<keyof typeof VIEWS>("list");
+  const { list } = useTracker();
+  return (
+    <>
+      <ViewSwitch label="Liste görünümü" options={VIEWS} value={view} onChange={setView} />
+      {view !== "recommendations" && <Stats />}
+      {view === "recommendations" && <Recommendations />}
+      {view === "charts" && <Charts items={Object.values(list)} />}
+      {view === "list" && <SavedTitles />}
+      <BackupControls />
+    </>
+  );
+}
+
+function SavedTitles() {
   const tracker = useTracker();
   const { list } = tracker;
-  const [preview, setPreview] = useState<TrackerState | null>(null);
-  const [restore, setRestore] = useState<ReturnType<typeof restoreBackup>>(null);
-  const [reading, setReading] = useState(false);
   const [tab, setTab] = useState<Status | "all">("all");
   const [collectionId, setCollectionId] = useState("");
   const groups = collections(tracker);
@@ -82,9 +98,6 @@ export function MyList() {
   const members = group && new Set(group.items);
   const [typeFilter, setTypeFilter] = useState<"all" | "movie" | "tv">("all");
   const [query, setQuery] = useState("");
-  const [msg, setMsg] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-
   const term = searchKey(query.trim());
   const items = Object.values(list)
     .filter((item) => !members || members.has(itemKey(item.type, item.id)))
@@ -99,46 +112,8 @@ export function MyList() {
   };
   const shown = items.filter((i) => tab === "all" || i.status === tab);
 
-  function download() {
-    const blob = new Blob([exportData()], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `mozkantracker-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  }
-
-  async function upload(file: File) {
-    setReading(true);
-    setPreview(null);
-    setMsg(null);
-    try {
-      setPreview(parseBackup(await file.text()));
-    } catch {
-      setMsg("Dosya okunamadı. Geçerli bir yedek dosyası seç.");
-    } finally {
-      setReading(false);
-    }
-  }
-
-  function applyBackup(mode: "merge" | "replace") {
-    if (!preview) return;
-    if (mode === "replace" && !window.confirm(
-      "Listen, izlenen bölümler ve yedekte bulunan oynatma konumları ile özel listeler değiştirilecek. Devam edilsin mi?",
-    )) return;
-    const result = restoreBackup(preview, mode);
-    if (!result) {
-      setMsg("Yedek kaydedilemedi. Mevcut listen korundu.");
-      return;
-    }
-    setRestore(result);
-    setPreview(null);
-    setMsg(mode === "merge" ? "Listeler birleştirildi." : "Liste yedekten yüklendi.");
-  }
-
   return (
     <>
-      <Stats />
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <select aria-label="Liste seç" value={group?.id ?? ""}
           onChange={(event) => {
@@ -262,64 +237,112 @@ export function MyList() {
           ))}
         </ul>
       )}
-
-      <div className="mt-12 flex flex-wrap items-center gap-3 border-t border-line pt-6 text-sm">
-        <button
-          type="button"
-          onClick={download}
-          className="rounded-lg border border-line px-4 py-2 hover:border-fg/60"
-        >
-          Yedeği indir (JSON)
-        </button>
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          disabled={reading}
-          className="rounded-lg border border-line px-4 py-2 hover:border-fg/60"
-        >
-          Yedekten geri yükle
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) upload(f);
-            e.target.value = "";
-          }}
-        />
-        {preview && (
-          <div className="basis-full space-y-3 rounded-lg border border-line bg-surface p-4">
-            <h2 className="font-bold">Yedek önizlemesi</h2>
-            <p>
-              {Object.keys(preview.list).length} içerik · {Object.values(preview.watched)
-                .reduce((count, episodes) => count + episodes.length, 0)} izlenen bölüm
-            </p>
-            <p className="text-muted">
-              Birleştirirken en son güncellenen durum ve iki listedeki izlenen bölümler korunur.
-              Masaüstü notların, puanların ve özel listelerin yedekte korunur.
-            </p>
-            <p>{Object.keys(preview.progress ?? {}).length} oynatma konumu · {preview.customLists?.length ?? 0} özel liste</p>
-            <div className="flex flex-wrap items-center gap-4">
-              <button type="button" className="rounded-lg bg-fg px-4 py-2 font-medium text-bg"
-                onClick={() => applyBackup("merge")}>Listemle birleştir</button>
-              <button type="button" className="text-red-400 underline"
-                onClick={() => applyBackup("replace")}>Listemi değiştir</button>
-              <button type="button" onClick={() => setPreview(null)}>Vazgeç</button>
-            </div>
-          </div>
-        )}
-        <span role="status" className="text-muted">{reading ? "Yedek okunuyor…" : msg}</span>
-        {!preview && restore?.after === tracker && (
-          <button type="button" className="underline" onClick={() => {
-            setMsg(undoRestore(restore) ? "İçe aktarma geri alındı." : "İşlem geri alınamadı.");
-          }}>
-            İçe aktarmayı geri al
-          </button>
-        )}
-      </div>
     </>
+  );
+}
+
+function BackupControls() {
+  const tracker = useTracker();
+  const [preview, setPreview] = useState<TrackerState | null>(null);
+  const [restore, setRestore] = useState<ReturnType<typeof restoreBackup>>(null);
+  const [reading, setReading] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  function download() {
+    const blob = new Blob([exportData()], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `mozkantracker-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  async function upload(file: File) {
+    setReading(true);
+    setPreview(null);
+    setMsg(null);
+    try {
+      setPreview(parseBackup(await file.text()));
+    } catch {
+      setMsg("Dosya okunamadı. Geçerli bir yedek dosyası seç.");
+    } finally {
+      setReading(false);
+    }
+  }
+
+  function applyBackup(mode: "merge" | "replace") {
+    if (!preview) return;
+    if (mode === "replace" && !window.confirm(
+      "Listen, izlenen bölümler ve yedekte bulunan oynatma konumları ile özel listeler değiştirilecek. Devam edilsin mi?",
+    )) return;
+    const result = restoreBackup(preview, mode);
+    if (!result) {
+      setMsg("Yedek kaydedilemedi. Mevcut listen korundu.");
+      return;
+    }
+    setRestore(result);
+    setPreview(null);
+    setMsg(mode === "merge" ? "Listeler birleştirildi." : "Liste yedekten yüklendi.");
+  }
+
+  return (
+    <div className="mt-12 flex flex-wrap items-center gap-3 border-t border-line pt-6 text-sm">
+      <button
+        type="button"
+        onClick={download}
+        className="rounded-lg border border-line px-4 py-2 hover:border-fg/60"
+      >
+        Yedeği indir (JSON)
+      </button>
+      <button
+        type="button"
+        onClick={() => fileRef.current?.click()}
+        disabled={reading}
+        className="rounded-lg border border-line px-4 py-2 hover:border-fg/60"
+      >
+        Yedekten geri yükle
+      </button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="application/json"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) upload(f);
+          e.target.value = "";
+        }}
+      />
+      {preview && (
+        <div className="basis-full space-y-3 rounded-lg border border-line bg-surface p-4">
+          <h2 className="font-bold">Yedek önizlemesi</h2>
+          <p>
+            {Object.keys(preview.list).length} içerik · {Object.values(preview.watched)
+              .reduce((count, episodes) => count + episodes.length, 0)} izlenen bölüm
+          </p>
+          <p className="text-muted">
+            Birleştirirken en son güncellenen durum ve iki listedeki izlenen bölümler korunur.
+            Masaüstü notların, puanların ve özel listelerin yedekte korunur.
+          </p>
+          <p>{Object.keys(preview.progress ?? {}).length} oynatma konumu · {preview.customLists?.length ?? 0} özel liste</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <button type="button" className="rounded-lg bg-fg px-4 py-2 font-medium text-bg"
+              onClick={() => applyBackup("merge")}>Listemle birleştir</button>
+            <button type="button" className="text-red-400 underline"
+              onClick={() => applyBackup("replace")}>Listemi değiştir</button>
+            <button type="button" onClick={() => setPreview(null)}>Vazgeç</button>
+          </div>
+        </div>
+      )}
+      <span role="status" className="text-muted">{reading ? "Yedek okunuyor…" : msg}</span>
+      {!preview && restore?.after === tracker && (
+        <button type="button" className="underline" onClick={() => {
+          setMsg(undoRestore(restore) ? "İçe aktarma geri alındı." : "İşlem geri alınamadı.");
+        }}>
+          İçe aktarmayı geri al
+        </button>
+      )}
+    </div>
   );
 }

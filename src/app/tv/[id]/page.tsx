@@ -24,7 +24,7 @@ import {
   yearOf,
   type EpisodeRef,
 } from "@/lib/tmdb";
-import { toCard, tmdbCast } from "@/lib/to-card";
+import { similarCards, tmdbCast } from "@/lib/to-card";
 
 export const revalidate = 3600;
 
@@ -108,6 +108,7 @@ async function Tv({ params }: { params: Params }) {
     poster: img(t.poster_path, "w342"),
     rating: t.vote_average || undefined,
     totalEpisodes,
+    genres: t.genres.map((genre) => genre.name),
     runtime: t.episode_run_time[0] ?? undefined,
   };
 
@@ -175,9 +176,7 @@ async function Tv({ params }: { params: Params }) {
       <CastRow cast={tmdbCast(t.credits?.cast)} />
       <CardRow
         title="Bunları da sevebilirsin"
-        items={(t.recommendations?.results ?? [])
-          .map((r) => toCard({ ...r, media_type: r.media_type ?? "tv" }))
-          .slice(0, 15)}
+        items={similarCards("tv", t).slice(0, 15)}
       />
     </>
   );
