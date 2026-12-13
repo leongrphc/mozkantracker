@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { extraWatchMinutes } from "../../../shared/activity";
+import { LIST_SORT_LABEL, sortListItems, type ListSort } from "../../../shared/list-sort";
 import { useRef, useState } from "react";
 import { ViewSwitch } from "@/components/view-switch";
 import { Charts } from "./charts";
@@ -100,12 +101,12 @@ function SavedTitles() {
   const members = group && new Set(group.items);
   const [typeFilter, setTypeFilter] = useState<"all" | "movie" | "tv">("all");
   const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<ListSort>("recent");
   const term = searchKey(query.trim());
-  const items = Object.values(list)
+  const items = sortListItems(Object.values(list)
     .filter((item) => !members || members.has(itemKey(item.type, item.id)))
     .filter((item) => typeFilter === "all" || (typeFilter === "tv" ? item.type !== "movie" : item.type === "movie"))
-    .filter((item) => !term || searchKey(item.title).includes(term))
-    .sort((a, b) => b.updatedAt - a.updatedAt);
+    .filter((item) => !term || searchKey(item.title).includes(term)), sort);
   const counts = {
     all: items.length,
     plan: items.filter((i) => i.status === "plan").length,
@@ -164,6 +165,16 @@ function SavedTitles() {
           <option value="all">Dizi + Film</option>
           <option value="tv">Sadece dizi</option>
           <option value="movie">Sadece film</option>
+        </select>
+        <select
+          value={sort}
+          onChange={(e) => setSort(e.target.value as ListSort)}
+          aria-label="Sırala"
+          className="h-11 rounded-lg border border-line bg-surface px-3 text-sm"
+        >
+          {(Object.keys(LIST_SORT_LABEL) as ListSort[]).map((key) => (
+            <option key={key} value={key}>{LIST_SORT_LABEL[key]}</option>
+          ))}
         </select>
       </div>
 

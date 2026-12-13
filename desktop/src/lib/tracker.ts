@@ -349,12 +349,29 @@ export function createCustomList(name: string) {
     customLists: [
       ...cur.customLists,
       {
-        id: `list_${Date.now().toString(36)}`,
+        id: `list_${crypto.randomUUID()}`,
         name: trimmed,
         items: [],
         createdAt: Date.now(),
       },
     ],
+  });
+}
+
+/** Web'deki kurallarla aynı: 1–60 karakter, aynı adda ikinci liste yok, Favoriler değişmez. */
+export function renameCustomList(listId: string, raw: string) {
+  const name = raw.trim().normalize("NFC");
+  const cur = read();
+  if (!name || name.length > 60) throw new Error("Liste adına 1 ile 60 arasında karakter yaz.");
+  if (listId === FAVORITES_LIST_ID || !cur.customLists.some((l) => l.id === listId)) {
+    throw new Error("Bu listenin adı değiştirilemiyor.");
+  }
+  if (cur.customLists.some((l) => l.id !== listId && l.name.localeCompare(name, "tr", { sensitivity: "accent" }) === 0)) {
+    throw new Error("Bu adı taşıyan bir listen var.");
+  }
+  write({
+    ...cur,
+    customLists: cur.customLists.map((l) => (l.id === listId ? { ...l, name } : l)),
   });
 }
 
