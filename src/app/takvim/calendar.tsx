@@ -22,7 +22,7 @@ function dayLabel(date: string) {
 }
 
 export function Calendar() {
-  const { rows, loading, empty } = useShowProgress(["watching", "plan"]);
+  const { rows, loading, empty, missing, retry } = useShowProgress(["watching", "plan"]);
 
   if (empty) {
     return (
@@ -52,6 +52,17 @@ export function Calendar() {
     );
   }
 
+  const warning = missing > 0 && (
+    <div role="status" className="mt-6 flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface p-4">
+      <p>{loading ? "Eksik bilgiler yükleniyor…" : `${missing} dizinin yayın bilgileri alınamadı.`}</p>
+      <button type="button" disabled={loading} onClick={retry}
+        className="rounded-full bg-fg px-4 py-2 text-sm font-medium text-bg disabled:opacity-50">
+        Tekrar dene
+      </button>
+    </div>
+  );
+  if (!rows.length) return warning;
+
   const nextUp = rows.filter((r) => r.item.status === "watching" && r.nextUp);
   const upcoming = rows
     .filter((r) => r.progress.next)
@@ -65,6 +76,7 @@ export function Calendar() {
 
   return (
     <>
+      {warning}
       <section className="mt-8">
         <h2 className="mb-3 font-display text-2xl">Sıradaki bölümlerin</h2>
         {nextUp.length ? (
@@ -75,7 +87,8 @@ export function Calendar() {
           </div>
         ) : (
           <p className="text-sm text-muted">
-            İzlediğin dizilerde yayınlanmış ve izlenmemiş bölüm yok. Hepsine yetiştin.
+            {missing ? "Bilgisi alınan dizilerde bekleyen bölüm yok."
+              : "İzlediğin dizilerde yayınlanmış ve izlenmemiş bölüm yok. Hepsine yetiştin."}
           </p>
         )}
       </section>
@@ -126,7 +139,8 @@ export function Calendar() {
           </ol>
         ) : (
           <p className="text-sm text-muted">
-            Listendeki diziler için duyurulmuş yeni bölüm yok.
+            {missing ? "Bilgisi alınan dizilerde duyurulmuş yeni bölüm yok."
+              : "Listendeki diziler için duyurulmuş yeni bölüm yok."}
           </p>
         )}
       </section>

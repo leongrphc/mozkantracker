@@ -1,20 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { rateLimit } from "@/lib/rate-limit";
-import { getTv, hasTmdbCredentials } from "@/lib/tmdb";
+import { getTvSchedule, hasTmdbCredentials } from "@/lib/tmdb";
+import { MAX_PROGRESS_KEYS, type ShowProgress } from "@/lib/progress";
 import { tvmShow } from "@/lib/tvmaze";
 
-export interface ShowProgress {
-  key: string;
-  /** Yayınlanmış bölümler, sırayla: ["s1e1", "s1e2", ...] */
-  aired: string[];
-  next: { season: number; episode: number; name: string; date: string } | null;
-  status: "running" | "ended";
-}
-
-const MAX_KEYS = 60;
-
 async function tmdbProgress(id: number): Promise<Omit<ShowProgress, "key"> | null> {
-  const t = await getTv(id);
+  const t = await getTvSchedule(id);
   if (!t) return null;
   const next = t.next_episode_to_air;
   const aired: string[] = [];
@@ -78,14 +69,20 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const keys = (req.nextUrl.searchParams.get("keys") ?? "")
+  const requested = (req.nextUrl.searchParams.get("keys") ?? "")
     .split(",")
-    .filter((k) => /^(tv|tvm):\d+$/.test(k))
-    .slice(0, MAX_KEYS);
+    .filter((k) => /^(tv|tvm):\d+$/.test(k));
+  const keys = [...new Set(requested)];
+  if (keys.length > MAX_PROGRESS_KEYS) {
+    return NextResponse.json({ error: "too_many_keys", max: MAX_PROGRESS_KEYS }, { status: 400 });
+  }
 
   const tmdbOk = hasTmdbCredentials();
-  const results = await Promise.all(
-    keys.map(async (key): Promise<ShowProgress | null> => {
+  const results: ShowProgress[] = [];
+  const queue = [...keys];
+  async function worker() {
+    while (queue.length && !req.signal.aborted) {
+      const key = queue.shift()!;
       const [type, raw] = key.split(":");
       const id = Number(raw);
       try {
@@ -95,14 +92,17 @@ export async function GET(req: NextRequest) {
             : tmdbOk
               ? await tmdbProgress(id)
               : null;
-        return p ? { key, ...p } : null;
+        if (p) results.push({ key, ...p });
       } catch {
-        return null;
+        // Return the successful shows and let the client retry missing keys.
       }
-    }),
-  );
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(6, keys.length) }, worker));
 
-  return NextResponse.json(results.filter(Boolean), {
-    headers: { "Cache-Control": "private, max-age=300" },
+  return NextResponse.json(results, {
+    headers: {
+      "Cache-Control": results.length === keys.length ? "private, max-age=300" : "no-store",
+    },
   });
 }
