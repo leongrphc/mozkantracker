@@ -3,6 +3,7 @@ import Link from "next/link";
 import { EpisodeToggle, SeasonMarkAll } from "@/components/tracker-controls";
 import { formatDate, formatRuntime } from "@/lib/tmdb";
 import type { Card } from "@/lib/tracker";
+import { todayInTurkey } from "../../shared/episodes";
 
 export interface NormalizedEpisode {
   id: number;
@@ -40,7 +41,7 @@ export function SeasonView({
   prev?: SeasonNav;
   next?: SeasonNav;
 }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInTurkey();
   const isAired = (e: NormalizedEpisode) => Boolean(e.airDate && e.airDate <= today);
 
   return (

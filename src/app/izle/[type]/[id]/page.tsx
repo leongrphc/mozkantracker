@@ -20,6 +20,7 @@ import {
 } from "@/lib/tmdb";
 import { stripHtml, tvmCard, tvmImg, tvmShow } from "@/lib/tvmaze";
 import type { Card } from "@/lib/tracker";
+import { nextAired, todayInTurkey } from "../../../../../shared/episodes";
 
 type Params = Promise<{ type: string; id: string }>;
 type SP = Promise<Record<string, string | string[] | undefined>>;
@@ -139,7 +140,6 @@ async function Watch({
         nextHref={null}
         nextLabel={null}
         watch={null}
-        episodeBase={null}
       />
     );
   }
@@ -155,7 +155,15 @@ async function Watch({
     const idx = eps.findIndex((e) => e.episode_number === episode);
     if (idx === -1) notFound();
     const current = eps[idx];
-    const nextEp = eps[idx + 1];
+    const candidate = nextAired(t, { season, episode });
+    let following = eps.at(idx + 1);
+    if (!following && candidate && candidate.season > season) {
+      // A failed lookup for the following season must not block the current player.
+      const subsequent = await getSeason(id, candidate.season).catch(() => null);
+      following = subsequent?.episodes.filter((ep) => ep.episode_number > 0)
+        .sort((a, b) => a.episode_number - b.episode_number)[0];
+    }
+    const nextEp = following?.air_date && following.air_date <= todayInTurkey() ? following : null;
 
     const card: Card = {
       id: t.id,
@@ -172,6 +180,7 @@ async function Watch({
 
     return (
       <Player
+        key={`tv:${id}:${season}:${episode}`}
         sources={playerSources({
           tmdbId: t.id,
           type: "tv",
@@ -200,16 +209,15 @@ async function Watch({
         poster={img(current.still_path, "w300") ?? img(t.poster_path, "w342")}
         nextHref={
           nextEp
-            ? `/izle/tv/${t.id}?s=${season}&e=${nextEp.episode_number}`
+            ? `/izle/tv/${t.id}?s=${nextEp.season_number}&e=${nextEp.episode_number}`
             : null
         }
         nextLabel={
           nextEp
-            ? `S${season} B${nextEp.episode_number} · ${nextEp.name}`
+            ? `S${nextEp.season_number} B${nextEp.episode_number} · ${nextEp.name}`
             : null
         }
         watch={{ card, epKey: `s${season}e${episode}` }}
-        episodeBase={`/izle/tv/${t.id}`}
       />
     );
   }
@@ -226,7 +234,8 @@ async function Watch({
     );
     if (idx === -1) notFound();
     const current = eps[idx];
-    const nextEp = eps[idx + 1];
+    const following = eps[idx + 1];
+    const nextEp = following?.airdate && following.airdate <= todayInTurkey() ? following : null;
 
     const tmdbId = await resolveTmdbId({
       title: show.name,
@@ -260,6 +269,7 @@ async function Watch({
 
     return (
       <Player
+        key={`tvm:${id}:${season}:${episode}`}
         sources={playerSources({
           tmdbId,
           type: "tv",
@@ -295,7 +305,6 @@ async function Watch({
           nextEp ? `S${nextEp.season} B${nextEp.number} · ${nextEp.name}` : null
         }
         watch={{ card, epKey: `s${season}e${episode}` }}
-        episodeBase={`/izle/tvm/${show.id}`}
       />
     );
   }

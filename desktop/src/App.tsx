@@ -78,6 +78,7 @@ import { useT } from "./lib/i18n";
 import { getDisabledProviders, getMinimizeToTray } from "./lib/player-prefs";
 import { useProfiles } from "./lib/profiles";
 import { cardFromTracked, computeNextEpisode } from "./lib/stats";
+import { useSchedules } from "./lib/use-schedules";
 import { mediaGridClass, useAppDesign, useCardDensity } from "./lib/theme";
 import {
   desktopApi,
@@ -480,15 +481,18 @@ export function App() {
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 6);
 
-  const upNextShows = Object.values(tracker.list)
+  const watchedShows = Object.values(tracker.list)
     .filter((i) => i.status === "watching" && i.type === "tv")
     .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, 6)
-    .map((show) => {
-      const k = itemKey(show.type, show.id);
-      const next = computeNextEpisode(tracker.watched[k] ?? [], tracker.progress[k]);
-      return { show, next };
-    });
+    .slice(0, 6);
+  const schedules = useSchedules(watchedShows.map((show) => show.id));
+  const upNextShows = watchedShows.flatMap((show) => {
+    const k = itemKey(show.type, show.id);
+    const next = computeNextEpisode(tracker.watched[k] ?? [], tracker.progress[k], schedules[show.id]);
+    if (!next) return [];
+    const resumeAt = tracker.progress[`${k}:s${next.season}e${next.episode}`]?.position;
+    return [{ show, next, resumeAt }];
+  });
 
   const navItems: { id: NavTab; label: string; icon: typeof Home }[] = [
     { id: "home", label: t.navHome, icon: Home },
@@ -554,7 +558,7 @@ export function App() {
                     seeAllLabel={t.navCalendar}
                     itemClassName="w-[80vw] sm:w-[46vw] md:w-[34vw] lg:w-[26vw] xl:w-[22vw]"
                   >
-                    {upNextShows.map(({ show, next }) => (
+                    {upNextShows.map(({ show, next, resumeAt }) => (
                       <div
                         key={`next:${show.id}`}
                         className="group relative flex overflow-hidden rounded-md bg-surface shadow-lg ring-1 ring-white/5 transition hover:ring-white/25"
@@ -590,6 +594,7 @@ export function App() {
                                 mediaType: "tv",
                                 season: next.season,
                                 episode: next.episode,
+                                resumeAt,
                                 poster: show.poster,
                                 runtime: show.runtime,
                               })
@@ -764,7 +769,7 @@ export function App() {
                 <section>
                   <h2 className="font-display text-3xl text-fg">{t.upNext}</h2>
                   <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    {upNextShows.map(({ show, next }) => (
+                    {upNextShows.map(({ show, next, resumeAt }) => (
                       <div
                         key={`next:${show.id}`}
                         className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-2.5 transition hover:border-accent/50"
@@ -800,6 +805,7 @@ export function App() {
                               mediaType: "tv",
                               season: next.season,
                               episode: next.episode,
+                              resumeAt,
                               poster: show.poster,
                               runtime: show.runtime,
                             })

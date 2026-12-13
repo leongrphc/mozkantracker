@@ -80,6 +80,8 @@ import {
   type SubtitleTrack,
 } from "@/lib/tauri-api";
 import type { TmdbMediaType } from "@/lib/tmdb";
+import { useSchedules } from "@/lib/use-schedules";
+import { nextAired } from "../../../shared/episodes";
 import {
   savePlaybackProgress,
   setItemStatus,
@@ -243,7 +245,17 @@ export function HlsPlayerModal({
     () => [...(activeSource?.subtitles ?? []), ...hlsSubTracks],
     [activeSource, hlsSubTracks],
   );
-  const nextEp = request.nextEpisode ?? inferredNext;
+  const seriesId = request.mediaType === "tv" ? request.tmdbId : undefined;
+  const schedules = useSchedules(seriesId ? [seriesId] : []);
+  const schedule = seriesId && schedules[seriesId];
+  const nextEp = useMemo(() => {
+    const suggested = request.nextEpisode ?? inferredNext;
+    if (!schedule || !request.season || !request.episode) return suggested;
+    const next = nextAired(schedule, { season: request.season, episode: request.episode });
+    if (!next) return null;
+    return { ...next, title: suggested?.season === next.season && suggested.episode === next.episode
+      ? suggested.title : undefined };
+  }, [schedule, request.season, request.episode, request.nextEpisode, inferredNext]);
   const showNextBanner =
     Boolean(nextEp && onSwitchRequest) &&
     !status &&
