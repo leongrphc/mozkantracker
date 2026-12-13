@@ -63,17 +63,50 @@ describe("list backups", () => {
       setItem: (key: string, value: string) => storage.set(key, value),
     });
     const web = await import("./tracker");
+    expect(web.saveViewing(show, "s1e1", "2024-04-01")).toBe(true);
+    expect(web.saveViewing(show, "s1e1", "2024-04-01")).toBe(true);
+    expect(web.saveViewing({ ...show, type: "tvm" }, "s1e2", "2024-04-01")).toBe(true);
     const original = web.exportData();
+    expect(JSON.parse(original)).toMatchObject({ version: 3 });
+    expect(new Set(web.parseBackup(original).watchEvents?.map((e) => e.id)).size).toBe(3);
     storage.clear();
     // Keep desktop-only dependencies out of the web TypeScript project.
     const modulePath = "../../desktop/src/lib/tracker.ts";
     const desktop = await import(modulePath);
     desktop.importTrackerJson(original);
+    desktop.importTrackerJson(original, "merge");
     desktop.resetTrackerCache();
     const restored = web.parseBackup(desktop.exportTrackerJson());
     expect(restored).toEqual(web.parseBackup(original));
     expect(web.restoreBackup(restored, "replace")).toBeTruthy();
     expect(JSON.parse(web.exportData())).toEqual(JSON.parse(original));
+    desktop.saveViewing(show, "s1e1", "2024-04-01");
+    const incoming = web.parseBackup(desktop.exportTrackerJson());
+    web.restoreBackup(incoming, "merge");
+    web.restoreBackup(incoming, "merge");
+    expect(web.parseBackup(web.exportData()).watchEvents).toHaveLength(4);
+  });
+
+  it("preserves undated legacy marks and validates history before replacing data", async () => {
+    vi.resetModules();
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: vi.fn() });
+    const web = await import("./tracker");
+    const v2 = { ...base, progress: {}, customLists: [], version: 2 };
+    web.restoreBackup(web.parseBackup(JSON.stringify(v2)), "replace");
+    web.setEpisodes(show, ["s1e1"], true);
+    expect(JSON.parse(web.exportData()).watchEvents).toEqual([]);
+    web.setEpisodes(show, ["s1e2"], true);
+    web.setEpisodes(show, ["s1e2"], true);
+    const saved = JSON.parse(web.exportData());
+    expect(saved.watchEvents).toHaveLength(1);
+    expect(saved.watchEvents[0].episodeKey).toBe("s1e2");
+    for (const patch of [{ version: 4 }, { version: 2 }, { watchEvents: null },
+      { watchEvents: [{ ...saved.watchEvents[0], watchedDate: "2023-02-29" }] },
+      { watchEvents: [{ ...saved.watchEvents[0], itemKey: "movie:1" }] }]) {
+      expect(() => web.parseBackup(JSON.stringify({ ...saved, ...patch }))).toThrow();
+    }
+    web.restoreBackup(web.parseBackup(JSON.stringify(v2)), "replace");
+    expect(JSON.parse(web.exportData()).watchEvents).toEqual(saved.watchEvents);
   });
 
   it("only creates a plan for a valid nonempty review and includes it in the backup", async () => {

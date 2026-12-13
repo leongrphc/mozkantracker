@@ -78,3 +78,35 @@ for (const theme of ["cinema", "classic"]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   });
 }
+
+test("keeps two same-day episode watches distinct through edit, reload and deletion", async ({ page }) => {
+  await page.addInitScript((state) => {
+    if (!localStorage.getItem("mozkantracker:v1")) localStorage.setItem("mozkantracker:v1", JSON.stringify(state));
+  }, data);
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/listem");
+  await page.getByRole("button", { name: "Dark izleme geçmişi" }).click();
+  const dialog = page.getByRole("dialog", { name: "İzleme geçmişi" });
+  await dialog.getByLabel("Yapım veya bölüm").selectOption("s1e1");
+  await dialog.getByLabel("İzleme tarihi").fill("2024-04-01");
+  await dialog.getByRole("button", { name: "İzleme ekle" }).click();
+  await dialog.getByRole("button", { name: "Tekrar izledim" }).click();
+  await expect(dialog.getByText("2024-04-01")).toHaveCount(2);
+  await dialog.getByText("Düzenle").first().click();
+  await dialog.getByLabel("İzleme tarihi").fill("2024-04-02");
+  await dialog.getByText("Tarihi güncelle").click();
+  await expect(dialog.getByText("2024-04-02")).toBeVisible();
+  await page.route("**/api/progress?*", (route) => route.fulfill({ json: [] }));
+  await page.goto("/takvim");
+  await page.getByRole("button", { name: "İzleme geçmişi" }).click();
+  const rows = page.getByRole("list", { name: "İzleme geçmişi" }).getByRole("link", { name: /S1 B1/ });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toHaveAttribute("href", "/tv/1/season/1#e1");
+  await page.goto("/listem");
+  await page.getByRole("button", { name: "Dark izleme geçmişi" }).click();
+  await dialog.getByLabel("Yapım veya bölüm").selectOption("s1e1");
+  page.once("dialog", (prompt) => prompt.accept());
+  await dialog.getByRole("button", { name: "Sil" }).first().click();
+  await expect(dialog.getByText("1 tarihli izleme")).toBeVisible();
+  await expect(dialog.getByText("2024-04-01")).toBeVisible();
+});

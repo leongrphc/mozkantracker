@@ -28,7 +28,7 @@ describe("playback helpers", () => {
     restoreBackup(data, "merge");
     savePlayback("tv:7:s1e4", 600, 3000);
     const exported = JSON.parse(exportData());
-    expect(exported).toMatchObject({ version: 2, list, customLists });
+    expect(exported).toMatchObject({ version: 3, watchEvents: [], list, customLists });
     expect(Object.keys(exported.progress)).toHaveLength(3);
     expect(parseBackup(exportData()).progress?.["tv:7:s1e4"].position).toBe(600);
   });

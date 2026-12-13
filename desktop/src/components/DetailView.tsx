@@ -1,3 +1,5 @@
+import { ViewingDates } from "@/components/ViewingDates";
+import { todayInTurkey } from "../../../shared/episodes";
 import {
   ArrowLeft,
   Check,
@@ -414,9 +416,10 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                   ))}
                 </select>
                 <input
-                  type="date"
+                  type="date" max={todayInTurkey()}
                   value={dateDraft}
                   onChange={(e) => {
+                    if (!e.target.validity.valid) return;
                     setDateDraft(e.target.value);
                     setItemReview(baseTrackItem, tracked?.userRating, noteDraft, e.target.value);
                   }}
@@ -448,6 +451,8 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                   {reviewSaved ? "Kaydedildi" : "Notu Kaydet"}
                 </button>
               </div>
+
+              <ViewingDates card={baseTrackItem} />
 
               {detail.providersTR && (
                 <div className="mt-4 space-y-3 rounded-md bg-black/50 p-4 ring-1 ring-white/10 backdrop-blur">
@@ -637,6 +642,7 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                         </div>
                       </div>
 
+                      <ViewingDates card={baseTrackItem} episode={ek} />
                       <button
                         type="button"
                         onClick={() =>

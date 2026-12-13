@@ -1,4 +1,4 @@
-import { watchCharts, watchHistory } from "../../../shared/activity";
+import { extraWatchMinutes, watchCharts, viewingHistory } from "../../../shared/activity";
 import { todayInTurkey } from "../../../shared/episodes";
 import { epKey, itemKey, type PlaybackProgress, type TrackedItem, type TrackerState } from "./tracker";
 import { nextAired, type Schedule } from "../../../shared/episodes";
@@ -21,7 +21,7 @@ export interface WatchStats {
   topGenres: { name: string; count: number }[];
   monthlyActivity: MonthlyActivity[];
   topRated: TrackedItem[];
-  diaryEntries: TrackedItem[];
+  diaryEntries: (TrackedItem & { eventId?: string; episodeKey?: string })[];
 }
 
 function parseEpisodeKey(ek: string): { season: number; episode: number } | null {
@@ -64,7 +64,7 @@ export function computeNextEpisode(
 export function computeWatchStats(state: TrackerState, now = new Date()): WatchStats {
   const items = Object.values(state.list);
   let totalEpisodes = 0;
-  let totalMinutes = 0;
+  let totalMinutes = extraWatchMinutes(state.list, state.watched, state.watchEvents);
 
   for (const [k, eps] of Object.entries(state.watched)) {
     if (k.startsWith("tvm:")) continue;
@@ -93,9 +93,10 @@ export function computeWatchStats(state: TrackerState, now = new Date()): WatchS
     .sort((a, b) => (b.userRating ?? 0) - (a.userRating ?? 0) || b.updatedAt - a.updatedAt)
     .slice(0, 6);
 
-  const dated = watchHistory(items, todayInTurkey(now));
-  const datedItems = new Set<TrackedItem>(dated);
-  const diaryEntries = [...dated, ...items.filter((item) => item.note && !datedItems.has(item))];
+  const events = state.watchEvents?.filter((e) => state.list[e.itemKey]);
+  const dated = viewingHistory(state.list, events, todayInTurkey(now));
+  const datedItems = new Set(dated.map(trackedKey));
+  const diaryEntries = [...dated, ...items.filter((item) => item.note && !datedItems.has(trackedKey(item)))];
 
   return {
     totalHours: Math.round(totalMinutes / 60),
@@ -104,7 +105,7 @@ export function computeWatchStats(state: TrackerState, now = new Date()): WatchS
     finishedShows,
     watchingCount,
     totalTracked: items.length,
-    ...watchCharts(items, now),
+    ...watchCharts(items, now, events),
     topRated,
     diaryEntries,
   };

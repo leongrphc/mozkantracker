@@ -1,3 +1,4 @@
+import { validWatchDate, type WatchEvent } from "./watch-events";
 import type { Review } from "./backup";
 import { todayInTurkey } from "./episodes";
 
@@ -6,13 +7,49 @@ const MONTH_NAMES = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "
 export function watchHistory<T extends Review>(items: T[], today = todayInTurkey()) {
   return items.filter((item): item is T & { watchedDate: string } => {
     const date = item.watchedDate;
-    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today) return false;
-    const parsed = new Date(date);
-    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+    return Boolean(date && validWatchDate(date, today));
   }).sort((a, b) => b.watchedDate.localeCompare(a.watchedDate));
 }
 
-export function watchCharts(items: Review[], now = new Date()) {
+export type HistoryEntry<T> = T & { eventId?: string; episodeKey?: string; watchedDate: string };
+
+export function viewingHistory<T extends Review>(
+  list: Record<string, T>, events: WatchEvent[] = [], today = todayInTurkey(),
+): HistoryEntry<T>[] {
+  // Keep the editable review date as one title-level viewing, separate from explicit repeats.
+  const entries: HistoryEntry<T>[] = watchHistory(Object.values(list), today);
+  for (const event of events) {
+    const item = list[event.itemKey];
+    if (item && validWatchDate(event.watchedDate, today)) {
+      entries.push({ ...item, watchedDate: event.watchedDate, eventId: event.id, episodeKey: event.episodeKey });
+    }
+  }
+  return entries.sort((a, b) => b.watchedDate.localeCompare(a.watchedDate));
+}
+
+// The summary already includes completed movies and each checked episode once.
+// A series-level date cannot tell us how many episodes were watched.
+export function extraWatchMinutes(
+  list: Record<string, Review & { type: string; status: string; runtime?: number }>,
+  watched: Record<string, string[]>, events: WatchEvent[] = [],
+) {
+  const counted = new Set<string>();
+  let minutes = 0;
+  for (const { itemKey, episodeKey } of events) {
+    const item = list[itemKey];
+    if (!item) continue;
+    const key = episodeKey ? itemKey + ":" + episodeKey : itemKey;
+    if (episodeKey) {
+      if (counted.has(key) || !watched[itemKey]?.includes(episodeKey)) minutes += item.runtime ?? 45;
+    } else if (item.type === "movie") {
+      if (counted.has(key) || item.status !== "done" || item.watchedDate) minutes += item.runtime ?? 110;
+    }
+    counted.add(key);
+  }
+  return minutes;
+}
+
+export function watchCharts(items: Review[], now = new Date(), events: WatchEvent[] = []) {
   const today = todayInTurkey(now);
   const [year, month] = today.split("-").map(Number);
   const monthlyActivity = Array.from({ length: 12 }, (_, index) => {
@@ -24,7 +61,7 @@ export function watchCharts(items: Review[], now = new Date()) {
     };
   });
   const months = new Map(monthlyActivity.map((entry) => [entry.month, entry]));
-  for (const item of watchHistory(items, today)) {
+  for (const item of watchHistory([...items, ...events], today)) {
     const entry = months.get(item.watchedDate.slice(0, 7));
     if (entry) entry.count++;
   }

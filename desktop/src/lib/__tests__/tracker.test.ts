@@ -5,6 +5,7 @@ import {
   importTrackerJson,
   resetTrackerCache,
   savePlaybackProgress,
+  saveViewing,
   setItemReview,
   setItemStatus,
   setSeasonWatched,
@@ -49,6 +50,26 @@ describe("tracker store & backup validation", () => {
     setItemStatus(show, "done");
     toggleEpisodeWatched(show, 1, 2, true);
     expect(getTrackerSnapshot().list["tv:1"].status).toBe("done");
+  });
+
+  it("dates a single episode once, keeps same-day repeats and edits just one event", () => {
+    const show = { id: 1, type: "tv" as const, title: "Dizi", poster: null };
+    toggleEpisodeWatched(show, 1, 1, true);
+    toggleEpisodeWatched(show, 1, 1, true);
+    setSeasonWatched(show, 1, [1, 2], true);
+    const [first] = getTrackerSnapshot().watchEvents!;
+    expect(getTrackerSnapshot().watchEvents).toHaveLength(1);
+    expect(saveViewing(show, "s1e1", first.watchedDate)).toBe(true);
+    expect(saveViewing(show, "s1e1", "2024-01-01", first.id)).toBe(true);
+    expect(saveViewing(show, "s1e1", "2999-01-01")).toBe(false);
+    const json = exportTrackerJson();
+    importTrackerJson(json, "merge");
+    expect(getTrackerSnapshot().watchEvents?.map((e) => e.watchedDate)).toEqual(["2024-01-01", first.watchedDate]);
+    expect(saveViewing(show, "s1e1", null, first.id)).toBe(true);
+    expect(getTrackerSnapshot().watchEvents).toHaveLength(1);
+    toggleEpisodeWatched(show, 1, 1, false);
+    expect(getTrackerSnapshot().watchEvents).toHaveLength(0);
+    expect(getTrackerSnapshot().watched["tv:1"]).toEqual(["s1e2"]);
   });
 
   it("marks and unmarks an entire season and saves personal review", () => {

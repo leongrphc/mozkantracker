@@ -1,5 +1,5 @@
 import { watchCharts } from "../../../shared/activity";
-import type { ListItem } from "@/lib/tracker";
+import type { TrackerState } from "@/lib/tracker";
 
 function Columns({ values }: { values: { label: string; count: number; month?: string }[] }) {
   const max = Math.max(1, ...values.map((item) => item.count));
@@ -19,13 +19,13 @@ function Columns({ values }: { values: { label: string; count: number; month?: s
   );
 }
 
-export function Charts({ items }: { items: ListItem[] }) {
-  const { monthlyActivity, ratingBuckets, topGenres, avgUserRating } = watchCharts(items);
+export function Charts({ list, watchEvents }: TrackerState) {
+  const { monthlyActivity, ratingBuckets, topGenres, avgUserRating } = watchCharts(Object.values(list), new Date(), watchEvents?.filter((e) => list[e.itemKey]));
   return (
     <div className="mt-6 grid gap-8 lg:grid-cols-3">
       <section>
         <h2 className="font-display text-2xl">Son 12 ayda izlediklerim</h2>
-        <p className="mt-1 text-sm text-muted">Yalnızca izleme tarihi eklediğin yapımlar sayılır.</p>
+        <p className="mt-1 text-sm text-muted">Tarihli yapımlar, bölümler ve tekrarlar ayrı sayılır.</p>
         <Columns values={monthlyActivity} />
       </section>
       <section>

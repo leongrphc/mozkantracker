@@ -1,3 +1,4 @@
+import { WatchLogButton } from "./watch-log";
 import Image from "next/image";
 import Link from "next/link";
 import { EpisodeToggle, SeasonMarkAll } from "@/components/tracker-controls";
@@ -102,6 +103,7 @@ export function SeasonView({
                     <span aria-hidden="true">▶</span> İzle
                   </Link>
                   <EpisodeToggle card={card} season={season} episode={e.number} />
+                  <WatchLogButton card={card} episode={"s" + season + "e" + e.number} />
                 </div>
               ) : null}
             </li>

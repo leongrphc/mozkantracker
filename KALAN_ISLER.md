@@ -2,14 +2,10 @@
 
 13 Aralık 2026 · `feature/tracker-reliability` · Yerel değişiklikler
 
-## Devam noktası
-
-Masaüstünde Keşfet filtreleriyle başla. `desktop/src/components/DiscoverView.tsx`,
-`desktop/src/App.tsx` ve `desktop/src/lib/tmdb.ts` üzerinden filtreleri hem ilk
-isteğe hem de sonraki sayfalara uygula. Web kuralları `src/lib/discovery.ts`
-içinde. Sunucu ve Tauri üzerinden geçen parametreleri iki akışta da test et.
-
 ## Tamamlananlar
+
+- [x] **Masaüstü Keşfet filtreleri** — Ayrıntılı filtrelerde yıl aralığı, orijinal dil, azami süre, asgari puan ve oy sayısı var. İlk sayfa ve devam sayfaları aynı filtreleri kullanıyor. Sınırlar, ters yıl aralığının düzeltilmesi ve TMDB parametreleri `shared/discovery.ts` içinde.
+- [x] **Bölüm tarihleri ve tekrarlar** — Web ve masaüstünde bölüm satırındaki Tarihler ile yapım detayındaki İzleme geçmişi üzerinden kayıt eklenebilir, tarihi değiştirilebilir veya tek tek silinebilir. Web’de Listem üzerinden de izlenen bir bölüm seçilebilir. Tekrarlar günlükte, aylık grafikte ve film veya bölüm süresi tahmininde sayılır.
 
 - [x] **Kişisel öneriler** — Web’de Listem → Bana özel öner, masaüstünde Robot ve ana sayfa aynı seçim kurallarını kullanıyor. Favoriler ve en az 8/10 puan verilen TMDB yapımlarından en fazla üçü seçiliyor. Öneriler kaynaklar arasında dönüşümlü alınıyor. Listede olanlar ve tekrarlar eleniyor. Web ve Robot, yeni sonuç bulamazsa haftanın popülerlerini gösteriyor.
 - [x] **Grafikler** — Listem → Grafikler son 12 ayın izleme sayılarını, kişisel puan dağılımını ve listedeki en yaygın altı türü gösteriyor. Tarihsiz kayıtlar aylara eklenmiyor. Süre tahmini olarak işaretlendi. Tür bilgisi eksik eski kayıtlar için tür tahmini yapılmıyor.
@@ -21,27 +17,26 @@ içinde. Sunucu ve Tauri üzerinden geçen parametreleri iki akışta da test et
 
 | Alan | Web | Masaüstü |
 | --- | --- | --- |
-| Keşfet | Yıl aralığı, dil, süre, puan, oy sayısı, tür, platform ve sıralama | Tür, platform ve sıralama var. Diğer filtreler eksik. |
+| Keşfet | Yıl aralığı, dil, süre, puan, oy sayısı, tür, platform ve sıralama | Aynı filtreler var. Tür ve platform seçenekleri sabit listeden geliyor. |
 | Listeler | Favoriler, özel listeler ve ad değiştirme var. Puan ve başlığa göre sıralama eksik. | Favoriler, özel listeler ve sıralama var. Liste adı değiştirme eksik. |
-| Değerlendirme | Puan, not, izleme tarihi ve gelecek tarih kontrolü var. | Puan, not ve tarih var. Gelecek tarihi kaydetme engeli eksik. |
+| Değerlendirme | Puan, not, izleme tarihi ve gelecek tarih kontrolü var. | Puan, not, izleme tarihi ve gelecek tarih kontrolü var. |
 | Öneriler | Kaynak yapım kart altında gösteriliyor. Serbest metinle öneri yok. | Robot ve ana sayfa var. Ana sayfada kart başına gerekçe yok. |
 | Geçmiş | Takvimde kişisel geçmiş, yayınlananlar ve yaklaşanlar var. | Günlük istatistiklerde, takvim yalnızca yaklaşan bölümleri gösteriyor. |
 
 ## Bölüm ve tekrar izleme modeli
 
-Mevcut v2 yedeğinde `watched` bölüm anahtarlarını tekilleştiriyor.
-`watchedDate` yapım başına bir tarih tutuyor. İkisi de tekrarları saymaya
-yetmiyor. Bu turda yedek biçimi değişmedi.
-
-- [ ] İki istemciye birlikte, her izleme için benzersiz kimlik, yapım anahtarı, isteğe bağlı bölüm anahtarı ve izleme tarihi taşıyan bir olay listesi ekle.
-- [ ] Birleştirmede olay kimliğine göre tekilleştir. Aynı gün tekrar izlenen bölümleri ayrı tut. Eski yedeklerdeki tarihsiz bölümlere tarih atama ve `updatedAt` kullanma.
-- [ ] Eski yedekleri okumayı sürdür. Yeni alanı aktaramayan istemcilerde veri kaybını önlemek için sürüm kontrolünü ve iki yönlü aktarımı test et.
+- [x] V3 yedeğinde `watchEvents` her yeni izlemeyi benzersiz kimlik, yapım anahtarı, varsa bölüm anahtarı ve tarihle saklar. Değerlendirmedeki `watchedDate` ayrı bir yapım izleme tarihi olarak korunur.
+- [x] Birleştirme kimliğe göre yapılır. Aynı gün yapılan tekrarların kimlikleri farklıdır. Aynı kaydın tarih düzeltmelerinde en yeni değişiklik alınır. `updatedAt` izleme tarihi olarak kullanılmaz.
+- [x] Tek bölüm ilk kez işaretlendiğinde İstanbul’daki gün kaydedilir. Toplu sezon işaretlemesi ve eski tarihsiz kayıtlar için tarih üretilmez. Tek tarih silindiğinde izlendi işareti korunur. İşaret kaldırılırken bağlı tarihler için onay istenir.
+- [x] Sürümsüz, v1 ve v2 yedekler okunur. V3 dosyaları için iki istemci de güncel olmalıdır. Eski sürümler desteklemedikleri yedeği reddeder. Web → masaüstü → web aktarımı ve aynı yedeği birden fazla kez birleştirme test edildi.
 
 ## Son doğrulama
 
-Web’de 45, masaüstünde 45 birim testi ve Chromium’da 14 senaryo geçti.
+Web’de 49, masaüstünde 48 birim testi ve Chromium’da 15 senaryo geçti.
 Öneri ve takvim senaryolarında sabit API yanıtları kullanıldı.
-Her iki tema 320 piksel genişliğinde tarayıcı emülasyonunda kontrol edildi.
+Web’in iki teması 320 piksel genişliğinde kontrol edildi. Masaüstü ön yüzünün
+iki teması da Chromium’da sabit TMDB yanıtlarıyla denendi. Tauri komutuna
+iletilen parametreler testte doğrulandı. Yerel Tauri uygulaması çalıştırılmadı.
 Lint, TypeScript, Next.js, Vinext ve masaüstü ön yüz derlemeleri başarılı.
 Vinext kaynak haritası ve rota sınıflandırması, masaüstü Vite derlemesi ise
 HLS paket boyutu için uyarı verdi. Push ve dağıtım yapılmadı.

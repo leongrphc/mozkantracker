@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  changeViewing, confirmUnmark, markEpisodeEvents, mergeWatchEvents, parseWatchEvents,
+  type WatchEvent,
+} from "../../shared/watch-events";
+
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
 import { todayInTurkey } from "../../shared/episodes";
@@ -32,6 +37,7 @@ export interface ListItem extends Card, Review {
 }
 
 export interface TrackerState {
+  watchEvents?: WatchEvent[];
   list: Record<string, ListItem>;
   /** "tv:123" | "tvm:45" -> ["s1e1", "s1e2", ...] */
   watched: Record<string, string[]>;
@@ -68,7 +74,8 @@ const listItemSchema = cardSchema.extend({
 });
 
 const stateSchema = z.object({
-  version: z.union([z.literal(1), z.literal(BACKUP_VERSION)]).optional(),
+  version: z.union([z.literal(1), z.literal(2), z.literal(BACKUP_VERSION)]).optional(),
+  watchEvents: z.unknown().optional(),
   progress: z.record(z.string(), z.object({
     position: z.number().nonnegative(),
     duration: z.number().nonnegative(),
@@ -89,7 +96,7 @@ const stateSchema = z.object({
     z.string().regex(/^(?:(?:tv|tvm):)?[1-9]\d*$/),
     z.array(z.string().regex(/^s\d+e\d+$/)),
   ),
-}).refine((data) => data.version !== BACKUP_VERSION || (data.progress && data.customLists));
+}).refine((data) => (data.version ?? 1) < 2 || (data.progress && data.customLists));
 
 let cache: TrackerState | null = null;
 const listeners = new Set<() => void>();
@@ -107,6 +114,7 @@ export function migrate(watched: Record<string, string[]>) {
 export function normalize(parsed: Partial<TrackerState>): TrackerState {
   return {
     list: parsed.list ?? {}, watched: migrate(parsed.watched ?? {}),
+    ...(parsed.watchEvents && { watchEvents: parsed.watchEvents }),
     ...(parsed.progress && { progress: episodeProgress(parsed.progress) }),
     ...(parsed.customLists && { customLists: mergeLists(parsed.customLists) }),
   };
@@ -215,7 +223,7 @@ export function removeItem(type: MediaKind, id: number) {
   const customLists = s.customLists?.map((group) => ({
     ...group, items: group.items.filter((item) => item !== key),
   }));
-  write({ ...s, list, customLists });
+  write({ ...s, list, customLists, watchEvents: s.watchEvents?.filter((event) => event.itemKey !== key) });
 }
 
 export function requestRemoval(card: Card) {
@@ -225,10 +233,12 @@ export function requestRemoval(card: Card) {
   if (!item) return;
   const reviewed = item.note || item.userRating != null || item.watchedDate;
   const grouped = state.customLists?.some((group) => group.items.includes(key));
-  if (reviewed || grouped) {
+  const recorded = state.watchEvents?.some((event) => event.itemKey === key);
+  if (reviewed || grouped || recorded) {
     const message = [
       `“${item.title}” ana listenden çıkarılsın mı?`,
       reviewed && "Kaydettiğin puan, not ve izleme tarihi silinecek.",
+      recorded && "Bu yapımın izleme geçmişi silinecek.",
       grouped && "Yapım, eklediğin diğer listelerden de çıkarılacak.",
     ].filter(Boolean).join("\n");
     if (!window.confirm(message)) return;
@@ -319,10 +329,24 @@ export function saveReview(card: Card, review: Pick<Review, "userRating" | "note
   });
 }
 
-export function setEpisodes(card: Card, keys: string[], watched: boolean) {
+export function saveViewing(
+  card: Card, episode: string | undefined, date: string | null, id?: string,
+) {
+  const state = read();
+  try {
+    const changes = changeViewing(state, card, episode, date, id);
+    return write({ ...state, ...changes });
+  } catch {
+    return false;
+  }
+}
+
+export function setEpisodes(card: Card, keys: string[], watched: boolean, bulk = false) {
   if (!keys.length) return;
   const s = read();
   const sk = itemKey(card.type, card.id);
+  const events = s.watchEvents ?? [];
+  if (!watched && !confirmUnmark(events, sk, keys)) return;
   const current = new Set(s.watched[sk] ?? []);
   for (const k of keys) {
     if (watched) current.add(k);
@@ -330,6 +354,7 @@ export function setEpisodes(card: Card, keys: string[], watched: boolean) {
   }
   const next: TrackerState = {
     ...s,
+    watchEvents: markEpisodeEvents(events, sk, keys, s.watched[sk] ?? [], watched, bulk),
     watched: { ...s.watched, [sk]: [...current] },
   };
   const now = Date.now();
@@ -347,7 +372,7 @@ export function setEpisodes(card: Card, keys: string[], watched: boolean) {
 export function exportData() {
   const state = read();
   return JSON.stringify({
-    ...state, version: BACKUP_VERSION, progress: episodeProgress(state.progress ?? {}), customLists: state.customLists ?? [],
+    ...state, version: BACKUP_VERSION, watchEvents: state.watchEvents ?? [], progress: episodeProgress(state.progress ?? {}), customLists: state.customLists ?? [],
   }, null, 2);
 }
 
@@ -363,7 +388,9 @@ export function savePosition(key: string, value: PlaybackProgress) {
 export function parseBackup(json: string): TrackerState {
   const result = stateSchema.safeParse(JSON.parse(json));
   if (!result.success) throw new Error("Geçersiz yedek dosyası");
-  return normalize(result.data);
+  const { watchEvents, ...state } = result.data;
+  if (state.version !== BACKUP_VERSION && watchEvents !== undefined) throw new Error("Geçersiz yedek sürümü");
+  return normalize({ ...state, watchEvents: state.version === BACKUP_VERSION ? parseWatchEvents(watchEvents) : undefined });
 }
 
 export function mergeBackup(base: TrackerState, incoming: TrackerState): TrackerState {
@@ -379,6 +406,9 @@ export function mergeBackup(base: TrackerState, incoming: TrackerState): Tracker
   }
   return {
     list, watched,
+    ...((base.watchEvents || incoming.watchEvents) && {
+      watchEvents: mergeWatchEvents(base.watchEvents ?? [], incoming.watchEvents ?? []),
+    }),
     ...((base.progress || incoming.progress) && {
       progress: episodeProgress(base.progress ?? {}, incoming.progress ?? {}),
     }),
@@ -390,12 +420,18 @@ export function mergeBackup(base: TrackerState, incoming: TrackerState): Tracker
 
 export function restoreBackup(incoming: TrackerState, mode: "merge" | "replace") {
   const before = read();
-  const after = mode === "merge" ? mergeBackup(before, incoming) : {
-    ...incoming,
-    progress: incoming.progress ?? before.progress,
-    customLists: incoming.customLists ?? before.customLists,
-  };
-  return write(after) ? { before, after } : null;
+  try {
+    const after = mode === "merge" ? mergeBackup(before, incoming) : {
+      ...incoming,
+      watchEvents: incoming.watchEvents ?? before.watchEvents,
+      progress: incoming.progress ?? before.progress,
+      customLists: incoming.customLists ?? before.customLists,
+    };
+    return write(after) ? { before, after } : null;
+  } catch {
+    // A conflicting event ID must not overwrite the current list.
+    return null;
+  }
 }
 
 export function undoRestore(restore: { before: TrackerState; after: TrackerState }) {

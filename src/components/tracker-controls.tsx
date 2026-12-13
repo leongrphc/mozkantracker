@@ -1,5 +1,6 @@
 "use client";
 
+import { WatchLogButton } from "./watch-log";
 import { CollectionActions } from "./collections";
 import { ReviewButton } from "./review";
 
@@ -45,6 +46,7 @@ export function StatusPicker({ card }: { card: Card }) {
       })}
       <CollectionActions card={card} />
       <ReviewButton card={card} />
+      <WatchLogButton card={card} />
     </div>
   );
 }
@@ -148,7 +150,7 @@ export function SeasonMarkAll({
   return (
     <button
       type="button"
-      onClick={() => setEpisodes(card, keys, !all)}
+      onClick={() => setEpisodes(card, keys, !all, true)}
       className="rounded bg-[rgba(109,109,110,0.7)] px-4 py-2 text-sm font-semibold transition hover:bg-[rgba(109,109,110,0.45)] classic:rounded-full classic:border classic:border-line classic:bg-surface classic:font-normal classic:hover:border-good classic:hover:bg-surface"
     >
       {all ? "Sezonu izlenmedi yap" : "Tüm sezonu izledim"}
