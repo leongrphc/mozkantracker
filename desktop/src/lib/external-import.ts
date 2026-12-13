@@ -1,12 +1,6 @@
 import { tmdbSearch, type TmdbMediaType } from "./tmdb";
-import {
-  getTrackerSnapshot,
-  itemKey,
-  setItemReview,
-  setItemStatus,
-  type TrackerState,
-  type WatchStatus,
-} from "./tracker";
+import { activeProfileId } from "./profiles";
+import { addMissingItems, type TrackedItem, type TrackerState, type WatchStatus } from "./tracker";
 
 export interface ExternalEntry {
   tmdbId?: number;
@@ -115,7 +109,7 @@ export function parseExternalCollection(raw: string, filename = ""): ExternalEnt
       if (!media || typeof media.title !== "string") continue;
       const ids = (media.ids ?? {}) as Record<string, unknown>;
       const tmdbId =
-        typeof ids.tmdb === "number" && Number.isFinite(ids.tmdb) ? ids.tmdb : undefined;
+        typeof ids.tmdb === "number" && Number.isSafeInteger(ids.tmdb) && ids.tmdb > 0 ? ids.tmdb : undefined;
       out.push({
         tmdbId,
         type: obj.show ? "tv" : "movie",
@@ -160,72 +154,60 @@ export function parseExternalCollection(raw: string, filename = ""): ExternalEnt
   return out;
 }
 
+async function resolveEntry(entry: ExternalEntry): Promise<TrackedItem | null> {
+  let id = entry.tmdbId;
+  let title = entry.title;
+  let poster: string | null = null;
+  let rating: number | undefined;
+  if (!id) {
+    const hits = await tmdbSearch(entry.title);
+    const match = hits.find((hit) =>
+      hit.type === entry.type && (!entry.year || hit.year === entry.year),
+    );
+    if (!match) return null;
+    ({ id, title, poster, rating } = match);
+  }
+  const now = Date.now();
+  return {
+    id, type: entry.type, title, year: entry.year, poster, rating,
+    status: entry.status, userRating: entry.userRating, note: entry.note?.trim() || undefined,
+    addedAt: now, updatedAt: now,
+  };
+}
+
 export async function importExternalEntries(
   entries: ExternalEntry[],
-): Promise<{ imported: number; skipped: number }> {
-  const existing = getTrackerSnapshot().list;
-  let imported = 0;
-  let skipped = 0;
-
-  const capped = entries.slice(0, 150);
-  for (let i = 0; i < capped.length; i += 5) {
-    const batch = capped.slice(i, i + 5);
-    await Promise.all(
-      batch.map(async (entry) => {
-        let id = entry.tmdbId;
-        let type = entry.type;
-        let poster: string | null = null;
-        let title = entry.title;
-        let rating: number | undefined;
-
-        if (!id) {
-          try {
-            const hits = await tmdbSearch(entry.title);
-            const match =
-              hits.find(
-                (h) =>
-                  h.type === entry.type &&
-                  (!entry.year || h.year === entry.year),
-              ) ??
-              hits.find((h) => h.type === entry.type) ??
-              hits[0];
-            if (!match) {
-              skipped += 1;
-              return;
-            }
-            id = match.id;
-            type = match.type;
-            poster = match.poster;
-            title = match.title;
-            rating = match.rating;
-          } catch {
-            skipped += 1;
-            return;
-          }
-        }
-
-        const k = itemKey(type, id);
-        if (existing[k]) {
-          skipped += 1;
-          return;
-        }
-
-        const base = {
-          id,
-          type,
-          title,
-          year: entry.year,
-          poster,
-          rating,
-        };
-        setItemStatus(base, entry.status);
-        if (entry.userRating || entry.note) {
-          setItemReview(base, entry.userRating, entry.note);
-        }
-        imported += 1;
-      }),
-    );
+  onProgress?: (message: string) => void,
+): Promise<{ imported: number; skipped: number; failed: number }> {
+  const profile = activeProfileId();
+  const checkProfile = () => {
+    if (profile !== activeProfileId()) {
+      throw new Error("Profil değiştiği için aktarım iptal edildi.");
+    }
+  };
+  const resolved: TrackedItem[] = [];
+  let failed = 0;
+  for (let i = 0; i < entries.length; i += 5) {
+    checkProfile();
+    const batch = entries.slice(i, i + 5);
+    let results = await Promise.allSettled(batch.map(resolveEntry));
+    // The shared TMDB proxy has a one-minute rate limit window.
+    if (results.some((result) => result.status === "rejected" && /\b429\b/.test(String(result.reason)))) {
+      onProgress?.(`İstek sınırına ulaşıldı. Bir dakika sonra devam edilecek (${i}/${entries.length}).`);
+      await new Promise((resolve) => setTimeout(resolve, 60_000));
+      checkProfile();
+      results = await Promise.allSettled(results.map((result, index) =>
+        result.status === "fulfilled" ? result.value : resolveEntry(batch[index]),
+      ));
+    }
+    for (const result of results) {
+      if (result.status === "rejected") failed++;
+      else if (result.value) resolved.push(result.value);
+    }
+    onProgress?.(`İçerikler eşleştiriliyor… ${i + batch.length}/${entries.length}`);
   }
 
-  return { imported, skipped };
+  checkProfile();
+  const imported = addMissingItems(resolved);
+  return { imported, skipped: entries.length - imported - failed, failed };
 }

@@ -131,9 +131,10 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
         setImportError("Dosyada içe aktarılabilir film veya dizi bulunamadı.");
         return;
       }
-      const { imported, skipped } = await importExternalEntries(entries);
-      setNotice(`${imported} içerik içe aktarıldı (${skipped} atlandı).`);
+      const { imported, skipped, failed } = await importExternalEntries(entries, setNotice);
+      setNotice(`${imported} içerik aktarıldı. ${skipped} kayıt zaten vardı veya eşleşmedi. ${failed} sorgu başarısız oldu.`);
     } catch (err) {
+      setNotice(null);
       setImportError(err instanceof Error ? err.message : "Dış liste içe aktarılamadı.");
     } finally {
       setImportingExternal(false);
@@ -220,6 +221,7 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
           </select>
           <button
             type="button"
+            disabled={importingExternal}
             onClick={() => fileRef.current?.click()}
             className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-accent/50"
           >

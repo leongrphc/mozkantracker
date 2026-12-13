@@ -100,9 +100,9 @@ function read(): TrackerState {
 
 function write(next: TrackerState) {
   const key = scopedKey(BASE_KEY);
+  localStorage.setItem(key, JSON.stringify(next));
   cacheKey = key;
   cache = next;
-  localStorage.setItem(key, JSON.stringify(next));
   listeners.forEach((l) => l());
 }
 
@@ -135,6 +135,21 @@ export function useTracker(): TrackerState {
 
 export function getTrackerSnapshot(): TrackerState {
   return read();
+}
+
+/** Add new titles in file order, preserving changes made during metadata lookup. */
+export function addMissingItems(items: TrackedItem[]) {
+  const current = read();
+  const list = { ...current.list };
+  let added = 0;
+  for (const item of items) {
+    const key = itemKey(item.type, item.id);
+    if (list[key]) continue;
+    list[key] = item;
+    added++;
+  }
+  if (added) write({ ...current, list });
+  return added;
 }
 
 export function setItemStatus(
