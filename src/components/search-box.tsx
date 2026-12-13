@@ -136,10 +136,10 @@ export function SearchBox({
           aria-controls={listId}
           aria-autocomplete="list"
           aria-activedescendant={active >= 0 ? `${id}-opt-${active}` : undefined}
-          placeholder={nav ? "Başlık, oyuncu, tür" : "Dizi veya film adı yaz…"}
+          placeholder={nav ? "Dizi veya film ara" : "Dizi veya film adı yaz…"}
           className={
             nav
-              ? "w-0 bg-transparent text-sm outline-none transition-[width] duration-300 placeholder:text-fg/60 focus:w-28 focus:pr-2 sm:focus:w-60 [&:not(:placeholder-shown)]:w-28 [&:not(:placeholder-shown)]:pr-2 sm:[&:not(:placeholder-shown)]:w-60 [&::-webkit-search-cancel-button]:hidden"
+              ? "w-0 min-w-0 bg-transparent text-base outline-none transition-[width] duration-300 placeholder:text-fg/60 focus:w-[calc(100vw-7rem)] focus:pr-2 sm:text-sm sm:focus:w-60 md:focus:w-28 lg:focus:w-60 [&:not(:placeholder-shown)]:w-[calc(100vw-7rem)] [&:not(:placeholder-shown)]:pr-2 sm:[&:not(:placeholder-shown)]:w-60 md:[&:not(:placeholder-shown)]:w-28 lg:[&:not(:placeholder-shown)]:w-60"
               : "w-full rounded-md border border-fg/30 bg-black/70 py-4 pl-12 pr-28 text-lg placeholder:text-muted focus:border-fg focus:outline-none"
           }
         />
@@ -160,7 +160,7 @@ export function SearchBox({
           id={listId}
           role="listbox"
           className={`absolute top-full z-40 mt-2 overflow-hidden rounded border border-line bg-black/95 text-left shadow-2xl ${
-            nav ? "right-0 w-[min(22rem,calc(100vw-2rem))]" : "inset-x-0"
+            nav ? "right-0 w-[min(22rem,calc(100vw-4.5rem))]" : "inset-x-0"
           }`}
         >
           {shown.map((item, i) => (

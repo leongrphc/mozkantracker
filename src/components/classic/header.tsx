@@ -17,7 +17,7 @@ export function ClassicHeader() {
         <div className="hidden flex-1 sm:block">
           <SearchBox compact />
         </div>
-        <nav className="ml-auto flex items-center text-sm sm:ml-0">
+        <nav aria-label="Ana menü" className="ml-auto hidden items-center text-sm md:flex">
           {[
             ["/kesfet", "Keşfet"],
             ["/takvim", "Takvim"],
@@ -33,8 +33,8 @@ export function ClassicHeader() {
               {label}
             </Link>
           ))}
-          <DesignToggleButton className="ml-1 text-muted hover:bg-surface hover:text-fg" />
         </nav>
+        <DesignToggleButton className="ml-auto text-muted hover:bg-surface hover:text-fg sm:ml-0" />
       </div>
       <div className="px-4 pb-3 sm:hidden">
         <SearchBox compact />
