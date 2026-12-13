@@ -168,6 +168,10 @@ export function removeTrackedItem(type: TmdbMediaType, id: number) {
   write({ ...cur, list: nextList });
 }
 
+function episodeStatus(previous: WatchStatus = "plan", watched: boolean): WatchStatus {
+  return watched && previous === "plan" ? "watching" : previous;
+}
+
 export function toggleEpisodeWatched(
   item: Omit<TrackedItem, "status" | "addedAt" | "updatedAt">,
   season: number,
@@ -189,8 +193,7 @@ export function toggleEpisodeWatched(
 
   const now = Date.now();
   const prevItem = cur.list[k];
-  const nextStatus: WatchStatus =
-    prevItem?.status ?? (shouldWatch ? "watching" : "plan");
+  const nextStatus = episodeStatus(prevItem?.status, shouldWatch);
 
   write({
     ...cur,
@@ -228,7 +231,7 @@ export function setSeasonWatched(
 
   const now = Date.now();
   const prevItem = cur.list[k];
-  const nextStatus: WatchStatus = prevItem?.status ?? (watched ? "watching" : "plan");
+  const nextStatus = episodeStatus(prevItem?.status, watched);
 
   write({
     ...cur,

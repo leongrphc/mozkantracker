@@ -6,6 +6,27 @@ const show = {
 };
 const initial = { list: { "tv:1": show }, watched: { "tv:1": ["s1e1"] } };
 
+test("searches shows across TVmaze and TMDB with Turkish or ASCII letters", async ({ page }) => {
+  await page.addInitScript((item) => {
+    localStorage.setItem("mozkantracker:v1", JSON.stringify({
+      list: {
+        "tv:1": item,
+        "tvm:2": { ...item, type: "tvm", id: 2, title: "Şahsiyet" },
+        "movie:3": { ...item, type: "movie", id: 3, title: "Film" },
+      },
+      watched: {},
+    }));
+  }, show);
+  await page.goto("/listem");
+  await expect(page.getByLabel("Film durumu")).toBeVisible();
+  await page.getByLabel("Türe göre filtrele").selectOption("tv");
+  await expect(page.getByLabel("Film durumu")).toHaveCount(0);
+  await expect(page.getByLabel("Dark durumu")).toBeVisible();
+  await page.getByRole("searchbox", { name: "Listemde ara" }).fill("SAHSIYET");
+  await expect(page.getByLabel("Şahsiyet durumu")).toBeVisible();
+  await expect(page.getByLabel("Dark durumu")).toHaveCount(0);
+});
+
 test("validates, previews, merges and undoes a backup", async ({ page }) => {
   await page.addInitScript((data) => {
     localStorage.setItem("mozkantracker:v1", JSON.stringify(data));

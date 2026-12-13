@@ -38,6 +38,18 @@ describe("list backups", () => {
   const base = { list: { "tv:1": show }, watched: { "tv:1": ["s1e1"] } };
   afterEach(() => vi.unstubAllGlobals());
 
+  it("moves a plan to watching while retaining the original add date", async () => {
+    vi.resetModules();
+    const { exportData, setEpisodes } = await import("./tracker");
+    const plan = { ...show, status: "plan" };
+    vi.stubGlobal("localStorage", {
+      getItem: () => JSON.stringify({ list: { "tv:1": plan }, watched: {} }),
+      setItem: vi.fn(),
+    });
+    setEpisodes(show, ["s1e1"], true);
+    expect(parseBackup(exportData()).list["tv:1"]).toMatchObject({ status: "watching", addedAt: 1 });
+  });
+
   it.each([
     "null", "[]", "{}", '{"foo":1}', '{"watched":{}}', '{"list":{}}',
     JSON.stringify({ ...base, version: 2 }),

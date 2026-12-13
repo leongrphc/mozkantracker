@@ -7,6 +7,7 @@ import {
   setItemReview,
   setItemStatus,
   setSeasonWatched,
+  toggleEpisodeWatched,
 } from "../tracker";
 
 function makeMemoryStorage(): Storage {
@@ -34,6 +35,19 @@ describe("tracker store & backup validation", () => {
       configurable: true,
     });
     resetTrackerCache();
+  });
+
+  it("starts planned shows on episode and season marks, preserving completed shows", () => {
+    const show = { id: 1, type: "tv" as const, title: "Dark", poster: null };
+    setItemStatus(show, "plan");
+    toggleEpisodeWatched(show, 1, 1);
+    expect(getTrackerSnapshot().list["tv:1"].status).toBe("watching");
+    setItemStatus(show, "plan");
+    setSeasonWatched(show, 1, [1, 2], true);
+    expect(getTrackerSnapshot().list["tv:1"].status).toBe("watching");
+    setItemStatus(show, "done");
+    toggleEpisodeWatched(show, 1, 2, true);
+    expect(getTrackerSnapshot().list["tv:1"].status).toBe("done");
   });
 
   it("marks and unmarks an entire season and saves personal review", () => {

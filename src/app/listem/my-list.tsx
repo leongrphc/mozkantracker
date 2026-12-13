@@ -60,6 +60,10 @@ function Stats() {
 }
 const TAB_LABEL = { ...STATUS_LABEL, all: "Tümü" };
 
+function searchKey(value: string) {
+  return value.toLocaleLowerCase("tr-TR").replaceAll("ı", "i").normalize("NFD").replace(/\p{M}/gu, "");
+}
+
 export function MyList() {
   const tracker = useTracker();
   const { list } = tracker;
@@ -68,21 +72,22 @@ export function MyList() {
   const [reading, setReading] = useState(false);
   const [tab, setTab] = useState<Status | "all">("watching");
   const [typeFilter, setTypeFilter] = useState<"all" | "movie" | "tv">("all");
+  const [query, setQuery] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const items = Object.values(list).sort((a, b) => b.updatedAt - a.updatedAt);
+  const term = searchKey(query.trim());
+  const items = Object.values(list)
+    .filter((item) => typeFilter === "all" || (typeFilter === "tv" ? item.type !== "movie" : item.type === "movie"))
+    .filter((item) => !term || searchKey(item.title).includes(term))
+    .sort((a, b) => b.updatedAt - a.updatedAt);
   const counts = {
     all: items.length,
     plan: items.filter((i) => i.status === "plan").length,
     watching: items.filter((i) => i.status === "watching").length,
     done: items.filter((i) => i.status === "done").length,
   };
-  const shown = items.filter(
-    (i) =>
-      (tab === "all" || i.status === tab) &&
-      (typeFilter === "all" || i.type === typeFilter),
-  );
+  const shown = items.filter((i) => tab === "all" || i.status === tab);
 
   function download() {
     const blob = new Blob([exportData()], { type: "application/json" });
@@ -141,6 +146,14 @@ export function MyList() {
             <span className="tabular-nums opacity-60">{counts[t]}</span>
           </button>
         ))}
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Listemde ara"
+          aria-label="Listemde ara"
+          className="min-w-0 flex-1 basis-40 rounded-lg border border-line bg-surface px-3 py-2 text-sm"
+        />
         <select
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}
@@ -153,7 +166,15 @@ export function MyList() {
         </select>
       </div>
 
-      {shown.length === 0 ? (
+      {shown.length === 0 && (term || typeFilter !== "all") ? (
+        <div className="mt-8 rounded-md border border-dashed border-line p-8 text-center">
+          <p role="status">Bu sekmede eşleşen içerik yok.</p>
+          <button type="button" className="mt-3 underline" onClick={() => {
+            setQuery("");
+            setTypeFilter("all");
+          }}>Filtreleri temizle</button>
+        </div>
+      ) : shown.length === 0 ? (
         <div className="mt-8 rounded-md border border-dashed border-line p-10 text-center">
           <p className="text-lg">Burada henüz bir şey yok.</p>
           <p className="mt-1 text-sm text-muted">
