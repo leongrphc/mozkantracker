@@ -26,9 +26,9 @@
 | Alan | Web | Masaüstü |
 | --- | --- | --- |
 | Keşfet | Yıl aralığı, dil, süre, puan, oy sayısı, tür, platform ve sıralama | Aynı filtreler var. Tür ve platform seçenekleri sabit listeden geliyor. |
-| Listeler | Favoriler, özel listeler ve ad değiştirme var. Puan ve başlığa göre sıralama eksik. | Favoriler, özel listeler ve sıralama var. Liste adı değiştirme eksik. |
+| Listeler | Favoriler, özel listeler, ad değiştirme ve sıralama (son güncellenen, kişisel puan, TMDB puanı, A–Z) var. | Aynısı var. Sıralama `shared/list-sort.ts`, ad kuralları web ile aynı (1–60 karakter, aynı ad yok, Favoriler değişmez). |
 | Değerlendirme | Puan, not, izleme tarihi ve gelecek tarih kontrolü var. | Puan, not, izleme tarihi ve gelecek tarih kontrolü var. |
-| Öneriler | Kaynak yapım kart altında gösteriliyor. Serbest metinle öneri yok. | Robot ve ana sayfa var. Ana sayfada kart başına gerekçe yok. |
+| Öneriler | Kaynak yapım kart altında gösteriliyor. Serbest metinle öneri yok. | Robot ve ana sayfa var. Ana sayfa kartlarında “… ile benzer” gerekçesi var; sinema tasarımında kartın üstüne gelince görünüyor. |
 | Geçmiş | Takvimde kişisel geçmiş, yayınlananlar ve yaklaşanlar var. | Günlük istatistiklerde, takvim yalnızca yaklaşan bölümleri gösteriyor. |
 
 ## Bölüm ve tekrar izleme modeli
