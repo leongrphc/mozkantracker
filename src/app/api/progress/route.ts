@@ -3,23 +3,15 @@ import { rateLimit } from "@/lib/rate-limit";
 import { getTvSchedule, hasTmdbCredentials } from "@/lib/tmdb";
 import { MAX_PROGRESS_KEYS, type ShowProgress } from "@/lib/progress";
 import { tvmShow } from "@/lib/tvmaze";
+import { airedSeasons, todayInTurkey } from "../../../../shared/episodes";
 
 async function tmdbProgress(id: number): Promise<Omit<ShowProgress, "key"> | null> {
   const t = await getTvSchedule(id);
   if (!t) return null;
   const next = t.next_episode_to_air;
   const aired: string[] = [];
-  for (const s of [...t.seasons].sort((a, b) => a.season_number - b.season_number)) {
-    if (s.season_number === 0) continue;
-    for (let e = 1; e <= s.episode_count; e++) {
-      if (
-        next &&
-        (s.season_number > next.season_number ||
-          (s.season_number === next.season_number && e >= next.episode_number))
-      )
-        break;
-      aired.push(`s${s.season_number}e${e}`);
-    }
+  for (const { season, count } of airedSeasons(t)) {
+    for (let e = 1; e <= count; e++) aired.push(`s${season}e${e}`);
   }
   return {
     aired,
@@ -39,7 +31,7 @@ async function tmdbProgress(id: number): Promise<Omit<ShowProgress, "key"> | nul
 async function tvmProgress(id: number): Promise<Omit<ShowProgress, "key"> | null> {
   const s = await tvmShow(id);
   if (!s) return null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInTurkey();
   const eps = s._embedded.episodes.filter((e) => e.number != null && e.season > 0);
   const aired = eps.filter((e) => e.airdate && e.airdate <= today);
   const upcoming = eps.find((e) => e.airdate && e.airdate > today);

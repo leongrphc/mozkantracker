@@ -1,4 +1,5 @@
 import { epKey, itemKey, type PlaybackProgress, type TrackedItem, type TrackerState } from "./tracker";
+import { nextAired, type Schedule } from "../../../shared/episodes";
 
 export interface MonthlyActivity {
   month: string;
@@ -29,8 +30,9 @@ function parseEpisodeKey(ek: string): { season: number; episode: number } | null
 
 export function computeNextEpisode(
   watchedEps: string[],
-  progress?: PlaybackProgress,
-): { season: number; episode: number } {
+  progress: PlaybackProgress | undefined,
+  schedule: Schedule | undefined,
+): { season: number; episode: number } | null {
   const watchedSet = new Set(watchedEps);
   if (
     progress?.season &&
@@ -53,8 +55,8 @@ export function computeNextEpisode(
     }
   }
 
-  if (!best) return { season: 1, episode: 1 };
-  return { season: best.season, episode: best.episode + 1 };
+  if (!schedule) return null;
+  return nextAired(schedule, best ?? { season: 0, episode: 0 });
 }
 
 const MONTH_NAMES = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];

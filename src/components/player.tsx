@@ -30,8 +30,6 @@ interface PlayerProps {
   nextLabel: string | null;
   /** Bölüm oynatılıyorsa izlendi işaretleme bilgisi. */
   watch: { card: Card; epKey: string } | null;
-  /** Dizi bölümleri için oynatıcı içi geçişlerde kullanılan taban yol. */
-  episodeBase: string | null;
 }
 
 interface PlayerMessage {
@@ -57,7 +55,6 @@ export function Player({
   nextHref,
   nextLabel,
   watch,
-  episodeBase,
 }: PlayerProps) {
   const router = useRouter();
   const frame = useRef<HTMLIFrameElement>(null);
@@ -275,15 +272,7 @@ export function Player({
         case "cinesrc:nextepisode":
           persistProgress(true);
           markWatched();
-          if (
-            episodeBase &&
-            typeof data.season === "number" &&
-            typeof data.episode === "number"
-          ) {
-            router.push(`${episodeBase}?s=${data.season}&e=${data.episode}`);
-          } else if (nextHref) {
-            router.push(nextHref);
-          }
+          if (nextHref) router.push(nextHref);
           break;
         case "cinesrc:error":
           report("error");
@@ -299,7 +288,6 @@ export function Player({
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [
-    episodeBase,
     markWatched,
     nextHref,
     persistProgress,

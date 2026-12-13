@@ -3,12 +3,29 @@ import { computeNextEpisode, computeWatchStats, formatWrappedSummaryText } from 
 import type { TrackerState } from "../tracker";
 
 describe("computeNextEpisode", () => {
+  const schedule = {
+    seasons: [
+      { season_number: 2, episode_count: 10 },
+      { season_number: 0, episode_count: 7 },
+      { season_number: 1, episode_count: 2 },
+    ],
+    last_episode_to_air: { season_number: 2, episode_number: 5 },
+  };
   it("resumes unwatched progress or advances past the highest watched episode", () => {
-    expect(computeNextEpisode([], undefined)).toEqual({ season: 1, episode: 1 });
+    expect(computeNextEpisode([], undefined, schedule)).toEqual({ season: 1, episode: 1 });
     expect(
-      computeNextEpisode(["s1e1", "s1e2"], { position: 200, duration: 2400, season: 1, episode: 3, updatedAt: 1 }),
-    ).toEqual({ season: 1, episode: 3 });
-    expect(computeNextEpisode(["s1e1", "s1e2", "s2e4"], undefined)).toEqual({ season: 2, episode: 5 });
+      computeNextEpisode(["s1e1", "s1e2"], { position: 200, duration: 2400, season: 2, episode: 3, updatedAt: 1 }, schedule),
+    ).toEqual({ season: 2, episode: 3 });
+    expect(computeNextEpisode(["s1e1", "s1e2", "s2e4"], undefined, schedule)).toEqual({ season: 2, episode: 5 });
+  });
+
+  it("crosses a season boundary without inventing future episodes", () => {
+    expect(computeNextEpisode(["s1e2"], undefined, schedule)).toEqual({ season: 2, episode: 1 });
+    expect(computeNextEpisode(["s2e5"], undefined, schedule)).toBeNull();
+    expect(computeNextEpisode(["s1e2"], undefined, undefined)).toBeNull();
+    expect(computeNextEpisode(["s1e2"], undefined, {
+      ...schedule, last_episode_to_air: { season_number: 1, episode_number: 2 },
+    })).toBeNull();
   });
 });
 

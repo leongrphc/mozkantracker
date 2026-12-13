@@ -20,7 +20,7 @@ it("rejects oversized batches instead of truncating them", async () => {
 
 it("keeps successful results without caching a partial failure", async () => {
   vi.mocked(getTvSchedule)
-    .mockResolvedValueOnce({ seasons: [], status: "Ended", next_episode_to_air: null })
+    .mockResolvedValueOnce({ seasons: [], status: "Ended", next_episode_to_air: null, last_episode_to_air: null })
     .mockRejectedValueOnce(new Error("timeout"));
   const res = await GET(request(["tv:1", "tv:1", "tv:2"]));
   expect(getTvSchedule).toHaveBeenCalledTimes(2);

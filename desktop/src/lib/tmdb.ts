@@ -1,5 +1,6 @@
 import { getTitleLang, getUiLang } from "./i18n";
 import { desktopApi, isTauriRuntime } from "./tauri-api";
+import type { Schedule } from "../../../shared/episodes";
 
 const API = "https://api.themoviedb.org/3";
 const IMG = "https://image.tmdb.org/t/p";
@@ -328,6 +329,10 @@ export async function tmdbDetail(type: TmdbMediaType, id: number): Promise<TmdbD
       .slice(0, 12)
       .map((r) => mapCard(r, type)),
   };
+}
+
+export function tmdbSchedule(tvId: number) {
+  return tmdbFetch<Schedule>(`/tv/${tvId}`);
 }
 
 export async function tmdbSeason(tvId: number, seasonNumber: number): Promise<TmdbEpisode[]> {
