@@ -12,7 +12,7 @@ import {
   img,
   type DiscoverSort,
 } from "@/lib/tmdb";
-import { parse, href, type SearchParams } from "@/lib/discovery";
+import { discoverOptions, parse, href, type SearchParams } from "@/lib/discovery";
 import { AdvancedFilters } from "./advanced-filters";
 import { toCard } from "@/lib/to-card";
 
@@ -80,19 +80,7 @@ async function Results({ searchParams }: { searchParams: SP }) {
   const [providers, genres, data] = await Promise.all([
     getProviders(f.tur),
     getGenres(f.tur),
-    discover({
-      type: f.tur,
-      provider: f.platform,
-      genre: f.kategori,
-      startYear: f.baslangic,
-      endYear: f.bitis,
-      minRating: f.puan,
-      minVotes: f.oy,
-      maxMinutes: f.sure,
-      language: f.dil,
-      sort: f.sirala,
-      page: f.sayfa,
-    }),
+    discover(discoverOptions(f)),
   ]);
   const totalPages = Math.min(data.total_pages, 500);
   const sorts: [DiscoverSort, string][] = [

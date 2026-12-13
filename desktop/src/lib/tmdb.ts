@@ -1,3 +1,4 @@
+import { discoverOptions, discoverParams, type Filters } from "../../../shared/discovery";
 import { rankSimilar } from "../../../shared/recommendations";
 import { getTitleLang, getUiLang } from "./i18n";
 import { desktopApi, isTauriRuntime } from "./tauri-api";
@@ -258,6 +259,17 @@ export async function tmdbSearch(query: string): Promise<TmdbCard[]> {
   return data.results
     .filter((r) => r.media_type === "movie" || r.media_type === "tv")
     .map((r) => mapCard(r, "movie"));
+}
+
+export async function discoverPage(filters: Filters) {
+  const params = discoverParams(discoverOptions(filters));
+  const data = await tmdbFetch<{ results: RawMedia[]; total_pages: number }>(
+    `/discover/${filters.tur}`, params,
+  );
+  return {
+    items: data.results.map((item) => mapCard(item, filters.tur)),
+    pages: Math.min(data.total_pages, 500),
+  };
 }
 
 export async function tmdbDiscover(opts: {
