@@ -20,7 +20,7 @@ function kindLabel(item: TmdbCard) {
 
 function Match({ rating }: { rating?: number }) {
   if (!rating) return null;
-  return <span className="font-bold tabular-nums text-good">%{Math.round(rating * 10)} puan</span>;
+  return <span className="shrink-0 font-bold tabular-nums text-good">%{Math.round(rating * 10)} puan</span>;
 }
 
 function ProgressBar({ ratio }: { ratio?: number }) {
@@ -102,10 +102,10 @@ function CinemaMediaCard({
             <p className="media-card-title line-clamp-1 text-sm font-bold text-fg drop-shadow sm:text-base">
               {item.title}
             </p>
-            <p className="mt-0.5 flex max-h-0 flex-wrap gap-x-2 overflow-hidden text-xs text-fg/75 opacity-0 transition-all duration-300 group-hover:max-h-6 group-hover:opacity-100">
+            <p className="mt-0.5 flex max-h-0 gap-x-2 overflow-hidden whitespace-nowrap text-xs text-fg/75 opacity-0 transition-all duration-300 group-hover:max-h-6 group-hover:opacity-100">
               <Match rating={item.rating} />
-              <span>{subtitle ?? item.year}</span>
-              <span>{kindLabel(item)}</span>
+              <span className="min-w-0 truncate">{subtitle ?? item.year}</span>
+              <span className="shrink-0">{kindLabel(item)}</span>
             </p>
           </div>
           <ProgressBar ratio={progressRatio} />
@@ -165,7 +165,7 @@ function CinemaMediaCard({
         <p className="media-card-title line-clamp-1 text-sm font-medium text-fg/90 transition group-hover:text-fg">
           {item.title}
         </p>
-        <p className="mt-0.5 text-xs text-muted">{subtitle ?? (item.year || "—")}</p>
+        <p className="mt-0.5 truncate text-xs text-muted">{subtitle ?? (item.year || "—")}</p>
       </button>
     </div>
   );
