@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { extraWatchMinutes } from "../../../shared/activity";
 import { useRef, useState } from "react";
 import { ViewSwitch } from "@/components/view-switch";
 import { Charts } from "./charts";
 import { Recommendations } from "./recommendations";
 import { CollectionActions } from "@/components/collections";
+import { WatchLogButton } from "@/components/watch-log";
 import { ReviewButton } from "@/components/review";
 import { PosterCard } from "@/components/poster-card";
 import { TvProgress } from "@/components/tracker-controls";
@@ -36,12 +38,12 @@ function formatHours(min: number) {
 }
 
 function Stats() {
-  const { list, watched } = useTracker();
+  const { list, watched, watchEvents } = useTracker();
   const items = Object.values(list);
   if (!items.length && !Object.keys(watched).length) return null;
 
   let episodes = 0;
-  let minutes = 0;
+  let minutes = extraWatchMinutes(list, watched, watchEvents);
   for (const [k, eps] of Object.entries(watched)) {
     episodes += eps.length;
     minutes += eps.length * (list[k]?.runtime ?? 45);
@@ -75,13 +77,13 @@ function searchKey(value: string) {
 
 export function MyList() {
   const [view, setView] = useState<keyof typeof VIEWS>("list");
-  const { list } = useTracker();
+  const tracker = useTracker();
   return (
     <>
       <ViewSwitch label="Liste görünümü" options={VIEWS} value={view} onChange={setView} />
       {view !== "recommendations" && <Stats />}
       {view === "recommendations" && <Recommendations />}
-      {view === "charts" && <Charts items={Object.values(list)} />}
+      {view === "charts" && <Charts {...tracker} />}
       {view === "list" && <SavedTitles />}
       <BackupControls />
     </>
@@ -233,6 +235,7 @@ function SavedTitles() {
                 </button>
               </div>
               <ReviewButton card={i} compact />
+              <WatchLogButton card={i} />
             </li>
           ))}
         </ul>
@@ -274,7 +277,7 @@ function BackupControls() {
   function applyBackup(mode: "merge" | "replace") {
     if (!preview) return;
     if (mode === "replace" && !window.confirm(
-      "Listen, izlenen bölümler ve yedekte bulunan oynatma konumları ile özel listeler değiştirilecek. Devam edilsin mi?",
+      "Listen, izlenen bölümler ve yedekte bulunan izleme geçmişi, oynatma konumları ile özel listeler değiştirilecek. Devam edilsin mi?",
     )) return;
     const result = restoreBackup(preview, mode);
     if (!result) {
@@ -325,6 +328,7 @@ function BackupControls() {
             Birleştirirken en son güncellenen durum ve iki listedeki izlenen bölümler korunur.
             Masaüstü notların, puanların ve özel listelerin yedekte korunur.
           </p>
+          <p>{preview.watchEvents?.length ?? 0} ek izleme kaydı</p>
           <p>{Object.keys(preview.progress ?? {}).length} oynatma konumu · {preview.customLists?.length ?? 0} özel liste</p>
           <div className="flex flex-wrap items-center gap-4">
             <button type="button" className="rounded-lg bg-fg px-4 py-2 font-medium text-bg"

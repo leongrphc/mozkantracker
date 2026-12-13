@@ -1,3 +1,4 @@
+import { episodeLabel } from "../../../shared/watch-events";
 import { BarChart3, Calendar, Check, Copy, Film, Sparkles, Star, Tv } from "lucide-react";
 import { useMemo, useState } from "react";
 import { cardFromTracked, computeWatchStats, formatWrappedSummaryText } from "@/lib/stats";
@@ -85,7 +86,7 @@ export function StatsView({ onSelectMedia }: StatsViewProps) {
           <div className="grid gap-6 lg:grid-cols-2">
             <section className="rounded-md border border-line bg-surface p-5">
               <h2 className="font-display text-2xl text-fg">Son 12 Ay Aktivitesi</h2>
-              <p className="mt-0.5 text-xs text-muted">Yalnızca izleme tarihi eklediğin yapımlar</p>
+              <p className="mt-0.5 text-xs text-muted">Tarihli yapımlar, bölümler ve tekrarlar ayrı sayılır</p>
               <div className="mt-6 flex h-40 items-end gap-2">
                 {stats.monthlyActivity.map((m) => {
                   const pct = m.count > 0 ? Math.max(10, Math.round((m.count / maxMonth) * 100)) : 4;
@@ -179,7 +180,7 @@ export function StatsView({ onSelectMedia }: StatsViewProps) {
           <section>
             <h2 className="font-display text-2xl text-fg">İzleme Günlüğü</h2>
             <p className="mt-0.5 text-xs text-muted">
-              İzleme tarihi veya kişisel not eklediğin yapımlar
+              İzleme tarihlerin, tekrarların ve kişisel notların
             </p>
             {stats.diaryEntries.length === 0 ? (
               <p className="mt-3 rounded-md border border-line bg-surface p-4 text-xs text-muted">
@@ -187,9 +188,9 @@ export function StatsView({ onSelectMedia }: StatsViewProps) {
               </p>
             ) : (
               <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
-                {stats.diaryEntries.slice(0, 20).map((item) => (
+                {stats.diaryEntries.map((item) => (
                   <button
-                    key={itemKey(item.type, item.id)}
+                    key={item.eventId ?? itemKey(item.type, item.id)}
                     type="button"
                     onClick={() => onSelectMedia(cardFromTracked(item))}
                     className="flex items-start gap-3 rounded-md border border-line bg-surface p-3 text-left transition hover:border-accent/50"
@@ -213,6 +214,7 @@ export function StatsView({ onSelectMedia }: StatsViewProps) {
                       {item.watchedDate && (
                         <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-muted">
                           <Calendar className="h-3 w-3" /> {item.watchedDate}
+                          {item.episodeKey && <span>· {episodeLabel(item.episodeKey)}</span>}
                         </p>
                       )}
                       {item.note && (

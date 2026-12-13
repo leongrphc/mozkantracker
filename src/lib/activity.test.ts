@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { watchCharts, watchHistory } from "../../shared/activity";
+import { extraWatchMinutes, viewingHistory, watchCharts, watchHistory } from "../../shared/activity";
 
 it("counts valid watched dates only, including the new year in Turkey", () => {
   const now = new Date("2025-12-31T21:30:00Z");
@@ -25,4 +25,29 @@ it("counts each genre once per title and ignores out-of-range ratings", () => {
   expect(charts.topGenres).toEqual([{ name: "Dram", count: 2 }, { name: "Bilim Kurgu", count: 1 }]);
   expect(charts.avgUserRating).toBe(8.5);
   expect(charts.ratingBuckets[8].count).toBe(1);
+});
+
+it("counts repeats in activity without multiplying genres, ratings or the original review date", () => {
+  const item = { userRating: 9, genres: ["Dram"], watchedDate: "2024-01-03" };
+  const events = ["a", "b"].map((id) => ({
+    id, itemKey: "tv:1", episodeKey: "s2e1", watchedDate: "2024-01-02", updatedAt: 2,
+  }));
+  const log = viewingHistory({ "tv:1": item }, events, "2024-01-04");
+  expect(log.map((entry) => entry.eventId)).toEqual([undefined, "a", "b"]);
+  const stats = watchCharts([item], new Date("2024-01-04"), events);
+  expect(stats.monthlyActivity.at(-1)?.count).toBe(3);
+  expect(stats.topGenres[0].count).toBe(1);
+  expect(stats.ratingBuckets[8].count).toBe(1);
+});
+
+it("adds runtime for repeats without double-counting checked episodes or finished movies", () => {
+  const list = {
+    "movie:1": { type: "movie", status: "done", runtime: 90 },
+    "tv:1": { type: "tv", status: "watching", runtime: 30 },
+  };
+  const events = ["tv:1", "tv:1", "movie:1", "movie:1"].map((itemKey, index) => ({
+    id: String(index), itemKey, watchedDate: "2024-01-02", updatedAt: 1,
+    episodeKey: itemKey === "tv:1" ? "s1e1" : undefined,
+  }));
+  expect(extraWatchMinutes(list, { "tv:1": ["s1e1"] }, events)).toBe(120);
 });

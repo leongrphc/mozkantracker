@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { ViewSwitch } from "@/components/view-switch";
 import { itemKey, parseEpKey, useTracker } from "@/lib/tracker";
-import { watchHistory } from "../../../shared/activity";
+import { episodeLabel } from "../../../shared/watch-events";
+import { viewingHistory } from "../../../shared/activity";
 import Image from "next/image";
 import Link from "next/link";
 import { NextUpCard } from "@/components/continue-watching";
@@ -28,8 +29,8 @@ function dayLabel(date: string) {
 const VIEWS = { aired: "Yayınlananlar", upcoming: "Yaklaşanlar", history: "İzleme geçmişi" };
 
 function WatchHistory() {
-  const { list } = useTracker();
-  const items = watchHistory(Object.values(list));
+  const { list, watchEvents } = useTracker();
+  const items = viewingHistory(list, watchEvents);
   const formatter = new Intl.DateTimeFormat("tr-TR", { dateStyle: "long", timeZone: "UTC" });
   if (!items.length) return (
     <p className="mt-8 text-muted">
@@ -39,19 +40,22 @@ function WatchHistory() {
   );
   return (
     <ol aria-label="İzleme geçmişi" className="mt-6 divide-y divide-line">
-      {items.map((item) => (
-        <li key={itemKey(item.type, item.id)}>
-          <Link href={showHref(item)} prefetch={false}
-            className="flex flex-wrap items-center gap-x-5 gap-y-1 py-4 hover:bg-surface">
-            <time dateTime={item.watchedDate} className="w-36 text-sm text-muted tabular-nums">
-              {formatter.format(new Date(item.watchedDate))}
-            </time>
-            <span className="min-w-0 flex-1 basis-40 font-semibold wrap-anywhere">{item.title}</span>
-            <span className="text-sm text-muted">{item.type === "movie" ? "Film" : "Dizi"}</span>
-            {item.userRating && <span className="text-sm text-good">{item.userRating}/10</span>}
-          </Link>
-        </li>
-      ))}
+      {items.map((item) => {
+        const ep = item.episodeKey && parseEpKey(item.episodeKey);
+        return (
+          <li key={item.eventId ?? itemKey(item.type, item.id)}>
+            <Link href={ep ? episodeHref(item, ep.season, ep.episode) : showHref(item)} prefetch={false}
+              className="flex flex-wrap items-center gap-x-5 gap-y-1 py-4 hover:bg-surface">
+              <time dateTime={item.watchedDate} className="w-36 text-sm text-muted tabular-nums">
+                {formatter.format(new Date(item.watchedDate))}
+              </time>
+              <span className="min-w-0 flex-1 basis-40 font-semibold wrap-anywhere">{item.title}</span>
+              <span className="text-sm text-muted">{item.episodeKey ? episodeLabel(item.episodeKey) : item.type === "movie" ? "Film" : "Dizi"}</span>
+              {item.userRating && <span className="text-sm text-good">{item.userRating}/10</span>}
+            </Link>
+          </li>
+        );
+      })}
     </ol>
   );
 }

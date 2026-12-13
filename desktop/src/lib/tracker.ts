@@ -1,4 +1,8 @@
 import {
+  changeViewing, confirmUnmark, markEpisodeEvents, mergeWatchEvents, parseWatchEvents,
+  validWatchDate, type WatchEvent,
+} from "../../../shared/watch-events";
+import {
   BACKUP_VERSION, episodeProgress, mergeLists, withLatestSeries,
   type CustomList, type PlaybackProgress, type Review,
 } from "../../../shared/backup";
@@ -33,6 +37,7 @@ export interface TrackedItem extends Review {
 type WebShow = Omit<TrackedItem, "type"> & { type: "tvm" };
 
 export interface TrackerState {
+  watchEvents?: WatchEvent[];
   webShows?: Record<string, WebShow>;
   list: Record<string, TrackedItem>;
   watched: Record<string, string[]>;
@@ -70,6 +75,7 @@ function normalize(raw: Partial<TrackerState>): TrackerState {
     list: raw.list ?? {},
     webShows: raw.webShows,
     watched: raw.watched ?? {},
+    watchEvents: raw.watchEvents ?? [],
     progress: withLatestSeries(episodeProgress(raw.progress ?? {})),
     customLists: hasFav ? lists : [...defaultLists(), ...lists],
   };
@@ -170,11 +176,26 @@ export function removeTrackedItem(type: TmdbMediaType, id: number) {
   const k = itemKey(type, id);
   const nextList = { ...cur.list };
   delete nextList[k];
-  write({ ...cur, list: nextList });
+  if (cur.watchEvents?.some((event) => event.itemKey === k) &&
+      !window.confirm("Bu yapım izleme geçmişiyle birlikte listenden çıkarılsın mı?")) return;
+  write({ ...cur, list: nextList, watchEvents: cur.watchEvents?.filter((event) => event.itemKey !== k) });
 }
 
 function episodeStatus(previous: WatchStatus = "plan", watched: boolean): WatchStatus {
   return watched && previous === "plan" ? "watching" : previous;
+}
+
+export function saveViewing(
+  card: Omit<TrackedItem, "status" | "addedAt" | "updatedAt">, episode: string | undefined, date: string | null, id?: string,
+) {
+  const state = read();
+  try {
+    const changes = changeViewing(state, card, episode, date, id);
+    write({ ...state, ...changes });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function toggleEpisodeWatched(
@@ -190,6 +211,8 @@ export function toggleEpisodeWatched(
   const has = existing.includes(ek);
   const shouldWatch = forceWatched !== undefined ? forceWatched : !has;
 
+  const events = cur.watchEvents ?? [];
+  if (!shouldWatch && !confirmUnmark(events, k, [ek])) return;
   const nextEps = shouldWatch
     ? has
       ? existing
@@ -212,10 +235,8 @@ export function toggleEpisodeWatched(
         updatedAt: now,
       },
     },
-    watched: {
-      ...cur.watched,
-      [k]: nextEps,
-    },
+    watchEvents: markEpisodeEvents(events, k, [ek], existing, shouldWatch),
+    watched: { ...cur.watched, [k]: nextEps },
   });
 }
 
@@ -230,6 +251,8 @@ export function setSeasonWatched(
   const k = itemKey(item.type, item.id);
   const seasonKeys = new Set(episodeNumbers.map((ep) => epKey(season, ep)));
   const existing = cur.watched[k] ?? [];
+  const events = cur.watchEvents ?? [];
+  if (!watched && !confirmUnmark(events, k, [...seasonKeys])) return;
   const nextEps = watched
     ? Array.from(new Set([...existing, ...seasonKeys]))
     : existing.filter((e) => !seasonKeys.has(e));
@@ -250,10 +273,8 @@ export function setSeasonWatched(
         updatedAt: now,
       },
     },
-    watched: {
-      ...cur.watched,
-      [k]: nextEps,
-    },
+    watchEvents: markEpisodeEvents(events, k, [...seasonKeys], existing, watched, true),
+    watched: { ...cur.watched, [k]: nextEps },
   });
 }
 
@@ -267,6 +288,7 @@ export function setItemReview(
   const k = itemKey(item.type, item.id);
   const prev = cur.list[k];
   const now = Date.now();
+  if (watchedDate && !validWatchDate(watchedDate)) return;
   const cleanNote = note?.trim() ? note.trim() : undefined;
   const cleanRating =
     typeof userRating === "number" && userRating >= 1 && userRating <= 10
@@ -385,11 +407,12 @@ export function validateBackupPayload(raw: unknown): TrackerState {
   if (!isPlainObject(raw)) {
     throw new Error("Yedek dosyası geçerli bir JSON nesnesi değil.");
   }
-  if (raw.version !== undefined && raw.version !== 1 && raw.version !== BACKUP_VERSION) {
+  if (raw.version !== undefined && raw.version !== 1 && raw.version !== 2 && raw.version !== BACKUP_VERSION) {
     throw new Error("Desteklenmeyen yedek sürümü.");
   }
   if (!isPlainObject(raw.list) || !isPlainObject(raw.watched) ||
-      (raw.version === BACKUP_VERSION && (!raw.progress || !raw.customLists))) {
+      ((raw.version === 2 || raw.version === BACKUP_VERSION) && (!raw.progress || !raw.customLists)) ||
+      (raw.version !== BACKUP_VERSION && raw.watchEvents !== undefined)) {
     throw new Error("Yedek dosyası beklenen mozkantracker yapısını içermiyor.");
   }
 
@@ -503,6 +526,7 @@ export function validateBackupPayload(raw: unknown): TrackerState {
 
   return {
     list: cleanList,
+    watchEvents: raw.version === BACKUP_VERSION ? parseWatchEvents(raw.watchEvents) : undefined,
     webShows,
     watched: cleanWatched,
     progress: withLatestSeries(episodeProgress(cleanProgress)),
@@ -539,6 +563,9 @@ function mergeStates(base: TrackerState, incoming: TrackerState): TrackerState {
     list: mergedList,
     webShows,
     watched: mergedWatched,
+    ...((base.watchEvents || incoming.watchEvents) && {
+      watchEvents: mergeWatchEvents(base.watchEvents ?? [], incoming.watchEvents ?? []),
+    }),
     progress: withLatestSeries(episodeProgress(base.progress, incoming.progress)),
     customLists: mergeLists(base.customLists, incoming.customLists),
   };
@@ -547,7 +574,7 @@ function mergeStates(base: TrackerState, incoming: TrackerState): TrackerState {
 export function exportTrackerJson(): string {
   const state = read();
   return JSON.stringify({
-    version: BACKUP_VERSION,
+    version: BACKUP_VERSION, watchEvents: state.watchEvents ?? [],
     list: { ...state.list, ...state.webShows },
     watched: state.watched,
     progress: episodeProgress(state.progress),
@@ -573,6 +600,7 @@ export function importTrackerJson(
   }
   // A legacy list-only backup has no playback positions or custom lists to restore.
   if (isPlainObject(parsed)) {
+    if (!("watchEvents" in parsed)) incoming.watchEvents = read().watchEvents;
     if (!("progress" in parsed)) incoming.progress = read().progress;
     if (!("customLists" in parsed)) incoming.customLists = read().customLists;
   }

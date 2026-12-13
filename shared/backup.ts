@@ -1,4 +1,4 @@
-export const BACKUP_VERSION = 2;
+export const BACKUP_VERSION = 3;
 
 export interface PlaybackProgress {
   position: number;
