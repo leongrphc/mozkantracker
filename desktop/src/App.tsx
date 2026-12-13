@@ -955,8 +955,6 @@ export function App() {
 
   const modals = (
       <Suspense fallback={null}>
-        {/* Yerel başlık çubuğu kapalı: oynatıcı açıkken kendi kontrolleri olduğundan gizle */}
-        {!playReq && <WindowControls />}
         {playReq && (
           <HlsPlayerModal
             request={playReq}
@@ -1135,6 +1133,8 @@ export function App() {
               TMDB Anahtarı Ekle
             </button>
           )}
+
+          <WindowControls className="-my-3 ml-auto" />
         </header>
 
         {mainArea}
@@ -1164,7 +1164,7 @@ export function App() {
           </button>
 
           <nav aria-label="Ana menü" className="flex items-center text-sm">
-            <ul className="hidden items-center gap-4 whitespace-nowrap min-[1280px]:flex 2xl:gap-5">
+            <ul className="hidden items-center gap-4 whitespace-nowrap min-[1440px]:flex 2xl:gap-5">
               {navItems.map(({ id, label }) => {
                 const active = activeTab === id;
                 return (
@@ -1186,7 +1186,7 @@ export function App() {
               })}
             </ul>
 
-            <div className="relative min-[1280px]:hidden">
+            <div className="relative min-[1440px]:hidden">
               <button
                 type="button"
                 onClick={() => setBrowseOpen((o) => !o)}
@@ -1217,7 +1217,7 @@ export function App() {
             </div>
           </nav>
 
-          <div className="ml-auto flex items-center gap-4">
+          <div className="ml-auto flex min-w-0 items-center gap-4">
             <SearchBar
               key={profile.id}
               value={searchQuery}
@@ -1289,6 +1289,8 @@ export function App() {
               )}
             </button>
           </div>
+
+          <WindowControls />
         </header>
 
         {mainArea}

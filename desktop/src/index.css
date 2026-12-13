@@ -171,10 +171,8 @@ html[data-design="classic"] .px-gutter {
   }
 }
 
-/* Tauri: yerel başlık çubuğu kapalı, sağ üstte 3 × 46px pencere düğmesi var */
+/* Tauri: yerel başlık çubuğu kapalı; pencere düğmeleri başlığın son öğesi
+   olarak sağ kenara yaslanır */
 html[data-tauri] .tauri-inset {
-  padding-right: calc(var(--gutter) + 138px);
-}
-html[data-tauri][data-design="classic"] .tauri-inset {
-  padding-right: calc(1.5rem + 138px);
+  padding-right: 0;
 }
