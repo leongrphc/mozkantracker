@@ -16,6 +16,7 @@ import {
   type PlaybackProfile,
 } from "@/lib/player-prefs";
 import { importTrackerJson } from "@/lib/tracker";
+import { readProfileFile } from "@/lib/profiles";
 
 export const ONBOARDED_KEY = "mozkantracker.desktop.onboarded";
 
@@ -64,7 +65,7 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
     setImportErr(null);
     setImportMsg(null);
     try {
-      const count = importTrackerJson(await file.text(), "merge");
+      const count = importTrackerJson(await readProfileFile(file), "merge");
       setImportMsg(`${count} içerik başarıyla aktarıldı.`);
     } catch (e) {
       setImportErr(e instanceof Error ? e.message : "JSON yedeği okunamadı.");
@@ -76,7 +77,7 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
     setImportMsg(null);
     setImporting(true);
     try {
-      const entries = parseExternalCollection(await file.text(), file.name);
+      const entries = parseExternalCollection(await readProfileFile(file), file.name);
       if (!entries.length) {
         setImportErr("Dosyada içe aktarılabilir içerik bulunamadı.");
         return;

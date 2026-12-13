@@ -44,8 +44,8 @@ function read(): ProfileStore {
 }
 
 function write(next: ProfileStore) {
-  cache = next;
   localStorage.setItem(KEY, JSON.stringify(next));
+  cache = next;
   listeners.forEach((l) => l());
 }
 
@@ -69,6 +69,13 @@ export function scopedKey(base: string): string {
   return id === "default" ? base : `${base}::${id}`;
 }
 
+export async function readProfileFile(file: File) {
+  const id = activeProfileId();
+  const text = await file.text();
+  if (id !== activeProfileId()) throw new Error("Profil değiştiği için aktarım iptal edildi.");
+  return text;
+}
+
 export function switchProfile(id: string) {
   const cur = read();
   if (!cur.profiles.some((p) => p.id === id)) return;
@@ -78,7 +85,7 @@ export function switchProfile(id: string) {
 export function addProfile(name: string): Profile {
   const cur = read();
   const profile: Profile = {
-    id: `p_${Date.now().toString(36)}`,
+    id: `p_${crypto.randomUUID()}`,
     name: name.trim() || "Yeni Profil",
     color: COLORS[cur.profiles.length % COLORS.length],
   };

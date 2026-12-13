@@ -1,4 +1,5 @@
 import { exportTrackerJson, importTrackerJson } from "./tracker";
+import { activeProfileId, scopedKey } from "./profiles";
 
 const GIST_CONFIG_KEY = "mozkantracker.desktop.gist_sync";
 const GIST_FILENAME = "mozkantracker-backup.json";
@@ -11,7 +12,7 @@ export interface GistConfig {
 
 export function getGistConfig(): GistConfig {
   try {
-    const raw = localStorage.getItem(GIST_CONFIG_KEY);
+    const raw = localStorage.getItem(scopedKey(GIST_CONFIG_KEY));
     if (!raw) return { token: "", gistId: "" };
     const parsed = JSON.parse(raw) as Partial<GistConfig>;
     return {
@@ -24,14 +25,15 @@ export function getGistConfig(): GistConfig {
   }
 }
 
-export function setGistConfig(next: GistConfig) {
-  localStorage.setItem(GIST_CONFIG_KEY, JSON.stringify(next));
+export function setGistConfig(next: GistConfig, key = scopedKey(GIST_CONFIG_KEY)) {
+  localStorage.setItem(key, JSON.stringify(next));
 }
 
 export async function pushBackupToGist(
   token: string,
   gistId?: string,
 ): Promise<{ gistId: string; updatedAt: number }> {
+  const configKey = scopedKey(GIST_CONFIG_KEY);
   const cleanToken = token.trim();
   if (!cleanToken) throw new Error("GitHub Personal Access Token gerekli.");
 
@@ -66,7 +68,7 @@ export async function pushBackupToGist(
   if (!data.id) throw new Error("GitHub geçersiz Gist yanıtı döndürdü.");
 
   const updatedAt = Date.now();
-  setGistConfig({ token: cleanToken, gistId: data.id, lastSyncAt: updatedAt });
+  setGistConfig({ token: cleanToken, gistId: data.id, lastSyncAt: updatedAt }, configKey);
   return { gistId: data.id, updatedAt };
 }
 
@@ -75,6 +77,7 @@ export async function pullBackupFromGist(
   gistId: string,
   mode: "merge" | "replace" = "merge",
 ): Promise<number> {
+  const profile = activeProfileId();
   const cleanToken = token.trim();
   const cleanId = gistId.trim();
   if (!cleanId) throw new Error("Gist ID gerekli.");
@@ -100,6 +103,7 @@ export async function pullBackupFromGist(
     throw new Error("Gist içinde yedek dosyası bulunamadı.");
   }
 
+  if (profile !== activeProfileId()) throw new Error("Profil değiştiği için aktarım iptal edildi.");
   const count = importTrackerJson(file.content, mode);
   setGistConfig({ token: cleanToken, gistId: cleanId, lastSyncAt: Date.now() });
   return count;
