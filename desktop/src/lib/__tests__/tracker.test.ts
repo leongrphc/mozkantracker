@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  createCustomList,
   exportTrackerJson,
+  FAVORITES_LIST_ID,
   getTrackerSnapshot,
   importTrackerJson,
+  renameCustomList,
   resetTrackerCache,
   savePlaybackProgress,
   saveViewing,
@@ -158,5 +161,17 @@ describe("tracker store & backup validation", () => {
 
     const exported = exportTrackerJson();
     expect(JSON.parse(exported).list["movie:7"].title).toBe("Yeni Film");
+  });
+  it("renames custom lists with the same rules as the web", () => {
+    createCustomList("Hafta sonu");
+    createCustomList("Belgeseller");
+    const [, weekend, docs] = getTrackerSnapshot().customLists;
+    renameCustomList(weekend.id, "  Cumartesi  ");
+    expect(getTrackerSnapshot().customLists.find((l) => l.id === weekend.id)?.name).toBe("Cumartesi");
+    expect(() => renameCustomList(docs.id, "cumartesi")).toThrow("Bu adı taşıyan bir listen var.");
+    expect(() => renameCustomList(docs.id, " ")).toThrow("1 ile 60");
+    expect(() => renameCustomList(docs.id, "x".repeat(61))).toThrow("1 ile 60");
+    expect(() => renameCustomList(FAVORITES_LIST_ID, "Sevdiklerim")).toThrow("değiştirilemiyor");
+    expect(getTrackerSnapshot().customLists.find((l) => l.id === docs.id)?.name).toBe("Belgeseller");
   });
 });

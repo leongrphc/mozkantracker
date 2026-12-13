@@ -1,5 +1,6 @@
-import { Dices, Download, FileSpreadsheet, FolderPlus, Heart, Loader2, Search, Trash2, Upload, Wifi } from "lucide-react";
+import { Dices, Download, FileSpreadsheet, FolderPlus, Heart, Loader2, Pencil, Search, Trash2, Upload, Wifi } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
+import { LIST_SORT_LABEL, sortListItems, type ListSort } from "../../../shared/list-sort";
 import { exportTrackerCsv, importExternalEntries, parseExternalCollection } from "@/lib/external-import";
 import { useT } from "@/lib/i18n";
 import { readProfileFile } from "@/lib/profiles";
@@ -11,6 +12,7 @@ import {
   STATUS_LABEL,
   createCustomList,
   deleteCustomList,
+  renameCustomList,
   exportTrackerJson,
   importTrackerJson,
   useTracker,
@@ -37,8 +39,18 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
   const [tab, setTab] = useState<string>("watching");
   const [searchText, setSearchText] = useState("");
   const [typeFilter, setTypeFilter] = useState<"all" | "movie" | "tv">("all");
-  const [sortBy, setSortBy] = useState<"recent" | "myRating" | "tmdbRating" | "title">("recent");
+  const [sortBy, setSortBy] = useState<ListSort>("recent");
   const [newListName, setNewListName] = useState("");
+  const [renaming, setRenaming] = useState<{ id: string; name: string; error?: string } | null>(null);
+  const submitRename = () => {
+    if (!renaming) return;
+    try {
+      renameCustomList(renaming.id, renaming.name);
+      setRenaming(null);
+    } catch (error) {
+      setRenaming({ ...renaming, error: error instanceof Error ? error.message : String(error) });
+    }
+  };
   const [notice, setNotice] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
@@ -80,18 +92,7 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
       );
     });
 
-    return [...filtered].sort((a, b) => {
-      if (sortBy === "myRating") {
-        return (b.userRating ?? -1) - (a.userRating ?? -1) || b.updatedAt - a.updatedAt;
-      }
-      if (sortBy === "tmdbRating") {
-        return (b.rating ?? -1) - (a.rating ?? -1) || b.updatedAt - a.updatedAt;
-      }
-      if (sortBy === "title") {
-        return a.title.localeCompare(b.title, "tr-TR");
-      }
-      return b.updatedAt - a.updatedAt;
-    });
+    return sortListItems(filtered, sortBy);
   }, [isStatusTab, allItems, tab, selectedCustomList, tracker.list, searchText, typeFilter, sortBy]);
 
   const saveOrDownload = async (filename: string, content: string, mime: string, downloadedMsg: string) => {
@@ -302,6 +303,36 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
 
         {tracker.customLists.map((cl) => (
           <div key={cl.id} className="inline-flex items-center">
+            {renaming?.id === cl.id ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  submitRename();
+                }}
+                className="relative"
+              >
+                <input
+                  autoFocus
+                  value={renaming.name}
+                  maxLength={60}
+                  onChange={(e) => setRenaming({ id: cl.id, name: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setRenaming(null);
+                  }}
+                  onBlur={() => setRenaming(null)}
+                  aria-label="Liste adı"
+                  aria-invalid={Boolean(renaming.error)}
+                  className={`w-36 rounded-lg border bg-surface px-2.5 py-1.5 text-xs text-fg focus:outline-none ${
+                    renaming.error ? "border-danger" : "border-accent"
+                  }`}
+                />
+                {renaming.error && (
+                  <p role="alert" className="absolute left-0 top-full z-10 mt-1 whitespace-nowrap rounded bg-surface-2 px-2 py-1 text-[11px] text-danger shadow">
+                    {renaming.error}
+                  </p>
+                )}
+              </form>
+            ) : (
             <button
               type="button"
               onClick={() => setTab(cl.id)}
@@ -314,7 +345,19 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
               {cl.id === FAVORITES_LIST_ID && <Heart className="h-3 w-3 fill-current" />}
               {cl.name} ({cl.items.length})
             </button>
-            {cl.id !== FAVORITES_LIST_ID && (
+            )}
+            {cl.id !== FAVORITES_LIST_ID && renaming?.id !== cl.id && (
+              <button
+                type="button"
+                onClick={() => setRenaming({ id: cl.id, name: cl.name })}
+                className="ml-1.5 text-muted hover:text-fg"
+                title="Listeyi yeniden adlandır"
+                aria-label={`${cl.name} listesini yeniden adlandır`}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+            )}
+            {cl.id !== FAVORITES_LIST_ID && renaming?.id !== cl.id && (
               <button
                 type="button"
                 onClick={() => {
@@ -389,13 +432,12 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
 
           <select
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            onChange={(e) => setSortBy(e.target.value as ListSort)}
             className="rounded-md border border-line bg-surface px-3 py-1.5 text-xs text-fg focus:border-accent focus:outline-none"
           >
-            <option value="recent">Son Güncellenen</option>
-            <option value="myRating">Kişisel Puanım</option>
-            <option value="tmdbRating">TMDB Puanı</option>
-            <option value="title">A–Z</option>
+            {(Object.keys(LIST_SORT_LABEL) as ListSort[]).map((key) => (
+              <option key={key} value={key}>{LIST_SORT_LABEL[key]}</option>
+            ))}
           </select>
         </div>
       )}
