@@ -1,6 +1,14 @@
 # MozkanTracker — Kalan işler
 
-13 Aralık 2026 · `feature/tracker-reliability` · Yerel değişiklikler
+13 Aralık 2026 · `master` · Web ve masaüstü v0.6.2 yayında
+
+## Yayın
+
+- [x] `feature/tracker-reliability` PR #1 ile master'a rebase edildi. Son commit'te CI'daki dört iş (quality, e2e, desktop-frontend, desktop-rust) geçti.
+- [x] Web, Cloudflare Workers'a (`npm run build:vinext` + `npm run deploy:vinext`) dağıtıldı: https://watch.mozkan.com.tr. Master'a push otomatik dağıtım yapmaz.
+- [x] Masaüstü v0.6.2, `v0.6.2` etiketiyle Release Desktop workflow'u üzerinden Windows, macOS ve Linux için imzalı paketler ve `latest.json` ile yayınlandı.
+- [x] **Pencere düğmeleri** — Masaüstünde küçült / büyüt / kapat düğmeleri başlığın son öğesi oldu. Tam menü 1440 piksel ve üzerinde açılıyor, arama kutusu gerektiğinde daralıyor. 1280–1440 piksel arasında ayarlar ve profil düğmesinin pencere düğmelerinin altında kalması düzeldi.
+- [ ] v0.6.1 kurulumundan otomatik güncelleme gerçek cihazda denenmedi. Kayıt anahtarı ve uygulama kimliği değişmediği için veri korunuyor.
 
 ## Tamamlananlar
 
@@ -36,7 +44,8 @@ Web’de 49, masaüstünde 48 birim testi ve Chromium’da 15 senaryo geçti.
 Öneri ve takvim senaryolarında sabit API yanıtları kullanıldı.
 Web’in iki teması 320 piksel genişliğinde kontrol edildi. Masaüstü ön yüzünün
 iki teması da Chromium’da sabit TMDB yanıtlarıyla denendi. Tauri komutuna
-iletilen parametreler testte doğrulandı. Yerel Tauri uygulaması çalıştırılmadı.
+iletilen parametreler testte doğrulandı. Yerel Tauri uygulaması dev modda
+derlenip açıldı ve elle denendi.
 Lint, TypeScript, Next.js, Vinext ve masaüstü ön yüz derlemeleri başarılı.
 Vinext kaynak haritası ve rota sınıflandırması, masaüstü Vite derlemesi ise
-HLS paket boyutu için uyarı verdi. Push ve dağıtım yapılmadı.
+HLS paket boyutu (598 kB) için uyarı verdi.
