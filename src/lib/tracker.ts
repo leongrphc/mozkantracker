@@ -2,6 +2,10 @@
 
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
+import {
+  BACKUP_VERSION, episodeProgress, mergeLists,
+  type CustomList, type ProgressMap, type PlaybackProgress, type Review,
+} from "../../shared/backup";
 import type { MediaKind, PosterCardData } from "@/components/poster-card";
 
 export type Status = "plan" | "watching" | "done";
@@ -19,7 +23,7 @@ export type Card = PosterCardData & {
   runtime?: number;
 };
 
-export interface ListItem extends Card {
+export interface ListItem extends Card, Review {
   status: Status;
   addedAt: number;
   updatedAt: number;
@@ -29,6 +33,8 @@ export interface TrackerState {
   list: Record<string, ListItem>;
   /** "tv:123" | "tvm:45" -> ["s1e1", "s1e2", ...] */
   watched: Record<string, string[]>;
+  progress?: ProgressMap;
+  customLists?: CustomList[];
 }
 
 const KEY = "mozkantracker:v1";
@@ -49,13 +55,31 @@ const cardSchema = z.object({
 });
 
 const listItemSchema = cardSchema.extend({
+  originalTitle: z.string().optional(),
+  userRating: z.number().optional(),
+  note: z.string().optional(),
+  watchedDate: z.string().optional(),
+  genres: z.array(z.string()).optional(),
   status: z.enum(["plan", "watching", "done"]),
   addedAt: z.number(),
   updatedAt: z.number(),
 });
 
 const stateSchema = z.object({
-  version: z.literal(1).optional(),
+  version: z.union([z.literal(1), z.literal(BACKUP_VERSION)]).optional(),
+  progress: z.record(z.string(), z.object({
+    position: z.number().nonnegative(),
+    duration: z.number().nonnegative(),
+    season: z.number().int().nonnegative().optional(),
+    episode: z.number().int().nonnegative().optional(),
+    updatedAt: z.number(),
+  })).optional(),
+  customLists: z.array(z.object({
+    id: z.string().min(1),
+    name: z.string(),
+    items: z.array(z.string()),
+    createdAt: z.number(),
+  })).optional(),
   list: z.record(z.string(), listItemSchema).refine((items) =>
     Object.entries(items).every(([key, item]) => key === itemKey(item.type, item.id)),
   ),
@@ -63,7 +87,7 @@ const stateSchema = z.object({
     z.string().regex(/^(?:(?:tv|tvm):)?[1-9]\d*$/),
     z.array(z.string().regex(/^s\d+e\d+$/)),
   ),
-});
+}).refine((data) => data.version !== BACKUP_VERSION || (data.progress && data.customLists));
 
 let cache: TrackerState | null = null;
 const listeners = new Set<() => void>();
@@ -79,7 +103,28 @@ export function migrate(watched: Record<string, string[]>) {
 }
 
 export function normalize(parsed: Partial<TrackerState>): TrackerState {
-  return { list: parsed.list ?? {}, watched: migrate(parsed.watched ?? {}) };
+  return {
+    list: parsed.list ?? {}, watched: migrate(parsed.watched ?? {}),
+    ...(parsed.progress && { progress: episodeProgress(parsed.progress) }),
+    ...(parsed.customLists && { customLists: mergeLists(parsed.customLists) }),
+  };
+}
+
+function legacyProgress(): ProgressMap {
+  const result: ProgressMap = {};
+  try {
+    const old = JSON.parse(localStorage.getItem("mozkantracker:playback:v1") ?? "{}");
+    for (const [key, item] of Object.entries(old)) {
+      if (!/^(?:movie:[1-9]\d*|(?:tv|tvm):[1-9]\d*:s\d+e\d+)$/.test(key)) continue;
+      const { time, duration, updatedAt } = item as Record<string, number>;
+      if ([time, duration, updatedAt].every(Number.isFinite)) {
+        result[key] = { position: time, duration, updatedAt };
+      }
+    }
+  } catch {
+    // An unreadable legacy playback record must not hide the watchlist.
+  }
+  return episodeProgress(result);
 }
 
 function read(): TrackerState {
@@ -87,6 +132,7 @@ function read(): TrackerState {
   try {
     const raw = localStorage.getItem(KEY);
     cache = normalize(raw ? (JSON.parse(raw) as Partial<TrackerState>) : {});
+    cache.progress ??= legacyProgress();
   } catch {
     cache = { list: {}, watched: {} };
   }
@@ -189,7 +235,19 @@ export function setEpisodes(card: Card, keys: string[], watched: boolean) {
 }
 
 export function exportData() {
-  return JSON.stringify({ version: 1, ...read() }, null, 2);
+  const state = read();
+  return JSON.stringify({
+    ...state, version: BACKUP_VERSION, progress: episodeProgress(state.progress ?? {}), customLists: state.customLists ?? [],
+  }, null, 2);
+}
+
+export function getPosition(key: string) {
+  return read().progress?.[key];
+}
+
+export function savePosition(key: string, value: PlaybackProgress) {
+  const state = read();
+  write({ ...state, progress: { ...state.progress, [key]: value } });
 }
 
 export function parseBackup(json: string): TrackerState {
@@ -202,17 +260,31 @@ export function mergeBackup(base: TrackerState, incoming: TrackerState): Tracker
   const list = { ...base.list };
   const watched = { ...base.watched };
   for (const [key, item] of Object.entries(incoming.list)) {
-    if (!list[key] || item.updatedAt > list[key].updatedAt) list[key] = item;
+    const prev = list[key];
+    list[key] = !prev || item.updatedAt > prev.updatedAt
+      ? { ...prev, ...item } : { ...item, ...prev };
   }
   for (const [key, episodes] of Object.entries(incoming.watched)) {
     watched[key] = [...new Set([...(watched[key] ?? []), ...episodes])];
   }
-  return { list, watched };
+  return {
+    list, watched,
+    ...((base.progress || incoming.progress) && {
+      progress: episodeProgress(base.progress ?? {}, incoming.progress ?? {}),
+    }),
+    ...((base.customLists || incoming.customLists) && {
+      customLists: mergeLists(base.customLists ?? [], incoming.customLists ?? []),
+    }),
+  };
 }
 
 export function restoreBackup(incoming: TrackerState, mode: "merge" | "replace") {
   const before = read();
-  const after = mode === "merge" ? mergeBackup(before, incoming) : incoming;
+  const after = mode === "merge" ? mergeBackup(before, incoming) : {
+    ...incoming,
+    progress: incoming.progress ?? before.progress,
+    customLists: incoming.customLists ?? before.customLists,
+  };
   return write(after) ? { before, after } : null;
 }
 

@@ -65,6 +65,7 @@ export function computeWatchStats(state: TrackerState, now = new Date()): WatchS
   let totalMinutes = 0;
 
   for (const [k, eps] of Object.entries(state.watched)) {
+    if (k.startsWith("tvm:")) continue;
     totalEpisodes += eps.length;
     totalMinutes += eps.length * (state.list[k]?.runtime ?? 45);
   }

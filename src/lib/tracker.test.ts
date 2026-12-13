@@ -77,10 +77,10 @@ describe("list backups", () => {
     vi.stubGlobal("localStorage", { getItem: () => JSON.stringify(base), setItem });
     const empty = { list: {}, watched: {} };
     expect(restoreBackup(empty, "replace")).toBeNull();
-    expect(parseBackup(exportData())).toEqual(base);
+    expect(parseBackup(exportData())).toMatchObject(base);
     const first = restoreBackup(empty, "replace")!;
     expect(undoRestore(first)).toBe(true);
-    expect(parseBackup(exportData())).toEqual(base);
+    expect(parseBackup(exportData())).toMatchObject(base);
     const second = restoreBackup(empty, "replace")!;
     setStatus(show, "done");
     expect(undoRestore(second)).toBe(false);

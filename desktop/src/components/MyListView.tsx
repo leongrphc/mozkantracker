@@ -51,6 +51,7 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
   let totalEpisodes = 0;
   let totalMinutes = 0;
   for (const [k, eps] of Object.entries(tracker.watched)) {
+    if (k.startsWith("tvm:")) continue;
     totalEpisodes += eps.length;
     totalMinutes += eps.length * (tracker.list[k]?.runtime ?? 45);
   }
@@ -163,6 +164,9 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
           <h1 className="font-display text-4xl text-fg">{t.listTitle}</h1>
           <p className="mt-1 text-xs text-muted">
             Web sürümündeki JSON yedeklerini buraya doğrudan aktarabilirsiniz.
+            {Object.keys(tracker.webShows ?? {}).length > 0 && (
+              <> {Object.keys(tracker.webShows ?? {}).length} TVmaze kaydı yedekte korunur ve yalnızca web sürümünde görünür.</>
+            )}
           </p>
         </div>
 

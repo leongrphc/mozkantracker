@@ -4,6 +4,7 @@ import {
   getTrackerSnapshot,
   importTrackerJson,
   resetTrackerCache,
+  savePlaybackProgress,
   setItemReview,
   setItemStatus,
   setSeasonWatched,
@@ -65,6 +66,8 @@ describe("tracker store & backup validation", () => {
   });
 
   it("rejects malformed or wrong-schema backup payloads", () => {
+    expect(() => importTrackerJson('{"list":{}}')).toThrow();
+    expect(() => importTrackerJson('{"version":3,"list":{},"watched":{}}')).toThrow();
     expect(() => importTrackerJson("{bad json")).toThrow();
     expect(() => importTrackerJson(JSON.stringify({ unrelated: 123 }))).toThrow();
     expect(() =>
@@ -74,6 +77,26 @@ describe("tracker store & backup validation", () => {
         }),
       ),
     ).toThrow();
+  });
+
+  it("round-trips web-only shows and keeps all episode positions after a restart", () => {
+    const show = { id: 7, type: "tvm", title: "Web", status: "plan", addedAt: 1, updatedAt: 1 };
+    const position = { position: 500, duration: 3000, updatedAt: 5 };
+    importTrackerJson(JSON.stringify({
+      version: 2, list: { "tvm:7": show }, watched: { "tvm:7": ["s1e1"] },
+      progress: { "tv:7:s1e2": position, "tv:7:s1e1": { ...position, updatedAt: 3 } },
+      customLists: [],
+    }));
+    expect(getTrackerSnapshot().list).toEqual({});
+    expect(getTrackerSnapshot().progress["tv:7"].episode).toBe(2);
+    savePlaybackProgress("tv", 7, 1200, 3000, 2, 1);
+    resetTrackerCache();
+    expect(getTrackerSnapshot().progress["tv:7"].season).toBe(2);
+    const backup = JSON.parse(exportTrackerJson());
+    expect(backup.list["tvm:7"]).toMatchObject(show);
+    expect(backup.watched["tvm:7"]).toEqual(["s1e1"]);
+    expect(Object.keys(backup.progress).sort()).toEqual(["tv:7:s1e1", "tv:7:s1e2", "tv:7:s2e1"]);
+    expect(backup.progress["tv:7:s1e2"]).toMatchObject(position);
   });
 
   it("merges incoming backups preserving newer items and unioning watched episodes", () => {
