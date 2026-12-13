@@ -136,6 +136,15 @@ export function App() {
   const [scraperSearch, setScraperSearch] = useState<ScraperMediaItem[]>([]);
   const [searching, setSearching] = useState(false);
 
+  useEffect(() => {
+    searchSeqRef.current++;
+    setSearchQuery("");
+    setSearchResults(null);
+    setScraperSearch([]);
+    setSearching(false);
+    setHistoryStack([]);
+  }, [profile.id]);
+
   const [trending, setTrending] = useState<TmdbCard[]>([]);
   const [forYou, setForYou] = useState<TmdbCard[]>([]);
   const [popularTv, setPopularTv] = useState<TmdbCard[]>([]);
@@ -253,7 +262,7 @@ export function App() {
       void checkNewEpisodeNotifications(Object.values(trackedListRef.current));
     }, 60 * 60_000);
     return () => window.clearInterval(timer);
-  }, [tmdbTick]);
+  }, [tmdbTick, profile.id]);
 
   // "Sana Özel Öneriler" — 8+ puanlı veya favori içeriklerden TMDB önerilerini harmanla
   const favIds = tracker.customLists.find((l) => l.id === FAVORITES_LIST_ID)?.items ?? [];
@@ -268,7 +277,8 @@ export function App() {
       setForYou([]);
       return;
     }
-    const cacheKey = `mozkantracker.foryou.${recSeedKey}`;
+    const cacheKey = `mozkantracker.foryou.${profile.id}.${recSeedKey}`;
+    setForYou([]);
     try {
       const cached = sessionStorage.getItem(cacheKey);
       if (cached) {
@@ -309,7 +319,7 @@ export function App() {
     return () => {
       alive = false;
     };
-  }, [recSeedKey, tmdbTick]);
+  }, [recSeedKey, tmdbTick, profile.id]);
 
   // Global klavye kısayolları (/, ?, 1-8, Esc, Alt+Left) + fare geri tuşu
   useEffect(() => {
@@ -953,7 +963,7 @@ export function App() {
   );
 
   const mainArea = (
-        <main className="flex-1">
+        <main key={profile.id} className="flex-1">
           <Suspense
             fallback={
               <div className="flex min-h-[50vh] items-center justify-center">
@@ -1042,6 +1052,7 @@ export function App() {
         )}
         {settingsOpen && (
           <SettingsModal
+            key={profile.id}
             onClose={() => setSettingsOpen(false)}
             onTmdbUpdated={() => setTmdbTick((n) => n + 1)}
             onOpenOnboarding={() => {
@@ -1173,6 +1184,7 @@ export function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header data-tauri-drag-region className="tauri-inset sticky top-0 z-20 flex items-center gap-4 border-b border-line bg-bg/85 px-6 py-3 backdrop-blur">
           <ClassicSearchBar
+            key={profile.id}
             value={searchQuery}
             onChange={setSearchQuery}
             onSubmitQuery={(q) => void runSearch(q)}
@@ -1293,6 +1305,7 @@ export function App() {
 
           <div className="ml-auto flex items-center gap-4">
             <SearchBar
+              key={profile.id}
               value={searchQuery}
               onChange={setSearchQuery}
               onSubmitQuery={(q) => void runSearch(q)}

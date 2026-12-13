@@ -2,6 +2,7 @@ import { Dices, Download, FileSpreadsheet, FolderPlus, Heart, Loader2, Search, T
 import { useMemo, useRef, useState } from "react";
 import { exportTrackerCsv, importExternalEntries, parseExternalCollection } from "@/lib/external-import";
 import { useT } from "@/lib/i18n";
+import { readProfileFile } from "@/lib/profiles";
 import { desktopApi, isTauriRuntime } from "@/lib/tauri-api";
 import { mediaGridClass, useCardDensity } from "@/lib/theme";
 import type { TmdbCard } from "@/lib/tmdb";
@@ -127,7 +128,7 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
     setNotice(null);
     setImportingExternal(true);
     try {
-      const entries = parseExternalCollection(await file.text(), file.name);
+      const entries = parseExternalCollection(await readProfileFile(file), file.name);
       if (entries.length === 0) {
         setImportError("Dosyada içe aktarılabilir film veya dizi bulunamadı.");
         return;
@@ -146,7 +147,7 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
     setImportError(null);
     setNotice(null);
     try {
-      const count = importTrackerJson(await file.text(), importMode);
+      const count = importTrackerJson(await readProfileFile(file), importMode);
       setNotice(
         importMode === "merge"
           ? `${count} içerik mevcut listeyle birleştirildi.`

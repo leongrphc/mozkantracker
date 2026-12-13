@@ -21,7 +21,6 @@ import {
   getGistConfig,
   pullBackupFromGist,
   pushBackupToGist,
-  setGistConfig,
 } from "@/lib/cloud-sync";
 import {
   setTitleLang,
@@ -272,7 +271,6 @@ export function SettingsModal({
     setSyncingGist(true);
     setGistMsg(null);
     try {
-      setGistConfig({ token: gistToken.trim(), gistId: gistId.trim(), lastSyncAt });
       const count = await pullBackupFromGist(gistToken, gistId, mode);
       setLastSyncAt(Date.now());
       setGistMsg(`${count} içerik buluttan geri yüklendi.`);
@@ -765,7 +763,8 @@ export function SettingsModal({
             <Cloud className="h-3.5 w-3.5 text-accent" /> Bulut Yedekleme (GitHub Gist)
           </h3>
           <p className="mt-1 text-xs text-muted">
-            Listeni cihazlar arasında taşımak için kişisel GitHub Token (sadece <code className="text-fg">gist</code> yetkili) kullan.
+            {active.name} için ayrı bir yedek oluşturmak üzere Gist ID alanını boş bırak.
+            Kişisel GitHub Token için yalnızca <code className="text-fg">gist</code> yetkisi gerekir.
           </p>
           <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
             <input
