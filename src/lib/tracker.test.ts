@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { epKey, itemKey, migrate, normalize, parseEpKey } from "./tracker";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  epKey, itemKey, mergeBackup, migrate, normalize, parseBackup, parseEpKey,
+} from "./tracker";
 
 describe("tracker helpers", () => {
   it("builds item and episode keys", () => {
@@ -25,5 +27,50 @@ describe("tracker helpers", () => {
       list: {},
       watched: { "tv:1": ["s1e1"] },
     });
+  });
+});
+
+describe("list backups", () => {
+  const show = {
+    id: 1, type: "tv", title: "Dark", poster: null, status: "watching",
+    addedAt: 1, updatedAt: 3,
+  } as const;
+  const base = { list: { "tv:1": show }, watched: { "tv:1": ["s1e1"] } };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    "null", "[]", "{}", '{"foo":1}', '{"watched":{}}', '{"list":{}}',
+    JSON.stringify({ ...base, version: 2 }),
+    JSON.stringify({ ...base, list: { "tv:2": show } }),
+    JSON.stringify({ ...base, watched: { "tv:1": ["bad"] } }),
+  ])("rejects invalid payload %s", (raw) => {
+    expect(() => parseBackup(raw)).toThrow();
+  });
+
+  it("merges old episode keys without overwriting newer statuses", () => {
+    const incoming = parseBackup(JSON.stringify({
+      list: { "tv:1": { ...show, status: "plan", updatedAt: 2 } },
+      watched: { "1": ["s1e2"], "tv:1": ["s1e2", "s1e3"] },
+    }));
+    expect(mergeBackup(base, incoming)).toEqual({
+      list: base.list, watched: { "tv:1": ["s1e1", "s1e2", "s1e3"] },
+    });
+    expect(base.watched["tv:1"]).toEqual(["s1e1"]);
+  });
+
+  it("preserves state on quota failure and prevents undo over a later edit", async () => {
+    vi.resetModules();
+    const { exportData, restoreBackup, setStatus, undoRestore } = await import("./tracker");
+    const setItem = vi.fn().mockImplementationOnce(() => { throw new Error("quota"); });
+    vi.stubGlobal("localStorage", { getItem: () => JSON.stringify(base), setItem });
+    const empty = { list: {}, watched: {} };
+    expect(restoreBackup(empty, "replace")).toBeNull();
+    expect(parseBackup(exportData())).toEqual(base);
+    const first = restoreBackup(empty, "replace")!;
+    expect(undoRestore(first)).toBe(true);
+    expect(parseBackup(exportData())).toEqual(base);
+    const second = restoreBackup(empty, "replace")!;
+    setStatus(show, "done");
+    expect(undoRestore(second)).toBe(false);
   });
 });

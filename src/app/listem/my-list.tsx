@@ -7,11 +7,14 @@ import { TvProgress } from "@/components/tracker-controls";
 import {
   STATUS_LABEL,
   exportData,
-  importData,
+  parseBackup,
+  restoreBackup,
+  undoRestore,
   removeItem,
   setStatus,
   useTracker,
   type Status,
+  type TrackerState,
 } from "@/lib/tracker";
 
 const TABS: (Status | "all")[] = ["watching", "plan", "done", "all"];
@@ -58,7 +61,11 @@ function Stats() {
 const TAB_LABEL = { ...STATUS_LABEL, all: "Tümü" };
 
 export function MyList() {
-  const { list } = useTracker();
+  const tracker = useTracker();
+  const { list } = tracker;
+  const [preview, setPreview] = useState<TrackerState | null>(null);
+  const [restore, setRestore] = useState<ReturnType<typeof restoreBackup>>(null);
+  const [reading, setReading] = useState(false);
   const [tab, setTab] = useState<Status | "all">("watching");
   const [typeFilter, setTypeFilter] = useState<"all" | "movie" | "tv">("all");
   const [msg, setMsg] = useState<string | null>(null);
@@ -87,12 +94,31 @@ export function MyList() {
   }
 
   async function upload(file: File) {
+    setReading(true);
+    setPreview(null);
+    setMsg(null);
     try {
-      importData(await file.text());
-      setMsg("Liste içe aktarıldı.");
+      setPreview(parseBackup(await file.text()));
     } catch {
       setMsg("Dosya okunamadı. Geçerli bir yedek dosyası seç.");
+    } finally {
+      setReading(false);
     }
+  }
+
+  function applyBackup(mode: "merge" | "replace") {
+    if (!preview) return;
+    if (mode === "replace" && !window.confirm(
+      "Mevcut listen ve izlenen bölümler yedekle değiştirilecek. Devam edilsin mi?",
+    )) return;
+    const result = restoreBackup(preview, mode);
+    if (!result) {
+      setMsg("Yedek kaydedilemedi. Mevcut listen korundu.");
+      return;
+    }
+    setRestore(result);
+    setPreview(null);
+    setMsg(mode === "merge" ? "Listeler birleştirildi." : "Liste yedekten yüklendi.");
   }
 
   return (
@@ -188,6 +214,7 @@ export function MyList() {
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
+          disabled={reading}
           className="rounded-lg border border-line px-4 py-2 hover:border-fg/60"
         >
           Yedekten geri yükle
@@ -203,7 +230,34 @@ export function MyList() {
             e.target.value = "";
           }}
         />
-        {msg ? <span className="text-muted">{msg}</span> : null}
+        {preview && (
+          <div className="basis-full space-y-3 rounded-lg border border-line bg-surface p-4">
+            <h2 className="font-bold">Yedek önizlemesi</h2>
+            <p>
+              {Object.keys(preview.list).length} içerik · {Object.values(preview.watched)
+                .reduce((count, episodes) => count + episodes.length, 0)} izlenen bölüm
+            </p>
+            <p className="text-muted">
+              Birleştirirken en son güncellenen durum ve iki listedeki izlenen bölümler korunur.
+              Yalnızca listen ve izlenen bölümler aktarılır.
+            </p>
+            <div className="flex flex-wrap items-center gap-4">
+              <button type="button" className="rounded-lg bg-fg px-4 py-2 font-medium text-bg"
+                onClick={() => applyBackup("merge")}>Listemle birleştir</button>
+              <button type="button" className="text-red-400 underline"
+                onClick={() => applyBackup("replace")}>Listemi değiştir</button>
+              <button type="button" onClick={() => setPreview(null)}>Vazgeç</button>
+            </div>
+          </div>
+        )}
+        <span role="status" className="text-muted">{reading ? "Yedek okunuyor…" : msg}</span>
+        {!preview && restore?.after === tracker && (
+          <button type="button" className="underline" onClick={() => {
+            setMsg(undoRestore(restore) ? "İçe aktarma geri alındı." : "İşlem geri alınamadı.");
+          }}>
+            İçe aktarmayı geri al
+          </button>
+        )}
       </div>
     </>
   );
