@@ -1,10 +1,58 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   exportTrackerCsv,
+  importExternalEntries,
   parseCsvRows,
   parseExternalCollection,
 } from "../external-import";
-import type { TrackerState } from "../tracker";
+import { getTrackerSnapshot, resetTrackerCache, type TrackerState } from "../tracker";
+import { tmdbSearch } from "../tmdb";
+import { activeProfileId } from "../profiles";
+
+vi.mock("../tmdb", () => ({ tmdbSearch: vi.fn() }));
+vi.mock("../profiles", () => ({ activeProfileId: vi.fn(), scopedKey: (key: string) => key }));
+
+describe("large external collections", () => {
+  const entry = { type: "movie", title: "Example", status: "done" } as const;
+  beforeEach(() => {
+    vi.mocked(activeProfileId).mockReturnValue("default");
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: vi.fn() });
+    resetTrackerCache();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.resetAllMocks();
+  });
+
+  it("imports beyond 150 in a single write, counting duplicate and existing IDs", async () => {
+    const items = Array.from({ length: 201 }, (_, index) => ({ ...entry, tmdbId: index + 1 }));
+    const result = await importExternalEntries([...items, items[0]]);
+    expect(result).toEqual({ imported: 201, skipped: 1, failed: 0 });
+    expect(getTrackerSnapshot().list["movie:201"].title).toBe("Example");
+    expect((await importExternalEntries(items)).skipped).toBe(201);
+    expect(localStorage.setItem).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries throttled searches and counts failed lookups separately", async () => {
+    vi.useFakeTimers();
+    vi.mocked(tmdbSearch)
+      .mockRejectedValueOnce(new Error("TMDB 429"))
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error("offline"));
+    const pending = importExternalEntries([entry, entry]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await pending).toEqual({ imported: 0, skipped: 1, failed: 1 });
+    expect(tmdbSearch).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not save into a different profile after lookup", async () => {
+    const pending = importExternalEntries([{ ...entry, tmdbId: 1 }]);
+    vi.mocked(activeProfileId).mockReturnValue("other");
+    await expect(pending).rejects.toThrow("Profil değiştiği");
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+  });
+});
 
 describe("external-import (Letterboxd / Trakt)", () => {
   it("exports tracker state as RFC-4180 CSV", () => {

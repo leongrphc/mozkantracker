@@ -81,9 +81,10 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
         setImportErr("Dosyada içe aktarılabilir içerik bulunamadı.");
         return;
       }
-      const { imported, skipped } = await importExternalEntries(entries);
-      setImportMsg(`${imported} içerik içe aktarıldı (${skipped} atlandı).`);
+      const { imported, skipped, failed } = await importExternalEntries(entries, setImportMsg);
+      setImportMsg(`${imported} içerik aktarıldı. ${skipped} kayıt zaten vardı veya eşleşmedi. ${failed} sorgu başarısız oldu.`);
     } catch (e) {
+      setImportMsg(null);
       setImportErr(e instanceof Error ? e.message : "Dış liste aktarılamadı.");
     } finally {
       setImporting(false);
