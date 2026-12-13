@@ -6,6 +6,34 @@ const show = {
 };
 const initial = { list: { "tv:1": show }, watched: { "tv:1": ["s1e1"] } };
 
+test("saves a review, reloads it and clears it without changing watch status", async ({ page }) => {
+  await page.addInitScript((data) => {
+    if (!localStorage.getItem("mozkantracker:v1")) localStorage.setItem("mozkantracker:v1", JSON.stringify(data));
+  }, initial);
+  await page.goto("/listem");
+  const button = page.getByRole("button", { name: "Dark için puan ve not" });
+  const dialog = page.getByRole("dialog", { name: "Puan ve not" });
+  await button.click();
+  await dialog.getByRole("button", { name: "9", exact: true }).click();
+  await dialog.getByLabel("İzleme tarihi").fill("2024-05-09");
+  await dialog.getByLabel("Kişisel notum").fill("  Yeniden izle  ");
+  await dialog.getByText("Kaydet").click();
+  await expect(button).toContainText("9/10");
+  await page.reload();
+  await button.click();
+  await expect(dialog.getByLabel("İzleme tarihi")).toHaveValue("2024-05-09");
+  await expect(dialog.getByLabel("Kişisel notum")).toHaveValue("Yeniden izle");
+  await dialog.getByText("Puanı kaldır").click();
+  await dialog.getByLabel("İzleme tarihi").fill("");
+  await dialog.getByLabel("Kişisel notum").fill("");
+  await dialog.getByText("Kaydet").click();
+  await expect(page.getByLabel("Dark durumu")).toHaveValue("watching");
+  const item = await page.evaluate(() => JSON.parse(localStorage.getItem("mozkantracker:v1")!).list["tv:1"]);
+  expect(item.note).toBeUndefined();
+  expect(item.userRating).toBeUndefined();
+  expect(item.watchedDate).toBeUndefined();
+});
+
 test("favorites and custom lists survive reload, rename and safe removal", async ({ page }) => {
   await page.addInitScript((data) => {
     if (!localStorage.getItem("mozkantracker:v1")) localStorage.setItem("mozkantracker:v1", JSON.stringify(data));

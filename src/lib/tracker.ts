@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
+import { todayInTurkey } from "../../shared/episodes";
 import {
   BACKUP_VERSION, episodeProgress, mergeLists,
   type CustomList, type ProgressMap, type PlaybackProgress, type Review,
@@ -272,6 +273,24 @@ export function deleteCollection(id: string) {
   if (id === FAVORITES) return false;
   const s = read();
   return write({ ...s, customLists: collections(s).filter((group) => group.id !== id) });
+}
+
+export function saveReview(card: Card, review: Pick<Review, "userRating" | "note" | "watchedDate">) {
+  const s = read();
+  const key = itemKey(card.type, card.id);
+  const { userRating, watchedDate } = review;
+  const note = review.note?.trim() || undefined;
+  if (userRating != null && (!Number.isFinite(userRating) || userRating < 1 || userRating > 10)) return false;
+  if (watchedDate && (!z.iso.date().safeParse(watchedDate).success || watchedDate > todayInTurkey())) return false;
+  if (!s.list[key] && !note && !userRating && !watchedDate) return true;
+  const list = withCard(s, card);
+  return write({
+    ...s,
+    list: {
+      ...list,
+      [key]: { ...list[key], userRating, note, watchedDate, updatedAt: Date.now() },
+    },
+  });
 }
 
 export function setEpisodes(card: Card, keys: string[], watched: boolean) {

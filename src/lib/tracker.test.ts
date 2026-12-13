@@ -38,6 +38,23 @@ describe("list backups", () => {
   const base = { list: { "tv:1": show }, watched: { "tv:1": ["s1e1"] } };
   afterEach(() => vi.unstubAllGlobals());
 
+  it("only creates a plan for a valid nonempty review and includes it in the backup", async () => {
+    vi.resetModules();
+    const setItem = vi.fn();
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem });
+    const { exportData, saveReview } = await import("./tracker");
+    const card = { id: 4, type: "movie" as const, title: "Film", poster: null };
+    saveReview(card, { note: "  " });
+    expect(saveReview(card, { userRating: 11 })).toBe(false);
+    expect(saveReview(card, { watchedDate: "2023-02-29" })).toBe(false);
+    expect(saveReview(card, { watchedDate: "2999-01-01" })).toBe(false);
+    expect(setItem).not.toHaveBeenCalled();
+    expect(saveReview(card, { watchedDate: "2024-02-29", userRating: 9, note: " Film " })).toBe(true);
+    expect(parseBackup(exportData()).list["movie:4"]).toMatchObject({
+      status: "plan", watchedDate: "2024-02-29", userRating: 9, note: "Film",
+    });
+  });
+
   it("keeps memberships through export and removes references when a title is removed", async () => {
     vi.resetModules();
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: vi.fn() });
