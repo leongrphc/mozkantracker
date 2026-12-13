@@ -1,3 +1,6 @@
+import { discoverParams, type DiscoverOptions } from "../../shared/discovery";
+export type { DiscoverSort } from "../../shared/discovery";
+
 const API = "https://api.themoviedb.org/3";
 const IMG = "https://image.tmdb.org/t/p";
 
@@ -345,45 +348,8 @@ export function formatRuntime(min?: number | null) {
 
 /* ---------- keşfet ---------- */
 
-export type DiscoverSort = "popular" | "rating" | "new";
-
-const SORT_BY: Record<DiscoverSort, { movie: string; tv: string }> = {
-  popular: { movie: "popularity.desc", tv: "popularity.desc" },
-  rating: { movie: "vote_average.desc", tv: "vote_average.desc" },
-  new: { movie: "primary_release_date.desc", tv: "first_air_date.desc" },
-};
-
-export async function discover(opts: {
-  type: MediaType;
-  provider?: number;
-  genre?: number;
-  startYear?: number;
-  endYear?: number;
-  minRating?: number;
-  minVotes?: number;
-  maxMinutes?: number;
-  language?: string;
-  sort: DiscoverSort;
-  page: number;
-}) {
-  const today = new Date().toISOString().slice(0, 10);
-  const dateField = opts.type === "movie" ? "primary_release_date" : "first_air_date";
-  const endDate = opts.endYear ? `${opts.endYear}-12-31` : undefined;
-  const data = await tmdb<Paged<SearchItem>>(`/discover/${opts.type}`, {
-    watch_region: REGION,
-    with_watch_providers: opts.provider,
-    with_watch_monetization_types: opts.provider ? "flatrate|free|ads" : undefined,
-    with_genres: opts.genre,
-    sort_by: SORT_BY[opts.sort][opts.type],
-    "vote_count.gte": opts.minVotes ?? (opts.sort === "rating" ? 300 : opts.sort === "new" ? 10 : undefined),
-    "vote_average.gte": opts.minRating,
-    "with_runtime.lte": opts.maxMinutes,
-    with_original_language: opts.language,
-    [`${dateField}.gte`]: opts.startYear ? `${opts.startYear}-01-01` : undefined,
-    [`${dateField}.lte`]: opts.sort === "new" && (!endDate || endDate > today) ? today : endDate,
-    include_adult: "false",
-    page: opts.page,
-  });
+export async function discover(opts: DiscoverOptions) {
+  const data = await tmdb<Paged<SearchItem>>(`/discover/${opts.type}`, discoverParams(opts));
   return {
     ...data,
     results: data.results.map((r) => ({ ...r, media_type: opts.type })),

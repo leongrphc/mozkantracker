@@ -1,3 +1,4 @@
+import type { Filters } from "../../shared/discovery";
 import { listen } from "@tauri-apps/api/event";
 import {
   BarChart3,
@@ -156,14 +157,7 @@ export function App() {
   const [loadingHome, setLoadingHome] = useState(false);
 
   // Keşfet filtreleri + sayfalama
-  const [discType, setDiscType] = useState<TmdbMediaType>("movie");
-  const [discGenre, setDiscGenre] = useState<number | undefined>(undefined);
-  const [discProvider, setDiscProvider] = useState<number | undefined>(undefined);
-  const [discSort, setDiscSort] = useState("popularity.desc");
-  const [discPage, setDiscPage] = useState(1);
-  const [discItems, setDiscItems] = useState<TmdbCard[]>([]);
-  const [loadingDisc, setLoadingDisc] = useState(false);
-  const [loadingMoreDisc, setLoadingMoreDisc] = useState(false);
+  const [discovery, setDiscovery] = useState<Filters>({ tur: "movie", sirala: "popular", sayfa: 1 });
 
   const tmdbReady = hasTmdbKey();
 
@@ -371,63 +365,6 @@ export function App() {
       window.removeEventListener("mouseup", onMouseUp);
     };
   }, [playReq, rouletteOpen, onboardingOpen, paletteOpen, shortcutsOpen, settingsOpen, historyStack.length, goBack]);
-
-  useEffect(() => {
-    if (tab !== "discover" || !hasTmdbKey()) return;
-    let alive = true;
-    const resolvedSort =
-      discSort === "newest"
-        ? discType === "tv"
-          ? "first_air_date.desc"
-          : "primary_release_date.desc"
-        : discSort;
-    setLoadingDisc(true);
-    setDiscPage(1);
-    tmdbDiscover({
-      type: discType,
-      genreId: discGenre,
-      providerId: discProvider,
-      sortBy: resolvedSort,
-      page: 1,
-    })
-      .then((res) => {
-        if (alive) setDiscItems(res);
-      })
-      .finally(() => {
-        if (alive) setLoadingDisc(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [tab, discType, discGenre, discProvider, discSort, tmdbTick]);
-
-  const loadMoreDiscover = async () => {
-    if (loadingMoreDisc || !hasTmdbKey()) return;
-    const nextPage = discPage + 1;
-    const resolvedSort =
-      discSort === "newest"
-        ? discType === "tv"
-          ? "first_air_date.desc"
-          : "primary_release_date.desc"
-        : discSort;
-    setLoadingMoreDisc(true);
-    try {
-      const more = await tmdbDiscover({
-        type: discType,
-        genreId: discGenre,
-        providerId: discProvider,
-        sortBy: resolvedSort,
-        page: nextPage,
-      });
-      setDiscPage(nextPage);
-      setDiscItems((prev) => {
-        const seen = new Set(prev.map((x) => `${x.type}:${x.id}`));
-        return [...prev, ...more.filter((x) => !seen.has(`${x.type}:${x.id}`))];
-      });
-    } finally {
-      setLoadingMoreDisc(false);
-    }
-  };
 
   const runSearch = async (query: string) => {
     const q = query.trim();
@@ -656,7 +593,7 @@ export function App() {
                       <MediaRow
                         title="Popüler diziler"
                         onSeeAll={() => {
-                          setDiscType("tv");
+                          setDiscovery((prev) => ({ ...prev, tur: "tv", kategori: undefined, sayfa: 1 }));
                           goTab("discover");
                         }}
                       >
@@ -675,7 +612,7 @@ export function App() {
                       <MediaRow
                         title="Popüler filmler"
                         onSeeAll={() => {
-                          setDiscType("movie");
+                          setDiscovery((prev) => ({ ...prev, tur: "movie", kategori: undefined, sayfa: 1 }));
                           goTab("discover");
                         }}
                         itemClassName="w-[30vw] sm:w-[22vw] md:w-[16vw] xl:w-[13.5vw]"
@@ -1004,19 +941,9 @@ export function App() {
             <DiscoverView
               tmdbReady={tmdbReady}
               onOpenSettings={() => setSettingsOpen(true)}
-              discType={discType}
-              onChangeType={setDiscType}
-              discProvider={discProvider}
-              onChangeProvider={setDiscProvider}
-              discGenre={discGenre}
-              onChangeGenre={setDiscGenre}
-              discSort={discSort}
-              onChangeSort={setDiscSort}
-              discItems={discItems}
-              discPage={discPage}
-              loading={loadingDisc}
-              loadingMore={loadingMoreDisc}
-              onLoadMore={() => void loadMoreDiscover()}
+              key={tmdbTick}
+              filters={discovery}
+              onChange={setDiscovery}
               onSelectMedia={openMedia}
             />
           ) : (

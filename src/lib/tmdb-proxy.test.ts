@@ -21,6 +21,16 @@ describe("tmdb-proxy allowlist", () => {
     expect(isAllowedTmdbPath("/tv/1399/season/one")).toBe(false);
   });
 
+  it("passes discovery dates, runtimes and language through the desktop proxy", () => {
+    const params = {
+      "primary_release_date.gte": "2000-01-01", "primary_release_date.lte": "2010-12-31",
+      "first_air_date.gte": "2000-01-01", "first_air_date.lte": "2010-12-31",
+      "with_runtime.lte": "90", with_original_language: "ko", "vote_average.gte": "7.5",
+      "vote_count.gte": "400", with_watch_monetization_types: "flatrate|free|ads", page: "2",
+    };
+    expect(Object.fromEntries(sanitizeTmdbParams(new URLSearchParams(params)))).toMatchObject(params);
+  });
+
   it("sanitizes query params and defaults language to tr-TR", () => {
     const raw = new URLSearchParams({
       path: "/search/multi",
