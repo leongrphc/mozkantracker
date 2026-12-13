@@ -263,7 +263,11 @@ export function App() {
   const favIds = tracker.customLists.find((l) => l.id === FAVORITES_LIST_ID)?.items ?? [];
   const tracked = Object.values(tracker.list);
   const recSeeds = recommendationSeeds(tracked, favIds);
-  const forYou = blendPicks(suggestions, tracked).map(({ item }) => item);
+  // Öneri kaynağı: suggestions[i] recSeeds[i]'den çekildi; tohumlar değişirken bir kare boyunca eşleşmeyebilir
+  const forYou = blendPicks(suggestions, tracked).map(({ item, source }) => ({
+    item,
+    reason: recSeeds[source] ? t.similarTo.replace("{title}", recSeeds[source].title) : undefined,
+  }));
   const recSeedKey = recSeeds.map((s) => `${s.type}:${s.id}`).join(",");
 
   useEffect(() => {
@@ -578,10 +582,11 @@ export function App() {
 
                     {forYou.length > 0 && (
                       <MediaRow title={t.forYou}>
-                        {forYou.map((item) => (
+                        {forYou.map(({ item, reason }) => (
                           <MediaCard
                             key={`rec:${item.type}:${item.id}`}
                             item={item}
+                            subtitle={reason}
                             variant="landscape"
                             onSelect={openMedia}
                           />
@@ -808,10 +813,11 @@ export function App() {
                     <section>
                       <h2 className="font-display text-3xl text-fg">{t.forYou}</h2>
                       <div className={`mt-4 ${gridClass}`}>
-                        {forYou.map((item) => (
+                        {forYou.map(({ item, reason }) => (
                           <MediaCard
                             key={`rec:${item.type}:${item.id}`}
                             item={item}
+                            subtitle={reason}
                             onSelect={openMedia}
                           />
                         ))}
