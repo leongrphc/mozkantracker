@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { ShowProgress } from "@/app/api/progress/route";
+import { loadProgress, type ShowProgress } from "@/lib/progress";
 import { parseEpKey, useTracker, type ListItem, type Status } from "@/lib/tracker";
 
 export interface ShowRow {
@@ -40,30 +40,31 @@ export function useShowProgress(statuses: Status[]) {
     .sort()
     .join(",");
 
-  const [data, setData] = useState<{ keys: string; rows: ShowProgress[] } | null>(
-    null,
-  );
+  const [data, setData] = useState<{
+    keys: string;
+    rows: ShowProgress[];
+    loading: boolean;
+  } | null>(null);
+  const current = data?.keys === keysParam ? data : null;
+  const loading = Boolean(keysParam) && (!current || current.loading);
 
   useEffect(() => {
-    if (!keysParam) return;
-    let cancelled = false;
-    fetch(`/api/progress?keys=${encodeURIComponent(keysParam)}`)
-      .then((r) => (r.ok ? r.json() : []))
-      .then((rows: ShowProgress[]) => {
-        if (!cancelled) setData({ keys: keysParam, rows });
-      })
-      .catch(() => {
-        if (!cancelled) setData({ keys: keysParam, rows: [] });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [keysParam]);
+    if (!loading) return;
+    const controller = new AbortController();
+    const known = current?.rows ?? [];
+    const loaded = new Set(known.map((row) => row.key));
+    const keys = keysParam.split(",").filter((key) => !loaded.has(key));
+    loadProgress(keys, controller.signal).then((batch) => {
+      if (!controller.signal.aborted) {
+        setData({ keys: keysParam, rows: [...known, ...batch], loading: false });
+      }
+    });
+    return () => controller.abort();
+  }, [current, keysParam, loading]);
 
-  const loading = Boolean(keysParam) && data?.keys !== keysParam;
   const rows: ShowRow[] = useMemo(() => {
-    if (!data) return [];
-    const byKey = new Map(data.rows.map((r) => [r.key, r]));
+    if (!current) return [];
+    const byKey = new Map(current.rows.map((r) => [r.key, r]));
     return items.flatMap((item) => {
       const k = `${item.type}:${item.id}`;
       const progress = byKey.get(k);
@@ -73,7 +74,10 @@ export function useShowProgress(statuses: Status[]) {
       const first = unwatched[0] ? parseEpKey(unwatched[0]) : null;
       return [{ item, progress, nextUp: first, remaining: unwatched.length }];
     });
-  }, [data, items, watched]);
+  }, [current, items, watched]);
 
-  return { rows, loading, empty: items.length === 0 };
+  const retry = () => {
+    if (current) setData({ ...current, loading: true });
+  };
+  return { rows, loading, empty: items.length === 0, missing: items.length - rows.length, retry };
 }

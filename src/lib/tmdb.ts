@@ -240,6 +240,10 @@ export async function getMovie(id: number) {
   );
 }
 
+export async function getTvSchedule(id: number) {
+  return orNull(tmdb<Pick<TvDetails, "seasons" | "status" | "next_episode_to_air">>(`/tv/${id}`));
+}
+
 export async function getTv(id: number) {
   return orNull(
     tmdb<TvDetails>(`/tv/${id}`, {
