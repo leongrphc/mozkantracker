@@ -15,7 +15,7 @@ import {
   parseBackup,
   restoreBackup,
   undoRestore,
-  removeItem,
+  requestRemoval,
   setStatus,
   useTracker,
   type Status,
@@ -249,7 +249,7 @@ export function MyList() {
                 </select>
                 <button
                   type="button"
-                  onClick={() => group ? toggleCollection(group.id, i) : removeItem(i.type, i.id)}
+                  onClick={() => group ? toggleCollection(group.id, i) : requestRemoval(i)}
                   aria-label={group ? `${i.title} sadece bu listeden çıkar` : `${i.title} listeden çıkar`}
                   title={group ? "Sadece bu listeden çıkar" : "Listemden çıkar"}
                   className="rounded-md border border-line px-2 py-1 text-xs text-muted hover:border-red-400 hover:text-red-400"

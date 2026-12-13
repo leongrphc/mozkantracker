@@ -154,18 +154,21 @@ function write(next: TrackerState) {
   return true;
 }
 
+function onStorage(event: StorageEvent) {
+  if (event.storageArea !== localStorage || (event.key !== KEY && event.key !== null)) return;
+  cache = null;
+  listeners.forEach((listener) => listener());
+}
+
 function subscribe(cb: () => void) {
+  if (!listeners.size) {
+    cache = null;
+    window.addEventListener("storage", onStorage);
+  }
   listeners.add(cb);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY) {
-      cache = null;
-      cb();
-    }
-  };
-  window.addEventListener("storage", onStorage);
   return () => {
     listeners.delete(cb);
-    window.removeEventListener("storage", onStorage);
+    if (!listeners.size) window.removeEventListener("storage", onStorage);
   };
 }
 
@@ -212,6 +215,24 @@ export function removeItem(type: MediaKind, id: number) {
     ...group, items: group.items.filter((item) => item !== key),
   }));
   write({ ...s, list, customLists });
+}
+
+export function requestRemoval(card: Card) {
+  const state = read();
+  const key = itemKey(card.type, card.id);
+  const item = state.list[key];
+  if (!item) return;
+  const reviewed = item.note || item.userRating != null || item.watchedDate;
+  const grouped = state.customLists?.some((group) => group.items.includes(key));
+  if (reviewed || grouped) {
+    const message = [
+      `“${item.title}” ana listenden çıkarılsın mı?`,
+      reviewed && "Kaydettiğin puan, not ve izleme tarihi silinecek.",
+      grouped && "Yapım, eklediğin diğer listelerden de çıkarılacak.",
+    ].filter(Boolean).join("\n");
+    if (!window.confirm(message)) return;
+  }
+  removeItem(card.type, card.id);
 }
 
 export const FAVORITES = "favorites";

@@ -6,6 +6,36 @@ const show = {
 };
 const initial = { list: { "tv:1": show }, watched: { "tv:1": ["s1e1"] } };
 
+test("protects reviews on removal and updates the list in another tab", async ({ page, context }) => {
+  await page.goto("/listem");
+  await page.evaluate((data) => {
+    localStorage.setItem("mozkantracker:v1", JSON.stringify(data));
+  }, { ...initial, list: { "tv:1": { ...show, note: "Tekrar izle" } } });
+  await page.reload();
+  const remove = page.getByRole("button", { name: "Dark listeden çıkar" });
+  await expect(remove).toBeVisible();
+  const second = await context.newPage();
+  await second.goto("/listem");
+  const favorite = second.getByRole("button", { name: "Dark favori" });
+  await favorite.click();
+  await expect(page.getByRole("button", { name: "Dark favori" })).toHaveAttribute("aria-pressed", "true");
+  let message = "";
+  page.once("dialog", (dialog) => {
+    message = dialog.message();
+    return dialog.dismiss();
+  });
+  await remove.click();
+  expect(message).toContain("puan, not ve izleme tarihi");
+  expect(message).toContain("diğer listelerden");
+  await page.getByRole("button", { name: "Dark için puan ve not" }).click();
+  await expect(page.getByLabel("Kişisel notum")).toHaveValue("Tekrar izle");
+  await page.keyboard.press("Escape");
+  page.once("dialog", (dialog) => dialog.accept());
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  await expect(favorite).toHaveCount(0);
+});
+
 test("saves a review, reloads it and clears it without changing watch status", async ({ page }) => {
   await page.addInitScript((data) => {
     if (!localStorage.getItem("mozkantracker:v1")) localStorage.setItem("mozkantracker:v1", JSON.stringify(data));
