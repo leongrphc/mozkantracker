@@ -164,6 +164,7 @@ export function removeItem(type: MediaKind, id: number) {
 }
 
 export function setEpisodes(card: Card, keys: string[], watched: boolean) {
+  if (!keys.length) return;
   const s = read();
   const sk = itemKey(card.type, card.id);
   const current = new Set(s.watched[sk] ?? []);
@@ -177,17 +178,11 @@ export function setEpisodes(card: Card, keys: string[], watched: boolean) {
   };
   const now = Date.now();
   const prev = next.list[sk];
-  if (watched && !prev) {
-    // bölüm işaretlenince diziyi otomatik "İzliyorum"a al
+  if (watched || prev) {
+    const status = watched && (!prev || prev.status === "plan") ? "watching" : prev.status;
     next.list = {
       ...next.list,
-      [sk]: { ...card, status: "watching", addedAt: now, updatedAt: now },
-    };
-  } else if (prev) {
-    // son hareket tarihi "Devam et" sıralaması için güncellenir
-    next.list = {
-      ...next.list,
-      [sk]: { ...prev, ...card, status: prev.status, updatedAt: now },
+      [sk]: { ...prev, ...card, status, addedAt: prev?.addedAt ?? now, updatedAt: now },
     };
   }
   write(next);
