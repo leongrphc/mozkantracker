@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { CollectionActions } from "@/components/collections";
+import { ReviewButton } from "@/components/review";
 import { PosterCard } from "@/components/poster-card";
 import { TvProgress } from "@/components/tracker-controls";
 import {
@@ -256,6 +257,7 @@ export function MyList() {
                   ✕
                 </button>
               </div>
+              <ReviewButton card={i} compact />
             </li>
           ))}
         </ul>

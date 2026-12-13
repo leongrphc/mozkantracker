@@ -1,6 +1,7 @@
 "use client";
 
 import { CollectionActions } from "./collections";
+import { ReviewButton } from "./review";
 
 import {
   STATUS_LABEL,
@@ -43,6 +44,7 @@ export function StatusPicker({ card }: { card: Card }) {
         );
       })}
       <CollectionActions card={card} />
+      <ReviewButton card={card} />
     </div>
   );
 }
