@@ -11,51 +11,14 @@ import {
   hasTmdbCredentials,
   img,
   type DiscoverSort,
-  type MediaType,
 } from "@/lib/tmdb";
+import { parse, href, type SearchParams } from "@/lib/discovery";
+import { AdvancedFilters } from "./advanced-filters";
 import { toCard } from "@/lib/to-card";
 
 export const metadata: Metadata = { title: "Keşfet" };
 
-type SP = Promise<Record<string, string | string[] | undefined>>;
-
-interface Filters {
-  tur: MediaType;
-  platform?: number;
-  kategori?: number;
-  sirala: DiscoverSort;
-  sayfa: number;
-}
-
-function one(v: string | string[] | undefined) {
-  return Array.isArray(v) ? v[0] : v;
-}
-
-function parse(sp: Awaited<SP>): Filters {
-  const num = (v?: string) => {
-    const n = Number(v);
-    return Number.isInteger(n) && n > 0 ? n : undefined;
-  };
-  const sort = one(sp.sirala);
-  return {
-    tur: one(sp.tur) === "movie" ? "movie" : "tv",
-    platform: num(one(sp.platform)),
-    kategori: num(one(sp.kategori)),
-    sirala: sort === "rating" || sort === "new" ? sort : "popular",
-    sayfa: Math.min(num(one(sp.sayfa)) ?? 1, 500),
-  };
-}
-
-function href(f: Filters, patch: Partial<Filters>) {
-  const next = { ...f, sayfa: 1, ...patch };
-  const q = new URLSearchParams();
-  q.set("tur", next.tur);
-  if (next.platform) q.set("platform", String(next.platform));
-  if (next.kategori) q.set("kategori", String(next.kategori));
-  if (next.sirala !== "popular") q.set("sirala", next.sirala);
-  if (next.sayfa > 1) q.set("sayfa", String(next.sayfa));
-  return `/kesfet?${q}`;
-}
+type SP = Promise<SearchParams>;
 
 function Chip({
   href,
@@ -121,6 +84,12 @@ async function Results({ searchParams }: { searchParams: SP }) {
       type: f.tur,
       provider: f.platform,
       genre: f.kategori,
+      startYear: f.baslangic,
+      endYear: f.bitis,
+      minRating: f.puan,
+      minVotes: f.oy,
+      maxMinutes: f.sure,
+      language: f.dil,
       sort: f.sirala,
       page: f.sayfa,
     }),
@@ -142,7 +111,8 @@ async function Results({ searchParams }: { searchParams: SP }) {
           <Chip href={href(f, { tur: "movie", platform: undefined, kategori: undefined })} active={f.tur === "movie"}>
             Filmler
           </Chip>
-          <span className="mx-1 w-px self-stretch bg-line" />
+          <span className="mx-1 hidden w-px self-stretch bg-line sm:block" />
+          <span className="w-full sm:hidden" aria-hidden="true" />
           {sorts.map(([k, label]) => (
             <Chip key={k} href={href(f, { sirala: k })} active={f.sirala === k}>
               {label}
@@ -184,12 +154,14 @@ async function Results({ searchParams }: { searchParams: SP }) {
         </div>
       </div>
 
-      <div className="mt-8">
+      <AdvancedFilters key={href(f, {})} filters={f} total={data.total_results} />
+      <div className="mt-5">
         {data.results.length ? (
           <PosterGrid items={data.results.map(toCard)} />
         ) : (
           <p className="rounded-md border border-line bg-surface p-8 text-center text-muted">
-            Bu filtrelerle sonuç yok.
+            Bu filtrelerle sonuç yok.{" "}
+            <Link href={`/kesfet?tur=${f.tur}`} className="text-fg underline">Filtreleri temizle</Link>
           </p>
         )}
       </div>
