@@ -114,7 +114,7 @@ export function MyList() {
   function applyBackup(mode: "merge" | "replace") {
     if (!preview) return;
     if (mode === "replace" && !window.confirm(
-      "Mevcut listen ve izlenen bölümler yedekle değiştirilecek. Devam edilsin mi?",
+      "Listen, izlenen bölümler ve yedekte bulunan oynatma konumları ile özel listeler değiştirilecek. Devam edilsin mi?",
     )) return;
     const result = restoreBackup(preview, mode);
     if (!result) {
@@ -260,8 +260,9 @@ export function MyList() {
             </p>
             <p className="text-muted">
               Birleştirirken en son güncellenen durum ve iki listedeki izlenen bölümler korunur.
-              Yalnızca listen ve izlenen bölümler aktarılır.
+              Masaüstü notların, puanların ve özel listelerin yedekte korunur.
             </p>
+            <p>{Object.keys(preview.progress ?? {}).length} oynatma konumu · {preview.customLists?.length ?? 0} özel liste</p>
             <div className="flex flex-wrap items-center gap-4">
               <button type="button" className="rounded-lg bg-fg px-4 py-2 font-medium text-bg"
                 onClick={() => applyBackup("merge")}>Listemle birleştir</button>

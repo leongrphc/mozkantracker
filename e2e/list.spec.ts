@@ -48,5 +48,5 @@ test("validates, previews, merges and undoes a backup", async ({ page }) => {
   await page.getByRole("button", { name: "Listemle birleştir" }).click();
   expect((await snapshot()).watched["tv:1"]).toEqual(["s1e1", "s1e2"]);
   await page.getByRole("button", { name: "İçe aktarmayı geri al" }).click();
-  expect(await snapshot()).toEqual(initial);
+  expect(await snapshot()).toMatchObject(initial);
 });

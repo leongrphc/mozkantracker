@@ -648,6 +648,7 @@ export function DetailView({ type, id, onBack, onSelectMedia, onPlay }: DetailVi
                             mediaType: "tv",
                             season: ep.season_number,
                             episode: ep.episode_number,
+                            resumeAt: tracker.progress[`${key}:${ek}`]?.position,
                             poster: detail.poster,
                             runtime: ep.runtime ?? detail.runtime,
                             nextEpisode: nextInSeason

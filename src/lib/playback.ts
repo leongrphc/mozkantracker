@@ -1,28 +1,19 @@
 "use client";
 
+import { getPosition, savePosition } from "./tracker";
+
 export interface PlaybackEntry {
   time: number;
   duration: number;
   updatedAt: number;
 }
 
-const KEY = "mozkantracker:playback:v1";
 const COMPLETE_RATIO = 0.95;
 const END_WINDOW = 90;
 
-function readAll(): Record<string, PlaybackEntry> {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<
-      string,
-      PlaybackEntry
-    >;
-  } catch {
-    return {};
-  }
-}
-
 export function readPlayback(key: string): PlaybackEntry | null {
-  return readAll()[key] ?? null;
+  const item = getPosition(key);
+  return item ? { time: item.position, duration: item.duration, updatedAt: item.updatedAt } : null;
 }
 
 export function isComplete(entry: PlaybackEntry | null) {
@@ -46,19 +37,14 @@ export function savePlayback(
   completed = false,
 ) {
   if (!Number.isFinite(time) || time <= 0) return;
-  const all = readAll();
+  if (!Number.isFinite(duration)) return;
   const done =
     completed ||
     (duration > 0 &&
       (time >= duration * COMPLETE_RATIO || duration - time <= END_WINDOW));
-  all[key] = {
-    time: done ? duration || time : time,
+  savePosition(key, {
+    position: done ? duration || time : time,
     duration: duration > 0 ? duration : 0,
     updatedAt: Date.now(),
-  };
-  try {
-    localStorage.setItem(KEY, JSON.stringify(all));
-  } catch {
-    /* depolama dolu ya da kapalı */
-  }
+  });
 }

@@ -1,3 +1,8 @@
+import {
+  BACKUP_VERSION, episodeProgress, mergeLists, withLatestSeries,
+  type CustomList, type PlaybackProgress, type Review,
+} from "../../../shared/backup";
+export type { CustomList, PlaybackProgress } from "../../../shared/backup";
 import { useSyncExternalStore } from "react";
 import { activeProfileId, scopedKey } from "./profiles";
 import type { TmdbMediaType } from "./tmdb";
@@ -10,41 +15,25 @@ export const STATUS_LABEL: Record<WatchStatus, string> = {
   done: "Bitirdim",
 };
 
-export interface TrackedItem {
+export interface TrackedItem extends Review {
   id: number;
   type: TmdbMediaType;
   title: string;
-  originalTitle?: string;
+  backdrop?: string | null;
   year?: string;
   poster: string | null;
   rating?: number;
   runtime?: number;
   totalEpisodes?: number;
   status: WatchStatus;
-  userRating?: number;
-  note?: string;
-  watchedDate?: string;
-  genres?: string[];
   addedAt: number;
   updatedAt: number;
 }
 
-export interface PlaybackProgress {
-  position: number;
-  duration: number;
-  season?: number;
-  episode?: number;
-  updatedAt: number;
-}
-
-export interface CustomList {
-  id: string;
-  name: string;
-  items: string[];
-  createdAt: number;
-}
+type WebShow = Omit<TrackedItem, "type"> & { type: "tvm" };
 
 export interface TrackerState {
+  webShows?: Record<string, WebShow>;
   list: Record<string, TrackedItem>;
   watched: Record<string, string[]>;
   progress: Record<string, PlaybackProgress>;
@@ -79,8 +68,9 @@ function normalize(raw: Partial<TrackerState>): TrackerState {
   const hasFav = lists.some((l) => l.id === FAVORITES_LIST_ID);
   return {
     list: raw.list ?? {},
+    webShows: raw.webShows,
     watched: raw.watched ?? {},
-    progress: raw.progress ?? {},
+    progress: withLatestSeries(episodeProgress(raw.progress ?? {})),
     customLists: hasFav ? lists : [...defaultLists(), ...lists],
   };
 }
@@ -316,19 +306,16 @@ export function savePlaybackProgress(
   if (!Number.isFinite(position) || position < 10) return;
   const cur = read();
   const k = itemKey(type, id);
-  write({
-    ...cur,
-    progress: {
-      ...cur.progress,
-      [k]: {
-        position: Math.floor(position),
-        duration: Math.floor(duration || 0),
-        season,
-        episode,
-        updatedAt: Date.now(),
-      },
-    },
-  });
+  const value = {
+    position: Math.floor(position),
+    duration: Number.isFinite(duration) ? Math.max(0, Math.floor(duration)) : 0,
+    season, episode, updatedAt: Date.now(),
+  };
+  const progress = { ...cur.progress, [k]: value };
+  if (type === "tv" && season != null && episode != null) {
+    progress[`${k}:${epKey(season, episode)}`] = value;
+  }
+  write({ ...cur, progress });
 }
 
 export function createCustomList(name: string) {
@@ -398,21 +385,24 @@ export function validateBackupPayload(raw: unknown): TrackerState {
   if (!isPlainObject(raw)) {
     throw new Error("Yedek dosyası geçerli bir JSON nesnesi değil.");
   }
-  const hasKnownKey =
-    "list" in raw || "watched" in raw || "progress" in raw || "customLists" in raw;
-  if (!hasKnownKey) {
+  if (raw.version !== undefined && raw.version !== 1 && raw.version !== BACKUP_VERSION) {
+    throw new Error("Desteklenmeyen yedek sürümü.");
+  }
+  if (!isPlainObject(raw.list) || !isPlainObject(raw.watched) ||
+      (raw.version === BACKUP_VERSION && (!raw.progress || !raw.customLists))) {
     throw new Error("Yedek dosyası beklenen mozkantracker yapısını içermiyor.");
   }
 
+  const webShows: Record<string, WebShow> = {};
   const cleanList: Record<string, TrackedItem> = {};
   if (raw.list !== undefined) {
     if (!isPlainObject(raw.list)) throw new Error("Yedekteki 'list' alanı bozuk.");
     for (const [k, v] of Object.entries(raw.list)) {
       if (!isPlainObject(v)) throw new Error(`Liste öğesi bozuk: ${k}`);
-      if (typeof v.id !== "number" || !Number.isFinite(v.id)) {
+      if (typeof v.id !== "number" || !Number.isSafeInteger(v.id) || v.id <= 0 || k !== `${v.type}:${v.id}`) {
         throw new Error(`Geçersiz medya kimliği: ${k}`);
       }
-      if (v.type !== "movie" && v.type !== "tv") {
+      if (v.type !== "movie" && v.type !== "tv" && v.type !== "tvm") {
         throw new Error(`Geçersiz medya türü: ${k}`);
       }
       if (typeof v.title !== "string" || !v.title.trim()) {
@@ -421,9 +411,9 @@ export function validateBackupPayload(raw: unknown): TrackerState {
       if (v.status !== "plan" && v.status !== "watching" && v.status !== "done") {
         throw new Error(`Geçersiz izleme durumu: ${k}`);
       }
-      cleanList[k] = {
+      const fields = {
         id: v.id,
-        type: v.type,
+        backdrop: typeof v.backdrop === "string" ? v.backdrop : undefined,
         title: v.title,
         originalTitle: typeof v.originalTitle === "string" ? v.originalTitle : undefined,
         year: typeof v.year === "string" ? v.year : undefined,
@@ -434,7 +424,7 @@ export function validateBackupPayload(raw: unknown): TrackerState {
           typeof v.totalEpisodes === "number" && Number.isFinite(v.totalEpisodes)
             ? v.totalEpisodes
             : undefined,
-        status: v.status,
+        status: v.status as WatchStatus,
         userRating:
           typeof v.userRating === "number" && Number.isFinite(v.userRating)
             ? v.userRating
@@ -446,6 +436,8 @@ export function validateBackupPayload(raw: unknown): TrackerState {
         updatedAt:
           typeof v.updatedAt === "number" && Number.isFinite(v.updatedAt) ? v.updatedAt : Date.now(),
       };
+      if (v.type === "tvm") webShows[k] = { ...fields, type: v.type };
+      else cleanList[k] = { ...fields, type: v.type };
     }
   }
 
@@ -454,7 +446,11 @@ export function validateBackupPayload(raw: unknown): TrackerState {
     if (!isPlainObject(raw.watched)) throw new Error("Yedekteki 'watched' alanı bozuk.");
     for (const [k, v] of Object.entries(raw.watched)) {
       if (!isStringArray(v)) throw new Error(`Bölüm listesi bozuk: ${k}`);
-      cleanWatched[k] = Array.from(new Set(v));
+      const key = /^\d+$/.test(k) ? `tv:${k}` : k;
+      if (!/^(tv|tvm):[1-9]\d*$/.test(key) || !v.every((ep) => /^s\d+e\d+$/.test(ep))) {
+        throw new Error("Geçersiz bölüm anahtarı.");
+      }
+      cleanWatched[key] = [...new Set([...(cleanWatched[key] ?? []), ...v])];
     }
   }
 
@@ -465,9 +461,10 @@ export function validateBackupPayload(raw: unknown): TrackerState {
       if (!isPlainObject(v)) throw new Error(`İlerleme kaydı bozuk: ${k}`);
       if (
         typeof v.position !== "number" ||
-        !Number.isFinite(v.position) ||
+        !Number.isFinite(v.position) || v.position < 0 ||
         typeof v.duration !== "number" ||
-        !Number.isFinite(v.duration)
+        !Number.isFinite(v.duration) || v.duration < 0 ||
+        [v.season, v.episode].some((n) => n !== undefined && (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0))
       ) {
         throw new Error(`Geçersiz oynatma süresi: ${k}`);
       }
@@ -506,8 +503,9 @@ export function validateBackupPayload(raw: unknown): TrackerState {
 
   return {
     list: cleanList,
+    webShows,
     watched: cleanWatched,
-    progress: cleanProgress,
+    progress: withLatestSeries(episodeProgress(cleanProgress)),
     customLists: cleanCustomLists,
   };
 }
@@ -533,45 +531,28 @@ function mergeStates(base: TrackerState, incoming: TrackerState): TrackerState {
     mergedWatched[k] = Array.from(new Set([...(mergedWatched[k] ?? []), ...eps]));
   }
 
-  const mergedProgress: Record<string, PlaybackProgress> = { ...base.progress };
-  for (const [k, prog] of Object.entries(incoming.progress)) {
-    const prev = mergedProgress[k];
-    if (!prev || prog.updatedAt >= prev.updatedAt) {
-      mergedProgress[k] = prog;
-    }
+  const webShows = { ...base.webShows };
+  for (const [key, show] of Object.entries(incoming.webShows ?? {})) {
+    if (!webShows[key] || webShows[key].updatedAt < show.updatedAt) webShows[key] = show;
   }
-
-  const byId = new Map<string, CustomList>();
-  for (const l of base.customLists) {
-    byId.set(l.id, { ...l, items: [...l.items] });
-  }
-  for (const l of incoming.customLists) {
-    const existing = byId.get(l.id);
-    if (!existing) {
-      byId.set(l.id, { ...l, items: [...l.items] });
-    } else {
-      const seen = new Set(existing.items);
-      const union = [...existing.items];
-      for (const item of l.items) {
-        if (!seen.has(item)) {
-          seen.add(item);
-          union.push(item);
-        }
-      }
-      byId.set(l.id, { ...existing, items: union });
-    }
-  }
-
   return {
     list: mergedList,
+    webShows,
     watched: mergedWatched,
-    progress: mergedProgress,
-    customLists: Array.from(byId.values()),
+    progress: withLatestSeries(episodeProgress(base.progress, incoming.progress)),
+    customLists: mergeLists(base.customLists, incoming.customLists),
   };
 }
 
 export function exportTrackerJson(): string {
-  return JSON.stringify(read(), null, 2);
+  const state = read();
+  return JSON.stringify({
+    version: BACKUP_VERSION,
+    list: { ...state.list, ...state.webShows },
+    watched: state.watched,
+    progress: episodeProgress(state.progress),
+    customLists: state.customLists,
+  }, null, 2);
 }
 
 export function importTrackerJson(
@@ -589,6 +570,11 @@ export function importTrackerJson(
     const merged = mergeStates(read(), incoming);
     write(merged);
     return Object.keys(incoming.list).length;
+  }
+  // A legacy list-only backup has no playback positions or custom lists to restore.
+  if (isPlainObject(parsed)) {
+    if (!("progress" in parsed)) incoming.progress = read().progress;
+    if (!("customLists" in parsed)) incoming.customLists = read().customLists;
   }
   write(incoming);
   return Object.keys(incoming.list).length;
