@@ -48,6 +48,15 @@ describe("robot recommendation engine", () => {
     expect(reply.items.map((i) => i.id)).toEqual([2]);
   });
 
+  it("uses weekly titles without preferences and never returns finished films", async () => {
+    const done = { id: 1, type: "movie" as const, title: "Film", poster: null,
+      status: "done" as const, userRating: 3, addedAt: 1, updatedAt: 1 };
+    mockTrending.mockResolvedValueOnce([done]);
+    const reply = await askRobot("Bana özel öner", [done]);
+    expect(mockTrending).toHaveBeenCalledWith("all");
+    expect(reply.items).toEqual([]);
+  });
+
   it("handles TV series intent and personalized picks", async () => {
     mockDetail.mockResolvedValueOnce({
       id: 10,

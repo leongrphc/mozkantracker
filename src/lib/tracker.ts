@@ -19,6 +19,7 @@ export const STATUS_LABEL: Record<Status, string> = {
 };
 
 export type Card = PosterCardData & {
+  genres?: string[];
   totalEpisodes?: number;
   /** dakika: film süresi ya da ortalama bölüm süresi */
   runtime?: number;
@@ -246,7 +247,11 @@ export function collections(state: TrackerState) {
 
 function withCard(state: TrackerState, card: Card) {
   const key = itemKey(card.type, card.id);
-  if (state.list[key]) return state.list;
+  const existing = state.list[key];
+  if (existing) {
+    if (!card.genres?.length || existing.genres?.length) return state.list;
+    return { ...state.list, [key]: { ...existing, genres: card.genres } };
+  }
   const now = Date.now();
   const entry: ListItem = { ...card, status: "plan", addedAt: now, updatedAt: now };
   return { ...state.list, [key]: entry };

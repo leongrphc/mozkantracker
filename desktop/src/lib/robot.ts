@@ -6,7 +6,8 @@ import {
   type TmdbCard,
   type TmdbMediaType,
 } from "./tmdb";
-import { getTrackerSnapshot, type TrackedItem } from "./tracker";
+import { blendPicks, excludeDone, recommendationSeeds } from "../../../shared/recommendations";
+import { FAVORITES_LIST_ID, getTrackerSnapshot, type TrackedItem } from "./tracker";
 
 export interface RobotReply {
   text: string;
@@ -48,60 +49,34 @@ const GENRE_MAP: [RegExp, number, string][] = [
   [/\b(belgesel)\w*/, 99, "Belgesel"],
 ];
 
-function excludeDone(items: TmdbCard[], tracked: TrackedItem[]): TmdbCard[] {
-  const doneKeys = new Set(
-    tracked.filter((t) => t.status === "done").map((t) => `${t.type}:${t.id}`),
-  );
-  const filtered = items.filter((i) => !doneKeys.has(`${i.type}:${i.id}`));
-  return filtered.length > 0 ? filtered : items;
-}
-
-async function personalizedPick(tracked: TrackedItem[]): Promise<RobotReply> {
-  if (tracked.length === 0) {
-    const trending = await tmdbTrending("all");
+async function personalizedPick(tracked: TrackedItem[], favorites: string[]): Promise<RobotReply> {
+  const seeds = recommendationSeeds(tracked, favorites);
+  const groups = await Promise.all(seeds.map(async (seed) => {
+    try {
+      const detail = await tmdbDetail(seed.type, seed.id);
+      if (blendPicks([detail.similar], tracked).length) return detail.similar;
+      if (detail.genres.length) {
+        return await tmdbDiscover({
+          type: seed.type, genreId: detail.genres[0].id, sortBy: "vote_average.desc", minRating: 7,
+        });
+      }
+    } catch {
+      // Diğer yapımların önerileri kullanılabilir.
+    }
+    return [];
+  }));
+  const picks = blendPicks(groups, tracked);
+  if (picks.length) {
+    const titles = [...new Set(picks.map(({ source }) => seeds[source].title))];
     return {
-      text: "Henüz listende yapım yok; haftanın popülerlerinden başladım:",
-      items: trending.slice(0, 12),
+      text: `Beğendiğin yapımlara göre seçtim · ${titles.join(", ")}`,
+      items: picks.map(({ item }) => item),
     };
   }
-
-  const ranked = [...tracked].sort((a, b) => {
-    const scoreA = (a.userRating ?? 0) * 10 + (a.status === "watching" ? 5 : 0);
-    const scoreB = (b.userRating ?? 0) * 10 + (b.status === "watching" ? 5 : 0);
-    if (scoreB !== scoreA) return scoreB - scoreA;
-    return b.updatedAt - a.updatedAt;
-  });
-
-  const seed = ranked[0];
-  try {
-    const detail = await tmdbDetail(seed.type, seed.id);
-    if (detail.similar.length > 0) {
-      const picks = excludeDone(detail.similar, tracked).slice(0, 12);
-      return {
-        text: `Listendeki “${detail.title}” beğenine göre senin için seçtiklerim:`,
-        items: picks,
-      };
-    }
-    if (detail.genres.length > 0) {
-      const disc = await tmdbDiscover({
-        type: seed.type,
-        genreId: detail.genres[0].id,
-        sortBy: "vote_average.desc",
-        minRating: 7,
-      });
-      return {
-        text: `${detail.genres[0].name} türünde senin zevkine yakın yüksek puanlı öneriler:`,
-        items: excludeDone(disc, tracked).slice(0, 12),
-      };
-    }
-  } catch {
-    // Seed detayı alınamazsa trendlere düş
-  }
-
-  const fallback = await tmdbTrending(seed.type);
+  const popular = await tmdbTrending("all");
   return {
-    text: "Takip listene göre öne çıkan öneriler:",
-    items: excludeDone(fallback, tracked).slice(0, 12),
+    text: "Bu haftanın popüler film ve dizilerinden seçtim.",
+    items: blendPicks([popular], tracked).map(({ item }) => item),
   };
 }
 
@@ -114,10 +89,12 @@ export async function askRobot(
     return { text: "Ne izlemek istediğini yaz, sana hemen öneriler getireyim.", items: [] };
   }
 
-  const tracked = trackedItems ?? Object.values(getTrackerSnapshot().list);
+  const snapshot = trackedItems ? null : getTrackerSnapshot();
+  const tracked = trackedItems ?? Object.values(snapshot?.list ?? {});
 
   if (/\b(bana ozel|zevkim|listeme gore|benim icin)\b/.test(q)) {
-    return personalizedPick(tracked);
+    const favorites = snapshot?.customLists.find((list) => list.id === FAVORITES_LIST_ID);
+    return personalizedPick(tracked, favorites?.items ?? []);
   }
 
   const wantsSeries = /\bdizi(ler|leri|si)?\b/.test(q);

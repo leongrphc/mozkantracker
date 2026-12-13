@@ -172,6 +172,7 @@ export function tvmCard(s: TvmShow) {
     id: s.id,
     type: "tvm" as const,
     title: s.name,
+    genres: s.genres.map(genreTr),
     year: s.premiered?.slice(0, 4) ?? "",
     poster: tvmImg(s.image),
     rating: s.rating.average ?? undefined,

@@ -94,6 +94,7 @@ import {
   type TmdbCard,
   type TmdbMediaType,
 } from "./lib/tmdb";
+import { blendPicks, recommendationSeeds } from "../../shared/recommendations";
 import { FAVORITES_LIST_ID, itemKey, useTracker } from "./lib/tracker";
 import {
   checkForAppUpdate,
@@ -146,7 +147,7 @@ export function App() {
   }, [profile.id]);
 
   const [trending, setTrending] = useState<TmdbCard[]>([]);
-  const [forYou, setForYou] = useState<TmdbCard[]>([]);
+  const [suggestions, setSuggestions] = useState<TmdbCard[][]>([]);
   const [popularTv, setPopularTv] = useState<TmdbCard[]>([]);
   const [popularMovies, setPopularMovies] = useState<TmdbCard[]>([]);
   const [headerSolid, setHeaderSolid] = useState(false);
@@ -266,23 +267,22 @@ export function App() {
 
   // "Sana Özel Öneriler" — 8+ puanlı veya favori içeriklerden TMDB önerilerini harmanla
   const favIds = tracker.customLists.find((l) => l.id === FAVORITES_LIST_ID)?.items ?? [];
-  const recSeeds = Object.values(tracker.list)
-    .filter((i) => (i.userRating ?? 0) >= 8 || favIds.includes(itemKey(i.type, i.id)))
-    .sort((a, b) => (b.userRating ?? 0) - (a.userRating ?? 0) || b.updatedAt - a.updatedAt)
-    .slice(0, 3);
+  const tracked = Object.values(tracker.list);
+  const recSeeds = recommendationSeeds(tracked, favIds);
+  const forYou = blendPicks(suggestions, tracked).map(({ item }) => item);
   const recSeedKey = recSeeds.map((s) => `${s.type}:${s.id}`).join(",");
 
   useEffect(() => {
     if (!recSeedKey || !hasTmdbKey()) {
-      setForYou([]);
+      setSuggestions([]);
       return;
     }
-    const cacheKey = `mozkantracker.foryou.${profile.id}.${recSeedKey}`;
-    setForYou([]);
+    const cacheKey = `mozkantracker.foryou.v2.${profile.id}.${recSeedKey}`;
+    setSuggestions([]);
     try {
       const cached = sessionStorage.getItem(cacheKey);
       if (cached) {
-        setForYou(JSON.parse(cached) as TmdbCard[]);
+        setSuggestions(JSON.parse(cached) as TmdbCard[][]);
         return;
       }
     } catch {
@@ -295,23 +295,10 @@ export function App() {
     });
     void Promise.allSettled(seeds.map((s) => tmdbRecommendations(s.type, s.id))).then((results) => {
       if (!alive) return;
-      const trackedSet = new Set(Object.keys(trackedListRef.current));
-      const seen = new Set<string>();
-      const out: TmdbCard[] = [];
-      for (const r of results) {
-        if (r.status !== "fulfilled") continue;
-        for (const card of r.value) {
-          const k = itemKey(card.type, card.id);
-          if (trackedSet.has(k) || seen.has(k)) continue;
-          seen.add(k);
-          out.push(card);
-          if (out.length >= 12) break;
-        }
-        if (out.length >= 12) break;
-      }
-      setForYou(out);
+      const out = results.map((result) => result.status === "fulfilled" ? result.value : []);
+      setSuggestions(out);
       try {
-        sessionStorage.setItem(cacheKey, JSON.stringify(out));
+        if (results.every((r) => r.status === "fulfilled")) sessionStorage.setItem(cacheKey, JSON.stringify(out));
       } catch {
         // yoksay
       }

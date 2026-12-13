@@ -15,8 +15,8 @@ export interface Schedule {
   next_episode_to_air?: EpisodeNumber | null;
 }
 
-export function todayInTurkey() {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Istanbul" }).format(new Date());
+export function todayInTurkey(now = new Date()) {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Istanbul" }).format(now);
 }
 
 /** TMDB season totals also include announced episodes. Bound them by the actual broadcast. */

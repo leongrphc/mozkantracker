@@ -1,3 +1,4 @@
+import { rankSimilar } from "../../../shared/recommendations";
 import { getTitleLang, getUiLang } from "./i18n";
 import { desktopApi, isTauriRuntime } from "./tauri-api";
 import type { Schedule } from "../../../shared/episodes";
@@ -192,6 +193,7 @@ interface RawMedia {
   release_date?: string;
   first_air_date?: string;
   vote_average?: number;
+  vote_count?: number;
   overview?: string;
   genre_ids?: number[];
 }
@@ -325,7 +327,7 @@ export async function tmdbDetail(type: TmdbMediaType, id: number): Promise<TmdbD
     seasons: (data.seasons ?? []).filter((s: TmdbSeasonSummary) => s.season_number > 0),
     numberOfEpisodes: data.number_of_episodes,
     nextEpisodeToAir: data.next_episode_to_air ?? null,
-    similar: ((data.recommendations?.results ?? []) as RawMedia[])
+    similar: rankSimilar<RawMedia>(type, id, data.genres ?? [], data.recommendations?.results ?? [])
       .slice(0, 12)
       .map((r) => mapCard(r, type)),
   };
@@ -346,8 +348,12 @@ export async function tmdbRecommendations(
   type: TmdbMediaType,
   id: number,
 ): Promise<TmdbCard[]> {
-  const data = await tmdbFetch<{ results: RawMedia[] }>(`/${type}/${id}/recommendations`);
-  return (data.results ?? []).map((r) => mapCard(r, type));
+  const data = await tmdbFetch<{
+    genres?: { id: number }[];
+    recommendations?: { results: RawMedia[] };
+  }>(`/${type}/${id}`, { append_to_response: "recommendations" });
+  return rankSimilar(type, id, data.genres ?? [], data.recommendations?.results ?? [])
+    .map((r) => mapCard(r, type));
 }
 
 export async function tmdbPerson(personId: number): Promise<TmdbPersonDetail> {

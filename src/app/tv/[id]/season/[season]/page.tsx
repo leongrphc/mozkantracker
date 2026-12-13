@@ -56,6 +56,7 @@ async function Season({ params }: { params: Params }) {
     totalEpisodes: t.seasons
       .filter((x) => x.season_number > 0)
       .reduce((n, x) => n + x.episode_count, 0),
+    genres: t.genres.map((genre) => genre.name),
     runtime: t.episode_run_time[0] ?? undefined,
   };
 
