@@ -205,8 +205,73 @@ export function setStatus(card: Card, status: Status) {
 export function removeItem(type: MediaKind, id: number) {
   const s = read();
   const list = { ...s.list };
-  delete list[itemKey(type, id)];
-  write({ ...s, list });
+  const key = itemKey(type, id);
+  delete list[key];
+  const customLists = s.customLists?.map((group) => ({
+    ...group, items: group.items.filter((item) => item !== key),
+  }));
+  write({ ...s, list, customLists });
+}
+
+export const FAVORITES = "favorites";
+const favorites: CustomList = { id: FAVORITES, name: "Favorilerim", items: [], createdAt: 0 };
+
+export function collections(state: TrackerState) {
+  const groups = state.customLists ?? [];
+  return [groups.find((group) => group.id === FAVORITES) ?? favorites,
+    ...groups.filter((group) => group.id !== FAVORITES)];
+}
+
+function withCard(state: TrackerState, card: Card) {
+  const key = itemKey(card.type, card.id);
+  if (state.list[key]) return state.list;
+  const now = Date.now();
+  const entry: ListItem = { ...card, status: "plan", addedAt: now, updatedAt: now };
+  return { ...state.list, [key]: entry };
+}
+
+export function toggleCollection(id: string, card: Card) {
+  const s = read();
+  const key = itemKey(card.type, card.id);
+  const groups = collections(s);
+  if (!groups.some((group) => group.id === id)) return false;
+  const customLists = groups.map((group) => {
+    if (group.id !== id) return group;
+    const items = group.items.includes(key)
+      ? group.items.filter((item) => item !== key) : [key, ...group.items];
+    return { ...group, items };
+  });
+  return write({ ...s, list: withCard(s, card), customLists });
+}
+
+export function saveCollection(raw: string, id?: string, card?: Card) {
+  const s = read();
+  const name = raw.trim().normalize("NFC");
+  const groups = collections(s);
+  if (!name || name.length > 60) throw new Error("Liste adına 1 ile 60 arasında karakter yaz.");
+  if (groups.some((group) => group.id !== id && group.name.localeCompare(name, "tr", { sensitivity: "accent" }) === 0)) {
+    throw new Error("Bu adı taşıyan bir listen var.");
+  }
+  if (id && (id === FAVORITES || !groups.some((group) => group.id === id))) {
+    throw new Error("Bu listenin adı değiştirilemiyor.");
+  }
+  const listId = id ?? `list_${crypto.randomUUID()}`;
+  const customLists = id
+    ? groups.map((group) => group.id === id ? { ...group, name } : group)
+    : [...groups, {
+        id: listId, name, createdAt: Date.now(),
+        items: card ? [itemKey(card.type, card.id)] : [],
+      }];
+  if (!write({ ...s, list: card && !id ? withCard(s, card) : s.list, customLists })) {
+    throw new Error("Liste kaydedilemedi. Tarayıcı depolamasını kontrol et.");
+  }
+  return listId;
+}
+
+export function deleteCollection(id: string) {
+  if (id === FAVORITES) return false;
+  const s = read();
+  return write({ ...s, customLists: collections(s).filter((group) => group.id !== id) });
 }
 
 export function setEpisodes(card: Card, keys: string[], watched: boolean) {

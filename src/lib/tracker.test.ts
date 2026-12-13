@@ -38,6 +38,23 @@ describe("list backups", () => {
   const base = { list: { "tv:1": show }, watched: { "tv:1": ["s1e1"] } };
   afterEach(() => vi.unstubAllGlobals());
 
+  it("keeps memberships through export and removes references when a title is removed", async () => {
+    vi.resetModules();
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: vi.fn() });
+    const { exportData, removeItem, saveCollection, toggleCollection, FAVORITES } = await import("./tracker");
+    const card = { id: 4, type: "tvm" as const, title: "Dizi", poster: null };
+    toggleCollection(FAVORITES, card);
+    const group = saveCollection("Hafta sonu", undefined, card);
+    const saved = parseBackup(exportData());
+    expect(saved.list["tvm:4"].status).toBe("plan");
+    expect(saved.customLists?.map((list) => list.items)).toEqual([["tvm:4"], ["tvm:4"]]);
+    expect(() => saveCollection(" HAFTA SONU ")).toThrow();
+    expect(() => saveCollection("Yeni", FAVORITES)).toThrow();
+    saveCollection("Yeni", group);
+    removeItem("tvm", 4);
+    expect(parseBackup(exportData()).customLists?.map((list) => list.items)).toEqual([[], []]);
+  });
+
   it("moves a plan to watching while retaining the original add date", async () => {
     vi.resetModules();
     const { exportData, setEpisodes } = await import("./tracker");
