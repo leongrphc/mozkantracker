@@ -47,7 +47,7 @@ export function ProfileMenu() {
           {active.name.slice(0, 1).toUpperCase()}
         </span>
         <ChevronDown
-          className={`h-4 w-4 text-fg/70 transition group-hover:text-fg ${open ? "rotate-180" : ""}`}
+          className={`h-4 w-4 text-fg/70 transition group-hover:text-fg max-sm:hidden ${open ? "rotate-180" : ""}`}
         />
       </button>
 
@@ -55,7 +55,7 @@ export function ProfileMenu() {
         <div
           role="menu"
           aria-label="Profiller"
-          className="absolute right-0 top-full mt-3 w-56 border border-white/10 bg-black/95 py-2 shadow-2xl"
+          className="absolute right-0 top-full z-50 mt-3 w-56 border border-white/10 bg-black/95 py-2 shadow-2xl"
         >
           {profiles.map((p) => {
             const isActive = p.id === active.id;

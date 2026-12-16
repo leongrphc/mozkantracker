@@ -2,6 +2,8 @@
 
 /* Arayüz tasarımı: <html data-design="cinema|classic"> (bkz. lib/theme.ts) */
 @custom-variant classic (&:where(html[data-design="classic"], html[data-design="classic"] *));
+/* iPhone / iPad: <html data-platform="ios"> (bkz. main.tsx) */
+@custom-variant ios (&:where(html[data-platform="ios"], html[data-platform="ios"] *));
 
 /* Varsayılan "Sinema" teması: #141414 zemin, kırmızı vurgu */
 :root {
@@ -175,4 +177,40 @@ html[data-design="classic"] .px-gutter {
    olarak sağ kenara yaslanır */
 html[data-tauri] .tauri-inset {
   padding-right: 0;
+}
+
+/* iOS: sayfa yana kaymasın, kenarlardan zıplamasın; çentik ve ana ekran
+   çubuğu için güvenli alan boşlukları (index.html → viewport-fit=cover) */
+html[data-platform="ios"],
+html[data-platform="ios"] body {
+  overflow-x: clip;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+html[data-platform="ios"] #root {
+  overflow-x: clip;
+  max-width: 100vw;
+}
+html[data-platform="ios"] body {
+  padding-bottom: env(safe-area-inset-bottom);
+  -webkit-touch-callout: none;
+}
+html[data-platform="ios"] .tauri-inset {
+  height: auto;
+  min-height: 4rem;
+  padding-top: max(env(safe-area-inset-top), 0.5rem);
+  padding-left: max(env(safe-area-inset-left), var(--gutter));
+  padding-right: max(env(safe-area-inset-right), var(--gutter));
+}
+/* Oynatıcı tam ekran: kontroller çentiğin ve ana ekran çubuğunun altına girmesin */
+html[data-platform="ios"] .player-safe-top {
+  padding-top: max(env(safe-area-inset-top), 0.5rem);
+  padding-left: max(env(safe-area-inset-left), 0.75rem);
+  padding-right: max(env(safe-area-inset-right), 0.75rem);
+}
+html[data-platform="ios"] .player-safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.75rem);
+  padding-left: max(env(safe-area-inset-left), 0.75rem);
+  padding-right: max(env(safe-area-inset-right), 0.75rem);
 }

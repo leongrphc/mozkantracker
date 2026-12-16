@@ -73,6 +73,7 @@ import {
 } from "@/lib/player-prefs";
 import {
   desktopApi,
+  isIOS,
   isTauriRuntime,
   playableSources,
   type ScraperMediaItem,
@@ -183,6 +184,10 @@ export function HlsPlayerModal({
   const [fullscreen, setFullscreen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
+  // Dokunmatikte videoya dokunmak kontrolleri açar/kapatır; parmak indiğindeki durum.
+  const controlsVisibleRef = useRef(true);
+  controlsVisibleRef.current = controlsVisible;
+  const touchSawControlsRef = useRef<boolean | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [castOpen, setCastOpen] = useState(false);
   const [osd, setOsd] = useState<string | null>(null);
@@ -946,6 +951,8 @@ export function HlsPlayerModal({
   }, [pokeControls, flashOsd]);
 
   const toggleFullscreen = useCallback(() => {
+    // iOS uygulaması zaten tam ekran; pencere API'si orada yok.
+    if (isIOS()) return;
     if (isTauriRuntime()) {
       const win = getCurrentWindow();
       void win.isFullscreen().then((isFs) => {
@@ -1400,6 +1407,9 @@ export function HlsPlayerModal({
     <div
       ref={containerRef}
       onMouseMove={pokeControls}
+      onPointerDown={(e) => {
+        if (e.pointerType === "touch") touchSawControlsRef.current = controlsVisibleRef.current;
+      }}
       onDragOver={(e) => {
         e.preventDefault();
         setDragOver(true);
@@ -1417,14 +1427,14 @@ export function HlsPlayerModal({
     >
       {/* Üst çubuk */}
       <div
-        className={`absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-3 bg-gradient-to-b from-black/90 via-black/60 to-transparent px-5 py-4 transition-opacity duration-200 ${
+        className={`absolute inset-x-0 top-0 z-20 player-safe-top flex flex-wrap items-center justify-between gap-3 bg-gradient-to-b from-black/90 via-black/60 to-transparent px-5 py-4 transition-opacity max-sm:gap-2 max-sm:px-3 max-sm:py-2 duration-200 ${
           controlsVisible || Boolean(status) || Boolean(error)
             ? "opacity-100"
             : "pointer-events-none opacity-0"
         }`}
       >
         <div className="min-w-0">
-          <h2 className="truncate font-display text-2xl text-fg">
+          <h2 className="truncate font-display text-2xl text-fg max-sm:text-base">
             {request.title}
             {request.season && request.episode ? (
               <span className="ml-2 font-sans text-sm font-semibold text-accent">
@@ -1453,7 +1463,7 @@ export function HlsPlayerModal({
                 autoFailCountRef.current = 0;
                 void loadForMatch(matches[idx], false, idx);
               }}
-              className="max-w-[180px] rounded-lg border border-line bg-surface/90 px-2.5 py-1.5 text-xs text-fg backdrop-blur"
+              className="max-w-[180px] rounded-lg border max-sm:max-w-[38vw] border-line bg-surface/90 px-2.5 py-1.5 text-xs text-fg backdrop-blur"
               title="Eşleşen siteyi değiştir"
             >
               {matches.map((m, i) => (
@@ -1468,7 +1478,7 @@ export function HlsPlayerModal({
             <select
               value={activeIdx}
               onChange={(e) => setActiveIdx(Number(e.target.value))}
-              className="max-w-[200px] rounded-lg border border-line bg-surface/90 px-2.5 py-1.5 text-xs text-fg backdrop-blur"
+              className="max-w-[200px] rounded-lg border max-sm:max-w-[38vw] border-line bg-surface/90 px-2.5 py-1.5 text-xs text-fg backdrop-blur"
               title="Akış kaynağı seç"
             >
               {sources.map((s, idx) => (
@@ -1490,7 +1500,7 @@ export function HlsPlayerModal({
             </button>
           )}
 
-          {isTauriRuntime() && (
+          {isTauriRuntime() && !isIOS() && (
             <button
               type="button"
               onClick={togglePin}
@@ -1580,7 +1590,21 @@ export function HlsPlayerModal({
           ref={videoRef}
           playsInline
           crossOrigin="anonymous"
-          onClick={togglePlay}
+          onClick={() => {
+            const sawControls = touchSawControlsRef.current;
+            touchSawControlsRef.current = null;
+            if (sawControls === null) {
+              togglePlay();
+              return;
+            }
+            // Dokunma: kontroller kapalıysa aç, açıksa gizle (oynat/duraklat düğmeden)
+            if (sawControls && videoRef.current && !videoRef.current.paused) {
+              if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current);
+              setControlsVisible(false);
+            } else {
+              pokeControls();
+            }
+          }}
           onDoubleClick={toggleFullscreen}
           onPlay={() => {
             setPlaying(true);
@@ -1634,7 +1658,7 @@ export function HlsPlayerModal({
               if (videoRef.current) videoRef.current.currentTime = activeSkipSegment.end;
               flashOsd(activeSkipSegment.kind === "recap" ? "Özet Atlandı" : "Jenerik Atlandı");
             }}
-            className="absolute bottom-24 right-6 z-30 inline-flex items-center gap-1.5 rounded-md border border-accent/60 bg-surface/95 px-4 py-2.5 text-xs font-semibold text-accent shadow-2xl backdrop-blur transition hover:bg-accent hover:text-accent-ink"
+            className="absolute bottom-24 right-6 z-30 max-sm:bottom-36 max-sm:right-3 inline-flex items-center gap-1.5 rounded-md border border-accent/60 bg-surface/95 px-4 py-2.5 text-xs font-semibold text-accent shadow-2xl backdrop-blur transition hover:bg-accent hover:text-accent-ink"
           >
             <SkipForward className="h-4 w-4" />
             {activeSkipSegment.kind === "recap" ? "Özeti Atla" : "Jeneriği Atla"}
@@ -1643,7 +1667,7 @@ export function HlsPlayerModal({
 
         {/* Sıradaki Bölüm (Auto-Next) */}
         {showNextBanner && nextEp && (
-          <div className="absolute bottom-24 right-6 z-30 flex items-center gap-3 rounded-md border border-accent/40 bg-surface/95 p-4 shadow-2xl backdrop-blur">
+          <div className="absolute bottom-24 right-6 z-30 max-sm:bottom-36 max-sm:right-3 flex items-center gap-3 rounded-md border border-accent/40 bg-surface/95 p-4 shadow-2xl backdrop-blur">
             <div>
               <p className="text-[11px] uppercase tracking-wider text-accent">
                 {autoNextSec !== null ? `${autoNextSec} sn sonra sıradaki bölüm` : "Sıradaki Bölüm"}
@@ -1739,7 +1763,7 @@ export function HlsPlayerModal({
             onNightModeChange={handleNightModeChange}
             videoFit={videoFit}
             onVideoFitChange={handleVideoFitChange}
-            canOpenExternal={isTauriRuntime() && Boolean(activeSource)}
+            canOpenExternal={isTauriRuntime() && !isIOS() && Boolean(activeSource)}
             onOpenExternalPlayer={handleOpenExternalPlayer}
           />
         )}
@@ -1748,7 +1772,7 @@ export function HlsPlayerModal({
       {/* Alt özel sinematik kontrol çubuğu */}
       {!status && !error && (
         <div
-          className={`absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-5 pb-4 pt-10 transition-opacity duration-200 ${
+          className={`player-safe-bottom absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-5 pb-4 pt-10 transition-opacity max-sm:px-3 max-sm:pb-3 duration-200 ${
             controlsVisible || settingsOpen ? "opacity-100" : "pointer-events-none opacity-0"
           }`}
         >
@@ -1780,8 +1804,8 @@ export function HlsPlayerModal({
             />
           </div>
 
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <div className="flex items-center gap-2 max-sm:gap-1">
               <button
                 type="button"
                 onClick={togglePlay}
@@ -1852,7 +1876,7 @@ export function HlsPlayerModal({
                       videoRef.current.muted = val === 0;
                     }
                   }}
-                  className="w-20 accent-[var(--accent)]"
+                  className="w-20 accent-[var(--accent)] ios:hidden"
                 />
               </div>
 
@@ -1861,7 +1885,7 @@ export function HlsPlayerModal({
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2 max-sm:gap-1">
               {nextEp && onSwitchRequest && (
                 <button
                   type="button"
@@ -1958,7 +1982,7 @@ export function HlsPlayerModal({
               <button
                 type="button"
                 onClick={toggleFullscreen}
-                className="rounded-lg p-2 text-fg/90 hover:bg-white/10"
+                className="rounded-lg p-2 text-fg/90 hover:bg-white/10 ios:hidden"
                 title="Tam ekran (F)"
               >
                 {fullscreen ? (

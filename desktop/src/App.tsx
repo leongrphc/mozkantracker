@@ -1100,7 +1100,7 @@ export function App() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header data-tauri-drag-region className="tauri-inset sticky top-0 z-20 flex items-center gap-4 border-b border-line bg-bg/85 px-6 py-3 backdrop-blur">
+        <header data-tauri-drag-region className="tauri-inset sticky top-0 z-20 flex items-center gap-4 border-b border-line bg-bg/85 px-6 py-3 backdrop-blur max-sm:flex-wrap max-sm:gap-2 max-sm:px-4">
           <ClassicSearchBar
             key={profile.id}
             value={searchQuery}
@@ -1155,7 +1155,7 @@ export function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header
           data-tauri-drag-region
-          className={`tauri-inset sticky top-0 z-30 flex h-16 items-center gap-6 px-gutter transition-colors duration-500 lg:gap-8 ${
+          className={`tauri-inset sticky top-0 z-30 flex h-16 items-center gap-6 px-gutter transition-colors duration-500 max-sm:h-auto max-sm:flex-wrap max-sm:gap-x-2.5 max-sm:gap-y-2 max-sm:py-2 lg:gap-8 ${
             headerSolid || !onHome
               ? "bg-bg shadow-[0_1px_0_rgba(255,255,255,0.04)]"
               : "bg-gradient-to-b from-black/80 via-black/40 to-transparent"
@@ -1164,12 +1164,12 @@ export function App() {
           <button
             type="button"
             onClick={() => goTab("home")}
-            className="shrink-0 text-2xl font-black uppercase leading-none tracking-tight text-accent"
+            className="shrink-0 text-2xl font-black uppercase leading-none tracking-tight text-accent max-sm:text-base"
           >
             mozkan<span className="font-semibold text-fg/90">tracker</span>
           </button>
 
-          <nav aria-label="Ana menü" className="flex items-center text-sm">
+          <nav aria-label="Ana menü" className="flex min-w-0 items-center text-sm max-sm:mr-auto">
             <ul className="hidden items-center gap-4 whitespace-nowrap min-[1440px]:flex 2xl:gap-5">
               {navItems.map(({ id, label }) => {
                 const active = activeTab === id;
@@ -1192,14 +1192,14 @@ export function App() {
               })}
             </ul>
 
-            <div className="relative min-[1440px]:hidden">
+            <div className="relative min-w-0 min-[1440px]:hidden">
               <button
                 type="button"
                 onClick={() => setBrowseOpen((o) => !o)}
                 aria-expanded={browseOpen}
-                className="inline-flex items-center gap-1 font-semibold text-fg"
+                className="inline-flex min-w-0 items-center gap-1 font-semibold text-fg max-sm:max-w-[7.5rem]"
               >
-                {activeLabel}
+                <span className="truncate">{activeLabel}</span>
                 <ChevronDown className={`h-4 w-4 transition-transform ${browseOpen ? "rotate-180" : ""}`} />
               </button>
               {browseOpen && (
@@ -1223,7 +1223,7 @@ export function App() {
             </div>
           </nav>
 
-          <div className="ml-auto flex min-w-0 items-center gap-4">
+          <div className="ml-auto flex min-w-0 items-center gap-4 max-sm:contents">
             <SearchBar
               key={profile.id}
               value={searchQuery}
@@ -1254,7 +1254,7 @@ export function App() {
             <button
               type="button"
               onClick={() => goTab("downloads")}
-              className={`transition hover:text-fg ${activeTab === "downloads" ? "text-fg" : "text-fg/85"}`}
+              className={`transition hover:text-fg max-sm:hidden ${activeTab === "downloads" ? "text-fg" : "text-fg/85"}`}
               title={t.navDownloads}
               aria-label={t.navDownloads}
             >
