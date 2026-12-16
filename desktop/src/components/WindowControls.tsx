@@ -1,7 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Minus, Square, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { isTauriRuntime } from "@/lib/tauri-api";
+import { isIOS, isTauriRuntime } from "@/lib/tauri-api";
 
 /**
  * Yerel başlık çubuğu kapalıyken (tauri.conf.json → decorations: false)
@@ -13,7 +13,7 @@ export function WindowControls({ className = "" }: { className?: string }) {
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
-    if (!isTauriRuntime()) return;
+    if (!isTauriRuntime() || isIOS()) return;
     const win = getCurrentWindow();
     let unlisten: (() => void) | undefined;
     const sync = () => {
@@ -26,7 +26,8 @@ export function WindowControls({ className = "" }: { className?: string }) {
     return () => unlisten?.();
   }, []);
 
-  if (!isTauriRuntime()) return null;
+  // iOS'ta pencere yok: küçült / büyüt / kapat anlamsız.
+  if (!isTauriRuntime() || isIOS()) return null;
 
   const win = getCurrentWindow();
   const btn =

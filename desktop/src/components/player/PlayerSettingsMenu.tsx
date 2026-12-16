@@ -122,7 +122,7 @@ export function PlayerSettingsMenu({
   };
 
   return (
-    <div className="absolute bottom-20 right-5 z-30 max-h-[76vh] w-80 space-y-3 overflow-y-auto rounded-md border border-line bg-surface/95 p-4 text-xs shadow-2xl backdrop-blur">
+    <div data-player-settings className="absolute bottom-20 right-5 z-30 max-h-[76vh] w-80 max-sm:inset-x-3 max-sm:bottom-32 max-sm:max-h-[55vh] max-sm:w-auto [@media(max-height:500px)]:bottom-16 [@media(max-height:500px)]:max-h-[calc(100dvh-8.5rem)] space-y-3 overflow-y-auto rounded-md border border-line bg-surface/95 p-4 text-xs shadow-2xl backdrop-blur">
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
           Ses / Altyazı Önceliği

@@ -116,7 +116,7 @@ export function SearchBar({
   };
 
   return (
-    <div ref={wrapRef} className="relative w-52 min-w-28 shrink 2xl:w-72">
+    <div ref={wrapRef} className="relative w-52 min-w-28 shrink max-sm:order-last max-sm:w-full max-sm:basis-full 2xl:w-72">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -160,7 +160,7 @@ export function SearchBar({
       </form>
 
       {dropdownVisible && (
-        <div className="absolute right-0 top-full z-40 mt-2 w-[22rem] overflow-hidden rounded border border-line bg-black/95 shadow-2xl">
+        <div className="absolute right-0 top-full z-40 mt-2 w-[22rem] overflow-hidden max-sm:left-0 max-sm:w-auto rounded border border-line bg-black/95 shadow-2xl">
           {showingRecents ? (
             <div className="p-2">
               <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
