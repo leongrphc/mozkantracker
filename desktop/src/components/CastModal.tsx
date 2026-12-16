@@ -171,14 +171,15 @@ export function CastModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-md border border-line bg-bg p-5 shadow-2xl">
+    <div data-sheet className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+      <div data-sheet-panel className="w-full max-w-md rounded-md border border-line bg-bg p-5 shadow-2xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Cast className="h-5 w-5 text-accent" />
             <h3 className="font-display text-2xl text-fg">TV / Chromecast’e Yansıt</h3>
           </div>
           <button
+            data-sheet-close
             type="button"
             onClick={onClose}
             className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-fg"

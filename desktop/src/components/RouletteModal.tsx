@@ -79,11 +79,11 @@ export function RouletteModal({ onClose, onSelectMedia, onPlay }: RouletteModalP
   const shown = winner ?? preview;
 
   return (
-    <div
+    <div data-sheet
       onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
     >
-      <div
+      <div data-sheet-panel
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-xl rounded-md border border-line bg-bg p-6 shadow-2xl"
       >
@@ -97,6 +97,7 @@ export function RouletteModal({ onClose, onSelectMedia, onPlay }: RouletteModalP
             </p>
           </div>
           <button
+            data-sheet-close
             type="button"
             onClick={onClose}
             className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-fg"

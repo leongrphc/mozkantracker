@@ -771,6 +771,8 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(panic_key::plugin());
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(tauri_plugin_haptics::init());
 
     builder
         .manage(PanicShortcut::default())

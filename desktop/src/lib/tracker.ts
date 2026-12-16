@@ -8,6 +8,7 @@ import {
 } from "../../../shared/backup";
 export type { CustomList, PlaybackProgress } from "../../../shared/backup";
 import { useSyncExternalStore } from "react";
+import { hapticImpact, hapticNotify } from "./ios";
 import { activeProfileId, scopedKey } from "./profiles";
 import type { TmdbMediaType } from "./tmdb";
 
@@ -152,6 +153,7 @@ export function setItemStatus(
   item: Omit<TrackedItem, "status" | "addedAt" | "updatedAt">,
   status: WatchStatus,
 ) {
+  hapticNotify("success");
   const cur = read();
   const k = itemKey(item.type, item.id);
   const prev = cur.list[k];
@@ -172,6 +174,7 @@ export function setItemStatus(
 }
 
 export function removeTrackedItem(type: TmdbMediaType, id: number) {
+  hapticImpact("medium");
   const cur = read();
   const k = itemKey(type, id);
   const nextList = { ...cur.list };
@@ -204,6 +207,7 @@ export function toggleEpisodeWatched(
   episode: number,
   forceWatched?: boolean,
 ) {
+  hapticImpact("light");
   const cur = read();
   const k = itemKey(item.type, item.id);
   const ek = epKey(season, episode);
@@ -246,6 +250,7 @@ export function setSeasonWatched(
   episodeNumbers: number[],
   watched: boolean,
 ) {
+  hapticImpact("medium");
   if (!episodeNumbers.length) return;
   const cur = read();
   const k = itemKey(item.type, item.id);
@@ -388,6 +393,7 @@ export function toggleInCustomList(
   listId: string,
   item: Omit<TrackedItem, "status" | "addedAt" | "updatedAt">,
 ) {
+  hapticImpact("light");
   const cur = read();
   const k = itemKey(item.type, item.id);
   const now = Date.now();
