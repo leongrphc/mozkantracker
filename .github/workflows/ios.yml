@@ -1,0 +1,98 @@
+name: iOS IPA (unsigned)
+
+# Apple Developer hesabı gerektirmez: imzasız bir IPA üretir.
+# Telefona kurmak için Sideloadly / AltStore ile ücretsiz Apple ID ile imzalayın.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "IPA'yı GitHub Release'e de yükle (ios-v<sürüm>-<build> etiketiyle)"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+          key: ios
+
+      - name: Install XcodeGen
+        run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      - name: Install desktop dependencies
+        run: npm ci
+
+      - name: Typecheck & test frontend
+        run: |
+          npm run typecheck
+          npm test
+
+      # gen/apple repoda yok (Mac olmadan üretilemiyor), her build'de CI'da oluşturulur.
+      - name: Initialize iOS project
+        run: |
+          if [ ! -d src-tauri/gen/apple ]; then
+            npx tauri ios init --ci
+          fi
+
+      - name: Build unsigned IPA
+        run: npx tauri ios build --no-sign --ci --build-number ${{ github.run_number }}
+
+      - name: Locate IPA
+        id: ipa
+        run: |
+          IPA=$(find src-tauri/gen/apple/build -name "*.ipa" -print -quit)
+          if [ -z "$IPA" ]; then
+            echo "::error::IPA bulunamadı"; find src-tauri/gen/apple/build -maxdepth 4; exit 1
+          fi
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          NAME="mozkantracker-ios-${VERSION}-${{ github.run_number }}.ipa"
+          cp "$IPA" "$RUNNER_TEMP/$NAME"
+          echo "path=$RUNNER_TEMP/$NAME" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "tag=ios-v${VERSION}-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          ls -lh "$RUNNER_TEMP/$NAME"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.ipa.outputs.name }}
+          path: ${{ steps.ipa.outputs.path }}
+          if-no-files-found: error
+          retention-days: 30
+
+      # Masaüstü updater'ı "latest" release'i okuduğu için prerelease olarak yayınlanır.
+      - name: Publish prerelease
+        if: inputs.publish_release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ steps.ipa.outputs.tag }}" "${{ steps.ipa.outputs.path }}" \
+            --target "${{ github.sha }}" \
+            --title "mozkantracker iOS ${{ steps.ipa.outputs.tag }}" \
+            --notes "İmzasız IPA. Sideloadly veya AltStore ile ücretsiz Apple ID kullanarak kurun." \
+            --prerelease

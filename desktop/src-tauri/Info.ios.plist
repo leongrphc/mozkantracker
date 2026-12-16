@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Yerel HLS proxy'si (http://127.0.0.1:*) ATS'ye takılmasın. -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+  <!-- Chromecast keşfi (mDNS) ve TV sayfası yerel ağ izni ister. -->
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Chromecast cihazlarını bulmak ve TV'ye yayın yapmak için yerel ağ erişimi gerekir.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_googlecast._tcp</string>
+  </array>
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
+</dict>
+</plist>
