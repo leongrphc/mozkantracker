@@ -1203,22 +1203,34 @@ export function App() {
                 <ChevronDown className={`h-4 w-4 transition-transform ${browseOpen ? "rotate-180" : ""}`} />
               </button>
               {browseOpen && (
-                <ul className="absolute left-0 top-full mt-4 w-56 border-t-2 border-fg bg-black/95 py-2 shadow-2xl">
-                  {navItems.map(({ id, label, icon: Icon }) => (
-                    <li key={id}>
-                      <button
-                        type="button"
-                        onClick={() => goTab(id)}
-                        className={`flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/5 ${
-                          activeTab === id ? "font-semibold text-fg" : "text-fg/70"
-                        }`}
-                      >
-                        <Icon className="h-4 w-4" />
-                        {label}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  {/* Telefonda menü ekranın ortasında bir panel; arkası karartılır, dokununca kapanır */}
+                  <button
+                    type="button"
+                    aria-label="Menüyü kapat"
+                    onClick={() => setBrowseOpen(false)}
+                    className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm sm:hidden"
+                  />
+                  <ul className="absolute left-0 top-full z-50 mt-4 w-56 border-t-2 border-fg bg-black/95 py-2 shadow-2xl max-sm:fixed max-sm:left-1/2 max-sm:top-1/2 max-sm:mt-0 max-sm:grid max-sm:w-[min(22rem,calc(100vw-2rem))] max-sm:-translate-x-1/2 max-sm:-translate-y-1/2 max-sm:grid-cols-2 max-sm:gap-2 max-sm:rounded-2xl max-sm:border max-sm:border-white/10 max-sm:bg-surface max-sm:p-3">
+                    {navItems.map(({ id, label, icon: Icon }) => (
+                      <li key={id}>
+                        <button
+                          type="button"
+                          onClick={() => goTab(id)}
+                          aria-current={activeTab === id ? "page" : undefined}
+                          className={`flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/5 max-sm:flex-col max-sm:justify-center max-sm:gap-2 max-sm:rounded-xl max-sm:px-2 max-sm:py-4 max-sm:text-center max-sm:text-sm ${
+                            activeTab === id
+                              ? "font-semibold text-fg max-sm:bg-accent/20 max-sm:ring-1 max-sm:ring-accent/60"
+                              : "text-fg/70 max-sm:bg-white/5"
+                          }`}
+                        >
+                          <Icon className={`h-4 w-4 max-sm:h-6 max-sm:w-6 ${activeTab === id ? "max-sm:text-accent" : ""}`} />
+                          {label}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
               )}
             </div>
           </nav>

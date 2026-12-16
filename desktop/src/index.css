@@ -214,3 +214,36 @@ html[data-platform="ios"] .player-safe-bottom {
   padding-left: max(env(safe-area-inset-left), 0.75rem);
   padding-right: max(env(safe-area-inset-right), 0.75rem);
 }
+/* iPhone "tam ekran": telefon dikeyken oynatıcıyı 90° çevirip ekranı yatay doldur.
+   Telefon gerçekten yan çevrilince (landscape) dönüş kalkar, düzen zaten yataydır. */
+@media (orientation: portrait) {
+  html[data-platform="ios"] .player-rotated {
+    inset: auto;
+    top: 0;
+    left: 0;
+    width: 100dvh;
+    height: 100vw;
+    transform-origin: top left;
+    transform: rotate(90deg) translateY(-100%);
+  }
+  /* Dönmüş görünümde çentik solda, ana ekran çubuğu sağda kalır */
+  html[data-platform="ios"] .player-rotated .player-safe-top,
+  html[data-platform="ios"] .player-rotated .player-safe-bottom {
+    padding-left: max(env(safe-area-inset-top), 0.75rem);
+    padding-right: max(env(safe-area-inset-bottom), 0.75rem);
+  }
+  html[data-platform="ios"] .player-rotated .player-safe-top {
+    padding-top: 0.5rem;
+  }
+  html[data-platform="ios"] .player-rotated .player-safe-bottom {
+    padding-bottom: 0.75rem;
+  }
+  /* Ayarlar paneli dönmüş oynatıcının (yükseklik = ekran genişliği) içine sığsın */
+  html[data-platform="ios"] .player-rotated [data-player-settings] {
+    left: auto;
+    right: max(env(safe-area-inset-bottom), 0.75rem);
+    bottom: 4.5rem;
+    width: 20rem;
+    max-height: calc(100vw - 9rem);
+  }
+}

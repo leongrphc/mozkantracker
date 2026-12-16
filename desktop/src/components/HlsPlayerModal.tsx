@@ -951,8 +951,12 @@ export function HlsPlayerModal({
   }, [pokeControls, flashOsd]);
 
   const toggleFullscreen = useCallback(() => {
-    // iOS uygulaması zaten tam ekran; pencere API'si orada yok.
-    if (isIOS()) return;
+    // iPhone'da öğe tam ekranı yok, yerel oynatıcı da altyazı katmanını kaybeder:
+    // dikey tutulan telefonda oynatıcı CSS ile yatay çevrilir (index.css → .player-rotated).
+    if (isIOS()) {
+      setFullscreen((f) => !f);
+      return;
+    }
     if (isTauriRuntime()) {
       const win = getCurrentWindow();
       void win.isFullscreen().then((isFs) => {
@@ -1423,7 +1427,7 @@ export function HlsPlayerModal({
           void loadExternalSubtitleFile(file);
         }
       }}
-      className="fixed inset-0 z-50 flex flex-col bg-black select-none"
+      className={`fixed inset-0 z-50 flex flex-col bg-black select-none ${isIOS() && fullscreen ? "player-rotated" : ""}`}
     >
       {/* Üst çubuk */}
       <div
@@ -1982,7 +1986,7 @@ export function HlsPlayerModal({
               <button
                 type="button"
                 onClick={toggleFullscreen}
-                className="rounded-lg p-2 text-fg/90 hover:bg-white/10 ios:hidden"
+                className="rounded-lg p-2 text-fg/90 hover:bg-white/10"
                 title="Tam ekran (F)"
               >
                 {fullscreen ? (
