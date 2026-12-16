@@ -4,6 +4,10 @@ name: iOS IPA (unsigned)
 # Telefona kurmak için Sideloadly / AltStore ile ücretsiz Apple ID ile imzalayın.
 
 on:
+  # workflow_dispatch yalnızca dosya default branch'teyken görünür; o zamana kadar
+  # ios-build'e her push bir IPA üretir.
+  push:
+    branches: [ios-build]
   workflow_dispatch:
     inputs:
       publish_release:
