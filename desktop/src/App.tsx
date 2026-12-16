@@ -20,6 +20,7 @@ import { HeroBanner } from "./components/HeroBanner";
 import type { PlayRequest } from "./components/HlsPlayerModal";
 import { MediaCard, RankedCard } from "./components/MediaCard";
 import { MediaRow } from "./components/MediaRow";
+import { IosTabBar } from "./components/IosTabBar";
 import { ProfileMenu } from "./components/ProfileMenu";
 import { WindowControls } from "./components/WindowControls";
 import { ClassicHeroBanner } from "./components/classic/HeroBanner";
@@ -83,9 +84,11 @@ import { useSchedules } from "./lib/use-schedules";
 import { mediaGridClass, useAppDesign, useCardDensity } from "./lib/theme";
 import {
   desktopApi,
+  isIOS,
   isTauriRuntime,
   type ScraperMediaItem,
 } from "./lib/tauri-api";
+import { useEdgeSwipeBack, useSheetDragToDismiss } from "./lib/ios";
 import {
   hasTmdbKey,
   tmdbDiscover,
@@ -453,6 +456,27 @@ export function App() {
   const activeTab = !selected && searchResults === null ? tab : null;
   const activeLabel = navItems.find((n) => n.id === activeTab)?.label ?? t.navHome;
   const onHome = (activeTab === "home" && trending.length > 0) || Boolean(selected);
+
+  // iPhone: soldan kaydırınca detaydan / arama sonuçlarından geri dön; paneller aşağı çekilince kapanır.
+  useSheetDragToDismiss();
+  useEdgeSwipeBack(Boolean(selected) || searchResults !== null, () => {
+    if (selected) goBack();
+    else {
+      setSearchResults(null);
+      setSearchQuery("");
+    }
+  });
+  const iosTabBar = isIOS() ? (
+    <IosTabBar
+      primary={navItems.filter((n) => ["home", "discover", "list", "calendar"].includes(n.id))}
+      more={navItems.filter((n) => !["home", "discover", "list", "calendar"].includes(n.id))}
+      active={activeTab}
+      moreLabel={t.navMore}
+      settingsLabel={t.settingsTitle}
+      onSelect={goTab}
+      onOpenSettings={() => setSettingsOpen(true)}
+    />
+  ) : null;
 
   const cinemaHome = (
             <div className="pb-10">
@@ -893,7 +917,7 @@ export function App() {
   );
 
   const mainArea = (
-        <main key={profile.id} className="flex-1">
+        <main key={profile.id} data-swipe-page className="flex-1 bg-bg">
           <Suspense
             fallback={
               <div className="flex min-h-[50vh] items-center justify-center">
@@ -1018,7 +1042,7 @@ export function App() {
   if (design === "classic") {
     return (
       <div className="flex min-h-screen bg-bg text-fg">
-      <aside data-tauri-drag-region className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-line bg-surface/60 p-4">
+      <aside data-tauri-drag-region className="sticky top-0 flex h-screen w-56 shrink-0 flex-col border-r border-line bg-surface/60 p-4 ios:hidden">
         <button
           type="button"
           onClick={() => {
@@ -1145,6 +1169,7 @@ export function App() {
 
         {mainArea}
         </div>
+        {iosTabBar}
         {modals}
       </div>
     );
@@ -1164,12 +1189,12 @@ export function App() {
           <button
             type="button"
             onClick={() => goTab("home")}
-            className="shrink-0 text-2xl font-black uppercase leading-none tracking-tight text-accent max-sm:text-base"
+            className="shrink-0 text-2xl font-black uppercase leading-none tracking-tight text-accent max-sm:text-base ios:mr-auto"
           >
             mozkan<span className="font-semibold text-fg/90">tracker</span>
           </button>
 
-          <nav aria-label="Ana menü" className="flex min-w-0 items-center text-sm max-sm:mr-auto">
+          <nav aria-label="Ana menü" className="flex min-w-0 items-center text-sm max-sm:mr-auto ios:hidden">
             <ul className="hidden items-center gap-4 whitespace-nowrap min-[1440px]:flex 2xl:gap-5">
               {navItems.map(({ id, label }) => {
                 const active = activeTab === id;
@@ -1313,6 +1338,7 @@ export function App() {
 
         {mainArea}
       </div>
+      {iosTabBar}
       {modals}
     </div>
   );

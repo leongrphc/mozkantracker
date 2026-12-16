@@ -49,6 +49,10 @@ tauri-plugin-updater = "2"
 # Panic key: a system-wide shortcut hides the window even when it has no focus.
 tauri-plugin-global-shortcut = "2"
 
+# iPhone: dokunsal geri bildirim (Taptic Engine).
+[target.'cfg(target_os = "ios")'.dependencies]
+tauri-plugin-haptics = "2"
+
 [profile.release]
 opt-level = 3
 lto = "thin"

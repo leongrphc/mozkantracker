@@ -282,8 +282,8 @@ export function SettingsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-md border border-line bg-bg p-6 shadow-2xl">
+    <div data-sheet className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+      <div data-sheet-panel className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-md border border-line bg-bg p-6 shadow-2xl">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-3xl text-fg">{t.settingsTitle}</h2>
           <div className="flex items-center gap-2">
@@ -297,6 +297,7 @@ export function SettingsModal({
               </button>
             )}
             <button
+              data-sheet-close
               type="button"
               onClick={onClose}
               className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-fg"

@@ -470,11 +470,12 @@ export function LiveTvView({ onPlay }: LiveTvViewProps) {
       )}
 
       {addOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-md border border-line bg-bg p-6 shadow-2xl">
+        <div data-sheet className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div data-sheet-panel className="w-full max-w-md rounded-md border border-line bg-bg p-6 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-2xl text-fg">IPTV Listesi Ekle</h3>
               <button
+                data-sheet-close
                 type="button"
                 onClick={() => setAddOpen(false)}
                 className="rounded-lg p-1 text-muted hover:text-fg"

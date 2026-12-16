@@ -15,6 +15,13 @@
   <array>
     <string>_googlecast._tcp</string>
   </array>
+  <!-- Uygulama koyu: açılış ekranı siyah, durum çubuğu yazıları beyaz. -->
+  <key>UIUserInterfaceStyle</key>
+  <string>Dark</string>
+  <key>UIStatusBarStyle</key>
+  <string>UIStatusBarStyleLightContent</string>
+  <key>UIViewControllerBasedStatusBarAppearance</key>
+  <false/>
   <key>ITSAppUsesNonExemptEncryption</key>
   <false/>
 </dict>

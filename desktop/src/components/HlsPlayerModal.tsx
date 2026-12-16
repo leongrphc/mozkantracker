@@ -1427,6 +1427,7 @@ export function HlsPlayerModal({
           void loadExternalSubtitleFile(file);
         }
       }}
+      data-player-root
       className={`fixed inset-0 z-50 flex flex-col bg-black select-none ${isIOS() && fullscreen ? "player-rotated" : ""}`}
     >
       {/* Üst çubuk */}

@@ -93,8 +93,8 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-md border border-line bg-bg p-6 shadow-2xl">
+    <div data-sheet className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+      <div data-sheet-panel className="w-full max-w-lg rounded-md border border-line bg-bg p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-wider text-accent">
@@ -105,6 +105,7 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
             </h2>
           </div>
           <button
+            data-sheet-close
             type="button"
             onClick={finish}
             className="rounded-lg p-1.5 text-muted hover:bg-surface hover:text-fg"
