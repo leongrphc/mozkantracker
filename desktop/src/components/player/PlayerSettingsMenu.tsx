@@ -54,6 +54,8 @@ interface PlayerSettingsMenuProps {
   onAudioBoostChange: (boost: number) => void;
   nightMode: boolean;
   onNightModeChange: (enabled: boolean) => void;
+  /** iPhone'un kendi HLS oynatıcısında Web Audio yok: yükseltme ve gece modu gizlenir. */
+  audioEffectsAvailable?: boolean;
   videoFit: VideoFitMode;
   onVideoFitChange: (mode: VideoFitMode) => void;
   canOpenExternal: boolean;
@@ -101,6 +103,7 @@ export function PlayerSettingsMenu({
   onAudioBoostChange,
   nightMode,
   onNightModeChange,
+  audioEffectsAvailable = true,
   videoFit,
   onVideoFitChange,
   canOpenExternal,
@@ -486,6 +489,7 @@ export function PlayerSettingsMenu({
         </>
       )}
 
+      {audioEffectsAvailable && (
       <div>
         <div className="flex items-center justify-between">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">
@@ -521,6 +525,7 @@ export function PlayerSettingsMenu({
           ))}
         </div>
       </div>
+      )}
 
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">

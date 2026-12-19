@@ -90,8 +90,19 @@ import {
 } from "@/lib/tracker";
 import { cueAt, cuesToVtt, parseSubtitleText, type SubtitleCue } from "@/lib/vtt";
 import { CastModal } from "./CastModal";
+import {
+  canPlayHlsNatively,
+  embeddedTextTracks,
+  enterNativeFullscreen,
+  nativeAudioTracks,
+  onNativeTracksChange,
+  selectNativeAudioTrack,
+  syncFullscreenTrack,
+} from "./player/native-media";
 import { PlayerSettingsMenu } from "./player/PlayerSettingsMenu";
 import { SubtitleOverlay } from "./player/SubtitleOverlay";
+
+const EMPTY_CUES: SubtitleCue[] = [];
 
 export interface PlayRequest {
   title: string;
@@ -151,6 +162,13 @@ export function HlsPlayerModal({
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
+  /** iPhone'da WebKit'in çalamadığı akışlar: bunlar hls.js ile yeniden denenir. */
+  const nativeFailedRef = useRef(new Set<string>());
+  const [nativeRetry, setNativeRetry] = useState(0);
+  /** Akış WebKit'in kendi HLS oynatıcısıyla mı çalıyor (iPhone)? */
+  const [nativeHls, setNativeHls] = useState(false);
+  /** iPhone'un yerel tam ekranı (webkitEnterFullscreen) açık mı? */
+  const [nativeFullscreen, setNativeFullscreen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const hideTimerRef = useRef<number | null>(null);
   const osdTimerRef = useRef<number | null>(null);
@@ -503,6 +521,18 @@ export function HlsPlayerModal({
 
     const url = activeSource.streamUrl;
     const isHls = activeSource.isHls || url.includes(".m3u8") || url.includes("/hls");
+    // iPhone: önce WebKit'in kendi HLS oynatıcısı (gerçek tam ekran, PiP, kilit
+    // ekranı); çalamazsa aynı kaynak hls.js ile denenir.
+    const preferNative =
+      isIOS() && isHls && canPlayHlsNatively(video) && !nativeFailedRef.current.has(url);
+    const useHlsJs = isHls && Hls.isSupported() && !preferNative;
+    setNativeHls(!useHlsJs && isHls);
+    const retryWithHlsJs = () => {
+      if (!preferNative || !Hls.isSupported()) return false;
+      nativeFailedRef.current.add(url);
+      setNativeRetry((n) => n + 1);
+      return true;
+    };
 
     const applyResume = () => {
       if (request.resumeAt && request.resumeAt > 15 && video.duration > request.resumeAt + 10) {
@@ -535,6 +565,7 @@ export function HlsPlayerModal({
     };
     const watchdog = window.setTimeout(() => {
       if (ready) return;
+      if (retryWithHlsJs()) return;
       if (activeIdx + 1 < sources.length || matchIdxRef.current + 1 < matchesRef.current.length) {
         flashOsd("Kaynak yanıt vermedi, sıradaki deneniyor…");
         handleFatalFailure();
@@ -543,7 +574,12 @@ export function HlsPlayerModal({
 
     video.addEventListener("canplay", clearWatchdog, { once: true });
 
-    if (isHls && Hls.isSupported()) {
+    let stopNativeTracks: (() => void) | null = null;
+    const onNativeError = () => {
+      if (!retryWithHlsJs()) handleFatalFailure();
+    };
+
+    if (useHlsJs) {
       const hls = new Hls({
         maxBufferLength: 60,
         maxMaxBufferLength: 120,
@@ -616,12 +652,46 @@ export function HlsPlayerModal({
         },
         { once: true },
       );
+      video.addEventListener("error", onNativeError, { once: true });
+      if (isHls) {
+        // WebKit HLS içindeki ses ve altyazı izlerini kendisi sunar.
+        let audioPicked = false;
+        const syncNativeTracks = () => {
+          setHlsSubTracks(
+            embeddedTextTracks(video).map((t, idx) => ({
+              file: `hls:${idx}`,
+              label: t.label || t.language || `Gömülü ${idx + 1}`,
+              language: t.language ?? "",
+              default: false,
+            })),
+          );
+          const audio = nativeAudioTracks(video);
+          if (audio.length < 2) return;
+          setAudioTracks(
+            audio.map((t, index) => ({ index, label: t.label || t.language || `Ses ${index + 1}` })),
+          );
+          if (!audioPicked) {
+            audioPicked = true;
+            const idx = pickBestAudioTrackIndex(
+              audio.map((t) => ({ name: t.label, lang: t.language })),
+              mediaMem?.audioPref ?? getAudioPref(),
+              request.originalLanguage,
+            );
+            if (idx >= 0) selectNativeAudioTrack(video, idx);
+          }
+          setActiveAudioTrack(Math.max(0, nativeAudioTracks(video).findIndex((t) => t.enabled)));
+        };
+        stopNativeTracks = onNativeTracksChange(video, syncNativeTracks);
+        video.addEventListener("loadedmetadata", syncNativeTracks, { once: true });
+      }
       void video.play().catch(() => {});
     }
 
     return () => {
       window.clearTimeout(watchdog);
       video.removeEventListener("canplay", clearWatchdog);
+      video.removeEventListener("error", onNativeError);
+      stopNativeTracks?.();
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;
@@ -636,6 +706,7 @@ export function HlsPlayerModal({
     mediaMem?.audioPref,
     loadForMatch,
     flashOsd,
+    nativeRetry,
   ]);
 
   // Kaynak ve gömülü altyazılar güncellendiğinde en uygun altyazıyı seç + gerekirse online yedek çek
@@ -713,9 +784,10 @@ export function HlsPlayerModal({
       const video = videoRef.current;
       if (!video) return;
       const syncTextTracks = () => {
-        const tracks = video.textTracks;
+        // Sayfanın tam ekran izi ve meta veri izleri sayılmaz (native-media.ts).
+        const tracks = embeddedTextTracks(video);
         for (let i = 0; i < tracks.length; i++) {
-          const t = tracks[i];
+          const t = tracks[i]!;
           if (i === hlsIdx) {
             t.mode = "hidden";
             const list: SubtitleCue[] = [];
@@ -759,6 +831,35 @@ export function HlsPlayerModal({
     secondarySubLang !== "off" && secondaryCues.length > 0
       ? cueAt(secondaryCues, currentTime - subOffset)
       : "";
+
+  // iPhone yerel tam ekranı: sayfadaki altyazı katmanı orada görünmez, aynı
+  // satırlar videonun kendi altyazı izine yazılır (yalnızca tam ekranda gösterilir).
+  const fullscreenCues = externalSub || activeSub >= 0 ? activeCues : EMPTY_CUES;
+  const fullscreenTrackKey = useRef("");
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !isIOS()) return;
+    const first = fullscreenCues[0];
+    const last = fullscreenCues[fullscreenCues.length - 1];
+    // Gömülü altyazı her saniye yeniden okunuyor; içerik aynıysa izi baştan kurma.
+    const key = `${fullscreenCues.length}:${first?.start}:${last?.end}:${subOffset}:${nativeFullscreen}`;
+    if (key === fullscreenTrackKey.current) return;
+    fullscreenTrackKey.current = key;
+    syncFullscreenTrack(video, fullscreenCues, subOffset, nativeFullscreen);
+  }, [fullscreenCues, subOffset, nativeFullscreen]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !isIOS()) return;
+    const begin = () => setNativeFullscreen(true);
+    const end = () => setNativeFullscreen(false);
+    video.addEventListener("webkitbeginfullscreen", begin);
+    video.addEventListener("webkitendfullscreen", end);
+    return () => {
+      video.removeEventListener("webkitbeginfullscreen", begin);
+      video.removeEventListener("webkitendfullscreen", end);
+    };
+  }, []);
 
   // İkincil altyazıyı (Çift Altyazı) kaynaktan veya online'dan yükle
   useEffect(() => {
@@ -880,6 +981,8 @@ export function HlsPlayerModal({
     const video = videoRef.current;
     if (!video) return;
     if (!audioNodesRef.current && audioBoost <= 1 && !nightMode) return;
+    // WebKit, kendi oynattığı HLS'in sesini Web Audio'ya vermez: bağlanırsa ses tamamen kesilir.
+    if (nativeHls && !audioNodesRef.current) return;
 
     try {
       if (!audioNodesRef.current) {
@@ -913,7 +1016,7 @@ export function HlsPlayerModal({
     } catch {
       // Ses grafiği oluşturulamazsa standart video sesine devam et
     }
-  }, [audioBoost, nightMode, activeSource]);
+  }, [audioBoost, nightMode, activeSource, nativeHls]);
 
   const flushProgress = useCallback(() => {
     const video = videoRef.current;
@@ -951,9 +1054,12 @@ export function HlsPlayerModal({
   }, [pokeControls, flashOsd]);
 
   const toggleFullscreen = useCallback(() => {
-    // iPhone'da öğe tam ekranı yok, yerel oynatıcı da altyazı katmanını kaybeder:
-    // dikey tutulan telefonda oynatıcı CSS ile yatay çevrilir (index.css → .player-rotated).
+    // iPhone'da öğe tam ekranı yok: videonun kendi tam ekranı açılır (döner, PiP ve
+    // AirPlay sunar; altyazı native-media.ts'teki izle gelir). WebKit reddederse
+    // oynatıcı CSS ile yatay çevrilir (index.css → .player-rotated).
     if (isIOS()) {
+      const video = videoRef.current;
+      if (!fullscreen && video && enterNativeFullscreen(video)) return;
       setFullscreen((f) => !f);
       return;
     }
@@ -968,7 +1074,7 @@ export function HlsPlayerModal({
     }
     if (document.fullscreenElement) void document.exitFullscreen();
     else void containerRef.current?.requestFullscreen();
-  }, []);
+  }, [fullscreen]);
 
   const togglePin = useCallback(() => {
     if (!isTauriRuntime()) return;
@@ -1294,6 +1400,7 @@ export function HlsPlayerModal({
   const handleAudioTrackChange = (trackIdx: number) => {
     setActiveAudioTrack(trackIdx);
     if (hlsRef.current) hlsRef.current.audioTrack = trackIdx;
+    else if (videoRef.current) selectNativeAudioTrack(videoRef.current, trackIdx);
     const label = audioTracks.find((t) => t.index === trackIdx)?.label ?? "";
     const inferredPref: AudioPref = /\btr\b|türk|turk/i.test(label) ? "dub" : "sub";
     setMediaLangMemory(mediaKey, { audioPref: inferredPref });
@@ -1766,6 +1873,7 @@ export function HlsPlayerModal({
             onAudioBoostChange={handleAudioBoostChange}
             nightMode={nightMode}
             onNightModeChange={handleNightModeChange}
+            audioEffectsAvailable={!nativeHls}
             videoFit={videoFit}
             onVideoFitChange={handleVideoFitChange}
             canOpenExternal={isTauriRuntime() && !isIOS() && Boolean(activeSource)}
