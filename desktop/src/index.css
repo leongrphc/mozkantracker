@@ -204,6 +204,11 @@ html[data-platform="ios"] :is(input, textarea, [contenteditable]) {
   user-select: text;
 }
 
+/* Aşağı çekip yenile göstergesi (lib/ios.ts → usePullToRefresh) yenilerken döner. */
+.pull-indicator[data-spinning="1"] svg {
+  animation: spin 0.9s linear infinite;
+}
+
 /* Dokununca iOS'taki gibi hafifçe sönsün (hover yerine). */
 :where(html[data-platform="ios"]) :is(button, a, [role="button"]):active:not(:disabled) {
   opacity: 0.6;

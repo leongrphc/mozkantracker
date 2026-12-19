@@ -12,6 +12,7 @@ import {
   Loader2,
   Play,
   Radio,
+  RefreshCw,
   Settings,
   Sparkles,
 } from "lucide-react";
@@ -20,6 +21,7 @@ import { HeroBanner } from "./components/HeroBanner";
 import type { PlayRequest } from "./components/HlsPlayerModal";
 import { MediaCard, RankedCard } from "./components/MediaCard";
 import { MediaRow } from "./components/MediaRow";
+import { IosCardActions } from "./components/IosCardActions";
 import { IosTabBar } from "./components/IosTabBar";
 import { ProfileMenu } from "./components/ProfileMenu";
 import { WindowControls } from "./components/WindowControls";
@@ -88,7 +90,13 @@ import {
   isTauriRuntime,
   type ScraperMediaItem,
 } from "./lib/tauri-api";
-import { useEdgeSwipeBack, useSheetDragToDismiss } from "./lib/ios";
+import {
+  useCardLongPress,
+  useEdgeSwipeBack,
+  usePullToRefresh,
+  useSheetDragToDismiss,
+  type CardRef,
+} from "./lib/ios";
 import {
   hasTmdbKey,
   tmdbDiscover,
@@ -230,7 +238,7 @@ export function App() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const loadHome = useCallback(async () => {
+  const loadHome = useCallback(async (force = false) => {
     setLoadingHome(true);
     const tmdbTask = hasTmdbKey()
       ? tmdbTrending("all").then((items) => setTrending(items))
@@ -242,7 +250,7 @@ export function App() {
       ? tmdbDiscover({ type: "movie", sortBy: "popularity.desc", page: 1 }).then(setPopularMovies)
       : Promise.resolve().then(() => setPopularMovies([]));
     const scraperTask = isTauriRuntime()
-      ? desktopApi.popular(false).then((pop) => setScraperPopular(pop.slice(0, 24)))
+      ? desktopApi.popular(force).then((pop) => setScraperPopular(pop.slice(0, 24)))
       : Promise.resolve();
 
     await Promise.allSettled([tmdbTask, tvTask, movieTask, scraperTask]);
@@ -466,16 +474,38 @@ export function App() {
       setSearchQuery("");
     }
   });
+  // iPhone: karta uzun basınca işlem paneli, ana sayfada aşağı çekince yenile.
+  const [cardMenu, setCardMenu] = useState<CardRef | null>(null);
+  useCardLongPress(setCardMenu);
+  const pullIndicatorRef = useRef<HTMLDivElement>(null);
+  usePullToRefresh(activeTab === "home", () => loadHome(true), pullIndicatorRef);
+
   const iosTabBar = isIOS() ? (
-    <IosTabBar
-      primary={navItems.filter((n) => ["home", "discover", "list", "calendar"].includes(n.id))}
-      more={navItems.filter((n) => !["home", "discover", "list", "calendar"].includes(n.id))}
-      active={activeTab}
-      moreLabel={t.navMore}
-      settingsLabel={t.settingsTitle}
-      onSelect={goTab}
-      onOpenSettings={() => setSettingsOpen(true)}
-    />
+    <>
+      <div
+        ref={pullIndicatorRef}
+        aria-hidden
+        className="pull-indicator pointer-events-none fixed left-1/2 top-[calc(env(safe-area-inset-top)+0.75rem)] z-40 flex h-9 w-9 -translate-x-1/2 items-center justify-center rounded-full bg-surface/90 opacity-0 shadow-lg ring-1 ring-white/10"
+      >
+        <RefreshCw className="h-4 w-4 text-accent" />
+      </div>
+      <IosTabBar
+        primary={navItems.filter((n) => ["home", "discover", "list", "calendar"].includes(n.id))}
+        more={navItems.filter((n) => !["home", "discover", "list", "calendar"].includes(n.id))}
+        active={activeTab}
+        moreLabel={t.navMore}
+        settingsLabel={t.settingsTitle}
+        onSelect={goTab}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+      {cardMenu && (
+        <IosCardActions
+          card={cardMenu}
+          onClose={() => setCardMenu(null)}
+          onOpen={(c) => openMedia({ id: c.id, type: c.type, title: c.title, poster: c.poster, year: c.year })}
+        />
+      )}
+    </>
   ) : null;
 
   const cinemaHome = (

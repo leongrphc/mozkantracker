@@ -1,5 +1,6 @@
 /* Klasik tasarım: master'daki orijinal bileşen (Ayarlar → Arayüz tasarımı → Klasik) */
 import { Film, Play, Star, Tv } from "lucide-react";
+import { cardDataAttrs } from "@/lib/ios";
 import { STATUS_LABEL, itemKey, useTracker } from "@/lib/tracker";
 import type { TmdbCard } from "@/lib/tmdb";
 
@@ -22,7 +23,7 @@ export function ClassicMediaCard({
   const tracked = list[itemKey(item.type, item.id)];
 
   return (
-    <div className="group relative flex flex-col text-left">
+    <div {...cardDataAttrs(item)} className="group relative flex flex-col text-left">
       <button
         type="button"
         onClick={() => onSelect(item)}

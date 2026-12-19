@@ -1,8 +1,9 @@
 // iPhone'a özgü dokunuşlar: Taptic Engine geri bildirimi, soldan kaydırarak
 // geri gitme ve alttan açılan panellerin aşağı çekilerek kapanması.
 // Masaüstünde ve web'de hiçbiri çalışmaz (isIOS() false döner).
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { isIOS, isTauriRuntime } from "./platform";
+import type { TmdbMediaType } from "./tmdb";
 
 type HapticsModule = typeof import("@tauri-apps/plugin-haptics");
 let haptics: Promise<HapticsModule | null> | null = null;
@@ -232,4 +233,183 @@ export function useSheetDragToDismiss() {
       window.removeEventListener("touchcancel", onEnd);
     };
   }, []);
+}
+
+/** Uzun basma menüsünün kart hakkında bildiği her şey (data-card özniteliğinde). */
+export interface CardRef {
+  id: number;
+  type: TmdbMediaType;
+  title: string;
+  poster: string | null;
+  year?: string;
+}
+
+/** Kartın kök öğesine yayılır; yalnızca iPhone'da öznitelik üretir. */
+export function cardDataAttrs(item: CardRef): Record<string, string> {
+  if (!isIOS()) return {};
+  const { id, type, title, poster, year } = item;
+  return { "data-card": JSON.stringify({ id, type, title, poster, year }) };
+}
+
+export function readCard(el: Element): CardRef | null {
+  try {
+    const raw = JSON.parse(el.getAttribute("data-card") ?? "") as Partial<CardRef>;
+    if (typeof raw.id !== "number" || (raw.type !== "movie" && raw.type !== "tv")) return null;
+    if (typeof raw.title !== "string") return null;
+    return {
+      id: raw.id,
+      type: raw.type,
+      title: raw.title,
+      poster: typeof raw.poster === "string" ? raw.poster : null,
+      year: typeof raw.year === "string" ? raw.year : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+const LONG_PRESS_MS = 450;
+const LONG_PRESS_SLOP = 10;
+
+/**
+ * Karta uzun basınca (iOS'taki bağlam menüsü gibi) `onPress` çağrılır. Parmak
+ * kayarsa iptal olur; uzun basıştan sonra gelen tıklama kartı açmaz.
+ */
+export function useCardLongPress(onPress: (card: CardRef) => void) {
+  const pressRef = useRef(onPress);
+  pressRef.current = onPress;
+
+  useEffect(() => {
+    if (!isIOS()) return;
+    let timer = 0;
+    let startX = 0;
+    let startY = 0;
+    let fired = false;
+    const clear = () => {
+      window.clearTimeout(timer);
+      timer = 0;
+    };
+
+    const onStart = (e: TouchEvent) => {
+      fired = false;
+      clear();
+      const t = e.touches[0];
+      if (e.touches.length !== 1 || !t) return;
+      const el = (e.target as Element | null)?.closest("[data-card]");
+      const card = el ? readCard(el) : null;
+      if (!card) return;
+      startX = t.clientX;
+      startY = t.clientY;
+      timer = window.setTimeout(() => {
+        timer = 0;
+        fired = true;
+        hapticImpact("medium");
+        pressRef.current(card);
+      }, LONG_PRESS_MS);
+    };
+    const onMove = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (!timer || !t) return;
+      if (Math.hypot(t.clientX - startX, t.clientY - startY) > LONG_PRESS_SLOP) clear();
+    };
+    const onClick = (e: MouseEvent) => {
+      if (!fired) return;
+      fired = false;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+
+    window.addEventListener("touchstart", onStart, { passive: true });
+    window.addEventListener("touchmove", onMove, { passive: true });
+    window.addEventListener("touchend", clear);
+    window.addEventListener("touchcancel", clear);
+    window.addEventListener("click", onClick, true);
+    return () => {
+      clear();
+      window.removeEventListener("touchstart", onStart);
+      window.removeEventListener("touchmove", onMove);
+      window.removeEventListener("touchend", clear);
+      window.removeEventListener("touchcancel", clear);
+      window.removeEventListener("click", onClick, true);
+    };
+  }, []);
+}
+
+const PULL_THRESHOLD = 72;
+
+/**
+ * Sayfanın en üstündeyken aşağı çekince yeniler (iOS'taki gibi). `indicator`,
+ * çekildikçe görünen döner simgenin öğesidir.
+ */
+export function usePullToRefresh(
+  enabled: boolean,
+  onRefresh: () => Promise<unknown>,
+  indicator: RefObject<HTMLElement | null>,
+) {
+  const refreshRef = useRef(onRefresh);
+  refreshRef.current = onRefresh;
+
+  useEffect(() => {
+    if (!isIOS() || !enabled) return;
+    let startY = 0;
+    let pulling = false;
+    let busy = false;
+    let dy = 0;
+
+    const show = (distance: number, spinning = false) => {
+      const el = indicator.current;
+      if (!el) return;
+      const progress = Math.min(1, distance / PULL_THRESHOLD);
+      el.style.opacity = String(progress);
+      // Yatay ortalama Tailwind'in translate özelliğinde; burada yalnızca aşağı kayma ve dönüş.
+      el.style.transform = `translate3d(0, ${Math.min(distance, PULL_THRESHOLD) * 0.6}px, 0) rotate(${progress * 270}deg)`;
+      el.dataset.spinning = spinning ? "1" : "";
+    };
+
+    const onStart = (e: TouchEvent) => {
+      if (busy || e.touches.length !== 1 || window.scrollY > 0) return;
+      // Açık panel, oynatıcı veya yatay raf kaydırması varken çekme yok.
+      if (document.querySelector("[data-sheet], [data-player-root]")) return;
+      startY = e.touches[0]!.clientY;
+      dy = 0;
+      pulling = true;
+    };
+    const onMove = (e: TouchEvent) => {
+      if (!pulling) return;
+      dy = e.touches[0]!.clientY - startY;
+      if (dy <= 0 || window.scrollY > 0) {
+        pulling = dy > -4;
+        show(0);
+        return;
+      }
+      show(dy * 0.5);
+    };
+    const onEnd = () => {
+      if (!pulling) return;
+      pulling = false;
+      if (dy * 0.5 < PULL_THRESHOLD) {
+        show(0);
+        return;
+      }
+      busy = true;
+      hapticImpact("medium");
+      show(PULL_THRESHOLD, true);
+      void refreshRef.current().finally(() => {
+        busy = false;
+        show(0);
+      });
+    };
+
+    window.addEventListener("touchstart", onStart, { passive: true });
+    window.addEventListener("touchmove", onMove, { passive: true });
+    window.addEventListener("touchend", onEnd);
+    window.addEventListener("touchcancel", onEnd);
+    return () => {
+      window.removeEventListener("touchstart", onStart);
+      window.removeEventListener("touchmove", onMove);
+      window.removeEventListener("touchend", onEnd);
+      window.removeEventListener("touchcancel", onEnd);
+      show(0);
+    };
+  }, [enabled, indicator]);
 }

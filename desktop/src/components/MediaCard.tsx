@@ -1,4 +1,5 @@
 import { Check, Film, Play, Tv } from "lucide-react";
+import { cardDataAttrs } from "@/lib/ios";
 import { useAppDesign } from "@/lib/theme";
 import { STATUS_LABEL, itemKey, useTracker } from "@/lib/tracker";
 import { ClassicMediaCard } from "./classic/MediaCard";
@@ -78,7 +79,7 @@ function CinemaMediaCard({
   if (variant === "landscape") {
     const src = item.backdrop ?? item.poster;
     return (
-      <div className="group relative">
+      <div {...cardDataAttrs(item)} className="group relative">
         <button
           type="button"
           onClick={() => onSelect(item)}
@@ -116,7 +117,7 @@ function CinemaMediaCard({
   }
 
   return (
-    <div className="group relative flex flex-col text-left">
+    <div {...cardDataAttrs(item)} className="group relative flex flex-col text-left">
       <button
         type="button"
         onClick={() => onSelect(item)}
