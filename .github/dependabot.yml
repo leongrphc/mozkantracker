@@ -1,0 +1,58 @@
+# Haftalık bağımlılık güncellemeleri. Küçük (minor/patch) güncellemeler tek
+# PR'da toplanır; büyük sürümler ayrı gelir. vinext ile birlikte çalışan
+# paketler birbirine sıkı bağlı olduğu için hep birlikte güncellenir.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      vinext-stack:
+        patterns:
+          - "vinext"
+          - "@vinext/*"
+          - "@vitejs/plugin-rsc"
+          - "react-server-dom-webpack"
+          - "@cloudflare/*"
+          - "wrangler"
+          - "vite"
+      web-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /desktop
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      tauri:
+        patterns:
+          - "@tauri-apps/*"
+      desktop-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /desktop/src-tauri
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      tauri-crates:
+        patterns:
+          - "tauri"
+          - "tauri-*"
+      rust-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
