@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // AltStore / SideStore kaynağı (source JSON). ios.yml her iOS yayınından sonra
 // GitHub Releases'taki ios-v<sürüm>-<derleme> sürümlerinden bu dosyayı üretir ve
 // sabit "ios-source" sürümüne yükler. Kaynağı ekleyen telefon yeni derlemeleri
