@@ -235,24 +235,48 @@ async fn transfer_receive_stop() {
     transfer::receive_stop().await
 }
 
-/// Writes a backup (lists, history, followed series) to the Downloads folder
-/// and returns the full path. `name` is a bare file name chosen by the page.
+/// Where exported backups and CSV lists go. On iPhone this is the app's own
+/// Documents folder, which Info.ios.plist shows in the Files app
+/// (On My iPhone → mozkantracker); elsewhere the Downloads folder.
+fn export_dir<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Result<std::path::PathBuf, String> {
+    #[cfg(target_os = "ios")]
+    {
+        let _ = app;
+        std::env::var_os("HOME")
+            .map(|home| std::path::PathBuf::from(home).join("Documents"))
+            .ok_or_else(|| "Belgeler klasörü bulunamadı".to_string())
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        use tauri::Manager;
+        app.path()
+            .download_dir()
+            .or_else(|_| app.path().document_dir())
+            .or_else(|_| app.path().app_data_dir())
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// Bare `.json` or `.csv` file name, no folders.
+fn valid_export_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.contains(['/', '\\', ':'])
+        && !name.starts_with('.')
+        && (name.ends_with(".json") || name.ends_with(".csv"))
+}
+
+/// Writes a backup (lists, history, followed series) or a CSV list to the
+/// export folder and returns the full path. `name` is chosen by the page.
 #[tauri::command]
 fn save_backup<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     name: String,
     contents: String,
 ) -> Result<String, String> {
-    use tauri::Manager;
-    if name.is_empty() || name.contains(['/', '\\', ':']) || !name.ends_with(".json") {
+    if !valid_export_name(&name) {
         return Err("geçersiz dosya adı".into());
     }
-    let dir = app
-        .path()
-        .download_dir()
-        .or_else(|_| app.path().document_dir())
-        .or_else(|_| app.path().app_data_dir())
-        .map_err(|e| e.to_string())?;
+    let dir = export_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(name);
     std::fs::write(&path, contents).map_err(|e| format!("yazılamadı: {e}"))?;
@@ -860,4 +884,21 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("mozkantracker başlatılırken hata oluştu");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_export_name;
+
+    #[test]
+    fn export_names_stay_in_the_export_folder() {
+        assert!(valid_export_name("mozkantracker-backup-2026-12-19.json"));
+        assert!(valid_export_name("mozkantracker-list-2026-12-19.csv"));
+        assert!(!valid_export_name(""));
+        assert!(!valid_export_name(".json"));
+        assert!(!valid_export_name("../x.json"));
+        assert!(!valid_export_name("a\\b.json"));
+        assert!(!valid_export_name("C:x.json"));
+        assert!(!valid_export_name("backup.exe"));
+    }
 }

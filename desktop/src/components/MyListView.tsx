@@ -4,7 +4,8 @@ import { LIST_SORT_LABEL, sortListItems, type ListSort } from "../../../shared/l
 import { exportTrackerCsv, importExternalEntries, parseExternalCollection } from "@/lib/external-import";
 import { useT } from "@/lib/i18n";
 import { readProfileFile } from "@/lib/profiles";
-import { desktopApi, isTauriRuntime } from "@/lib/tauri-api";
+import { shareFile } from "@/lib/ios";
+import { desktopApi, isIOS, isTauriRuntime } from "@/lib/tauri-api";
 import { mediaGridClass, useCardDensity } from "@/lib/theme";
 import type { TmdbCard } from "@/lib/tmdb";
 import {
@@ -96,6 +97,17 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
   }, [isStatusTab, allItems, tab, selectedCustomList, tracker.list, searchText, typeFilter, sortBy]);
 
   const saveOrDownload = async (filename: string, content: string, mime: string, downloadedMsg: string) => {
+    if (isIOS() && isTauriRuntime()) {
+      // Paylaşım sayfası dokunuşun içinde açılmalı: kaydetmeyi beklemeden başlat.
+      void shareFile(filename, content, mime);
+      try {
+        await desktopApi.saveBackup(filename, content);
+        setNotice(`${filename} kaydedildi: Dosyalar → Bu iPhone'da → mozkantracker`);
+      } catch (e) {
+        setNotice(`Dosya kaydedilemedi: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      return;
+    }
     if (isTauriRuntime()) {
       try {
         const savedPath = await desktopApi.saveBackup(filename, content);

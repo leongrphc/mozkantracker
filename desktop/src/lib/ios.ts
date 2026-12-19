@@ -30,6 +30,24 @@ export function hapticNotify(type: "success" | "warning" | "error"): void {
   void loadHaptics().then((h) => h?.notificationFeedback(type).catch(() => undefined));
 }
 
+/**
+ * iOS paylaşım sayfasını bir dosyayla açar (Dosyalar'a kaydet, AirDrop, Mesajlar…).
+ * Kullanıcı dokunuşunun içinde, ilk `await`'ten önce çağrılmalı; yoksa WebKit
+ * paylaşımı reddeder. Paylaşım desteklenmiyorsa veya iptal edilirse false döner.
+ */
+export async function shareFile(name: string, content: string, type: string): Promise<boolean> {
+  if (typeof navigator === "undefined" || typeof navigator.share !== "function") return false;
+  const data: ShareData = { files: [new File([content], name, { type })], title: name };
+  if (typeof navigator.canShare === "function" && !navigator.canShare(data)) return false;
+  try {
+    await navigator.share(data);
+    return true;
+  } catch {
+    // AbortError: kullanıcı sayfayı kapattı
+    return false;
+  }
+}
+
 const EDGE = 28;
 const BACK_DISTANCE = 0.32;
 const SPRING = "transform 0.32s cubic-bezier(0.32, 0.72, 0, 1)";

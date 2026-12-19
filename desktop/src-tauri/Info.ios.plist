@@ -22,6 +22,12 @@
   <string>UIStatusBarStyleLightContent</string>
   <key>UIViewControllerBasedStatusBarAppearance</key>
   <false/>
+  <!-- Yedekler ve CSV listeleri uygulamanın Belgeler klasörüne yazılır; bu iki
+       anahtar klasörü Dosyalar uygulamasında gösterir (Bu iPhone'da → mozkantracker). -->
+  <key>UIFileSharingEnabled</key>
+  <true/>
+  <key>LSSupportsOpeningDocumentsInPlace</key>
+  <true/>
   <key>ITSAppUsesNonExemptEncryption</key>
   <false/>
 </dict>
