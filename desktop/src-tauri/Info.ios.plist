@@ -28,6 +28,12 @@
   <true/>
   <key>LSSupportsOpeningDocumentsInPlace</key>
   <true/>
+  <!-- Resim içinde resim ve kilit ekranında oynatma: uygulama arka plana geçince
+       ses ve PiP devam etsin, yerel HLS proxy'si de çalışmayı sürdürsün. -->
+  <key>UIBackgroundModes</key>
+  <array>
+    <string>audio</string>
+  </array>
   <key>ITSAppUsesNonExemptEncryption</key>
   <false/>
 </dict>
