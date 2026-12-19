@@ -50,6 +50,10 @@ tauri-plugin-updater = "2"
 # Panic key: a system-wide shortcut hides the window even when it has no focus.
 tauri-plugin-global-shortcut = "2"
 
+# Gist token'ı işletim sisteminin anahtar zincirinde (Windows Credential Manager, macOS/iOS Keychain).
+[target.'cfg(any(windows, target_os = "macos", target_os = "ios"))'.dependencies]
+keyring = { version = "3", features = ["apple-native", "windows-native"] }
+
 # iPhone: dokunsal geri bildirim (Taptic Engine).
 [target.'cfg(target_os = "ios")'.dependencies]
 tauri-plugin-haptics = "2"

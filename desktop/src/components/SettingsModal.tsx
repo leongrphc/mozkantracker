@@ -18,7 +18,9 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
+  forgetGistToken,
   getGistConfig,
+  loadGistConfig,
   pullBackupFromGist,
   pushBackupToGist,
 } from "@/lib/cloud-sync";
@@ -156,6 +158,19 @@ export function SettingsModal({
   const [gistToken, setGistToken] = useState(() => getGistConfig().token);
   const [gistId, setGistId] = useState(() => getGistConfig().gistId);
   const [lastSyncAt, setLastSyncAt] = useState<number | undefined>(() => getGistConfig().lastSyncAt);
+  const [tokenInKeychain, setTokenInKeychain] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void loadGistConfig().then((config) => {
+      if (!alive) return;
+      // Kullanıcı bu arada yazmaya başladıysa onun yazdığı kalır.
+      setGistToken((current) => current || config.token);
+      setTokenInKeychain(Boolean(config.token) && !getGistConfig().token);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [syncingGist, setSyncingGist] = useState(false);
   const [gistMsg, setGistMsg] = useState<string | null>(null);
 
@@ -265,6 +280,7 @@ export function SettingsModal({
       const res = await pushBackupToGist(gistToken, gistId);
       setGistId(res.gistId);
       setLastSyncAt(res.updatedAt);
+      setTokenInKeychain(Boolean(gistToken.trim()) && !getGistConfig().token);
       setGistMsg(`Yedek buluta yüklendi (Gist ID: ${res.gistId}).`);
     } catch (e) {
       setGistMsg(e instanceof Error ? e.message : "Buluta yüklenemedi.");
@@ -279,6 +295,7 @@ export function SettingsModal({
     try {
       const count = await pullBackupFromGist(gistToken, gistId, mode);
       setLastSyncAt(Date.now());
+      setTokenInKeychain(Boolean(gistToken.trim()) && !getGistConfig().token);
       setGistMsg(`${count} içerik buluttan geri yüklendi.`);
     } catch (e) {
       setGistMsg(e instanceof Error ? e.message : "Buluttan okunamadı.");
@@ -646,6 +663,7 @@ export function SettingsModal({
                     type="button"
                     onClick={() => {
                       removeProfile(p.id);
+                      void forgetGistToken(p.id);
                       resetTrackerCache();
                     }}
                     className="text-muted hover:text-danger"
@@ -778,6 +796,7 @@ export function SettingsModal({
           <p className="mt-1 text-xs text-muted">
             {active.name} için ayrı bir yedek oluşturmak üzere Gist ID alanını boş bırak.
             Kişisel GitHub Token için yalnızca <code className="text-fg">gist</code> yetkisi gerekir.
+            {tokenInKeychain && " Token, sistemin anahtar zincirinde saklanıyor."}
           </p>
           <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
             <input

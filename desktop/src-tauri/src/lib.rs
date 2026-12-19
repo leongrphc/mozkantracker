@@ -10,6 +10,7 @@ pub mod net;
 pub mod offline;
 pub mod providers;
 pub mod proxy;
+pub mod secrets;
 pub mod tmdb;
 pub mod transfer;
 pub mod tvpage;
@@ -633,6 +634,26 @@ fn set_panic_shortcut(
     }
 }
 
+#[tauri::command]
+fn secret_available() -> bool {
+    secrets::available()
+}
+
+#[tauri::command]
+fn secret_get(account: String) -> Result<Option<String>, String> {
+    secrets::get(&account)
+}
+
+#[tauri::command]
+fn secret_set(account: String, value: String) -> Result<(), String> {
+    secrets::set(&account, &value)
+}
+
+#[tauri::command]
+fn secret_delete(account: String) -> Result<(), String> {
+    secrets::delete(&account)
+}
+
 /// Panic key: hides the whole app at once and brings it back on the next press.
 /// The webview gets a `panic` event first so it can pause and later resume.
 #[cfg(desktop)]
@@ -840,6 +861,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            secret_available,
+            secret_get,
+            secret_set,
+            secret_delete,
             get_providers,
             set_disabled_providers,
             get_disabled_providers,

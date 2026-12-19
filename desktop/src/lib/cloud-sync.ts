@@ -1,5 +1,7 @@
 import { exportTrackerJson, importTrackerJson } from "./tracker";
+import { isTauriRuntime } from "./platform";
 import { activeProfileId, scopedKey } from "./profiles";
+import { deleteSecret, getSecret, secretStoreAvailable, setSecret } from "./secret-store";
 
 const GIST_CONFIG_KEY = "mozkantracker.desktop.gist_sync";
 const GIST_FILENAME = "mozkantracker-backup.json";
@@ -10,9 +12,22 @@ export interface GistConfig {
   lastSyncAt?: number;
 }
 
+/** Token'ın anahtar zincirindeki adı; profil başına ayrı. */
+function tokenAccount(configKey: string): string {
+  return `${configKey}.token`;
+}
+
+/**
+ * Local storage'daki ayar. Anahtar zinciri olan sistemlerde token burada
+ * boştur; tamamı için loadGistConfig kullanılır.
+ */
 export function getGistConfig(): GistConfig {
+  return readConfig(scopedKey(GIST_CONFIG_KEY));
+}
+
+function readConfig(key: string): GistConfig {
   try {
-    const raw = localStorage.getItem(scopedKey(GIST_CONFIG_KEY));
+    const raw = localStorage.getItem(key);
     if (!raw) return { token: "", gistId: "" };
     const parsed = JSON.parse(raw) as Partial<GistConfig>;
     return {
@@ -25,8 +40,49 @@ export function getGistConfig(): GistConfig {
   }
 }
 
-export function setGistConfig(next: GistConfig, key = scopedKey(GIST_CONFIG_KEY)) {
+function writeConfig(key: string, next: GistConfig) {
   localStorage.setItem(key, JSON.stringify(next));
+}
+
+/**
+ * Token dahil ayar. Eski sürümlerin local storage'a yazdığı token ilk
+ * okumada anahtar zincirine taşınır ve oradan silinir.
+ */
+export async function loadGistConfig(): Promise<GistConfig> {
+  const key = scopedKey(GIST_CONFIG_KEY);
+  const config = readConfig(key);
+  if (!(await secretStoreAvailable())) return config;
+  if (config.token) {
+    if (await setSecret(tokenAccount(key), config.token)) writeConfig(key, { ...config, token: "" });
+    return config;
+  }
+  return { ...config, token: (await getSecret(tokenAccount(key))) ?? "" };
+}
+
+/**
+ * Ayarı kaydeder. Token anahtar zincirine gider; yoksa (tarayıcı, Linux,
+ * Android) ya da yazılamazsa eskisi gibi local storage'da kalır.
+ */
+export function setGistConfig(next: GistConfig, key = scopedKey(GIST_CONFIG_KEY)): Promise<void> {
+  if (!isTauriRuntime()) {
+    writeConfig(key, next);
+    return Promise.resolve();
+  }
+  return (async () => {
+    const account = tokenAccount(key);
+    let token = next.token;
+    if (await secretStoreAvailable()) {
+      const stored = token ? await setSecret(account, token) : await deleteSecret(account);
+      if (stored) token = "";
+    }
+    writeConfig(key, { ...next, token });
+  })();
+}
+
+/** Silinen profilin token'ını anahtar zincirinden de kaldırır. */
+export function forgetGistToken(profileId: string): Promise<boolean> {
+  const key = profileId === "default" ? GIST_CONFIG_KEY : `${GIST_CONFIG_KEY}::${profileId}`;
+  return deleteSecret(tokenAccount(key));
 }
 
 export async function pushBackupToGist(
@@ -68,7 +124,7 @@ export async function pushBackupToGist(
   if (!data.id) throw new Error("GitHub geçersiz Gist yanıtı döndürdü.");
 
   const updatedAt = Date.now();
-  setGistConfig({ token: cleanToken, gistId: data.id, lastSyncAt: updatedAt }, configKey);
+  await setGistConfig({ token: cleanToken, gistId: data.id, lastSyncAt: updatedAt }, configKey);
   return { gistId: data.id, updatedAt };
 }
 
@@ -104,7 +160,8 @@ export async function pullBackupFromGist(
   }
 
   if (profile !== activeProfileId()) throw new Error("Profil değiştiği için aktarım iptal edildi.");
+  const configKey = scopedKey(GIST_CONFIG_KEY);
   const count = importTrackerJson(file.content, mode);
-  setGistConfig({ token: cleanToken, gistId: cleanId, lastSyncAt: Date.now() });
+  await setGistConfig({ token: cleanToken, gistId: cleanId, lastSyncAt: Date.now() }, configKey);
   return count;
 }
