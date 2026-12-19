@@ -7,6 +7,7 @@ import { Design } from "@/components/design";
 import { DesignSwitch } from "@/components/design-switch";
 import { MobileNav, SiteHeader } from "@/components/site-header";
 import { designBootScript } from "@/lib/design-script";
+import { ServiceWorker } from "@/components/service-worker";
 import { StorageNotice } from "@/components/storage-notice";
 import "./globals.css";
 
@@ -52,6 +53,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <main className="flex-1">{children}</main>
         <MobileNav />
         <StorageNotice />
+        <ServiceWorker />
         <footer className="mt-16 classic:mt-0 classic:border-t classic:border-line">
           <div className="px-gutter mx-auto flex max-w-5xl flex-col gap-4 py-10 text-xs leading-relaxed text-[#808080] classic:py-6 classic:text-muted sm:flex-row sm:items-center sm:justify-between">
             <p>
