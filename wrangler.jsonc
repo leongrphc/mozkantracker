@@ -25,6 +25,9 @@
   "vars": {
     "NEXT_PUBLIC_SITE_URL": "https://watch.mozkan.com.tr"
   },
+  // PR'lardaki önizleme sürümleri (.github/workflows/deploy.yml) kendi
+  // <sürüm>-watch-mozkan.<hesap>.workers.dev adresinden açılsın.
+  "preview_urls": true,
   "routes": [
     {
       "pattern": "watch.mozkan.com.tr",
