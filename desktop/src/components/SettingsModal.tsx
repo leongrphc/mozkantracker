@@ -97,6 +97,8 @@ import {
   currentIosBuild,
   getAutoCheckUpdates,
   setAutoCheckUpdates,
+  getUpdateChannel,
+  setUpdateChannel,
   sideloadSourceLinks,
   type UpdateCheckResult,
   type UpdateProgress,
@@ -148,6 +150,7 @@ export function SettingsModal({
   const t = useT();
   const [appVersion, setAppVersion] = useState("0.1.0");
   const [autoCheckUpdates, setAutoCheckUpdatesState] = useState(getAutoCheckUpdates);
+  const [betaUpdates, setBetaUpdates] = useState(() => getUpdateChannel() === "beta");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateResult, setUpdateResult] = useState<AvailableUpdate | null>(initialUpdate);
   const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
@@ -960,6 +963,28 @@ export function SettingsModal({
               />
               Açılışta güncellemeleri otomatik denetle
             </label>
+
+            {!onPhone && (
+              <label className="mt-2 flex cursor-pointer items-start gap-2 text-xs text-fg">
+                <input
+                  type="checkbox"
+                  checked={betaUpdates}
+                  onChange={(e) => {
+                    const next = e.target.checked;
+                    setBetaUpdates(next);
+                    setUpdateChannel(next ? "beta" : "stable");
+                  }}
+                  className="mt-0.5 accent-[var(--accent)]"
+                />
+                <span>
+                  Beta sürümleri al
+                  <span className="block text-[11px] text-muted">
+                    Yeni özellikler önce buraya gelir; arada hata çıkabilir. Kapatınca bir sonraki
+                    kararlı sürümü beklersin.
+                  </span>
+                </span>
+              </label>
+            )}
 
             {onPhone && (
               <div className="mt-3 rounded-md border border-line bg-surface p-3 text-[11px] leading-relaxed text-muted">

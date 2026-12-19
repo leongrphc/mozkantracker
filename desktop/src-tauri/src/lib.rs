@@ -15,6 +15,7 @@ pub mod secrets;
 pub mod tmdb;
 pub mod transfer;
 pub mod tvpage;
+pub mod update_channel;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -635,6 +636,22 @@ fn set_panic_shortcut(
     }
 }
 
+/// Checks the beta channel; see update_channel.rs.
+#[tauri::command]
+async fn check_beta_update(
+    webview: tauri::Webview,
+) -> Result<Option<update_channel::UpdateMetadata>, String> {
+    #[cfg(desktop)]
+    {
+        update_channel::check_beta(webview).await
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = webview;
+        Err("Beta kanalı yalnızca masaüstünde var".into())
+    }
+}
+
 #[tauri::command]
 fn diagnostics_report(app: tauri::AppHandle) -> diagnostics::Diagnostics {
     diagnostics::collect(&app)
@@ -869,6 +886,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             diagnostics_report,
+            check_beta_update,
             secret_available,
             secret_get,
             secret_set,

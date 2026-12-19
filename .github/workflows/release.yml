@@ -23,6 +23,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -56,7 +58,10 @@ jobs:
         working-directory: desktop
         run: npm test
 
+      # v0.4.0-beta.1 gibi tire içeren sürümler beta: GitHub'da prerelease olur,
+      # böylece kararlı kanalın okuduğu releases/latest onları görmez.
       - name: Sync version from tag or input
+        id: ver
         shell: pwsh
         run: |
           $raw = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } elseif ("${{ inputs.version }}") { "${{ inputs.version }}" } else { "" }
@@ -67,7 +72,11 @@ jobs:
               $json.version = $ver
               $json | ConvertTo-Json -Depth 16 | Set-Content $file -Encoding utf8
             }
+          } else {
+            $ver = (Get-Content desktop/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           }
+          "version=$ver" >> $env:GITHUB_OUTPUT
+          "prerelease=$(if ($ver.Contains('-')) { 'true' } else { 'false' })" >> $env:GITHUB_OUTPUT
 
       - name: Check signing key availability
         id: sign
@@ -98,7 +107,7 @@ jobs:
           releaseName: "mozkantracker Desktop v__VERSION__"
           releaseBody: "Windows, macOS ve Linux kurulum paketlerini aşağıdan indirebilir veya mevcut kurulumdan Ayarlar -> Güncellemeleri Denetle üzerinden otomatik güncelleyebilirsiniz."
           releaseDraft: false
-          prerelease: false
+          prerelease: ${{ steps.ver.outputs.prerelease }}
 
       - name: Build & publish unsigned release
         if: steps.sign.outputs.enabled != 'true'
@@ -113,4 +122,45 @@ jobs:
           releaseName: "mozkantracker Desktop v__VERSION__"
           releaseBody: "Kurulum için işletim sisteminize uygun paketi indirin."
           releaseDraft: false
-          prerelease: false
+          prerelease: ${{ steps.ver.outputs.prerelease }}
+
+  # Beta kanalı (Ayarlar → "Beta sürümleri al") sabit updater-beta sürümündeki
+  # latest.json'u okur. Her imzalı sürüm, oradakinden yeniyse buraya kopyalanır:
+  # beta kullanıcıları kararlı sürümleri de alır, eski bir düzeltme sürümü
+  # yeni bir betanın üstüne yazılmaz.
+  beta-channel:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: desktop/scripts
+
+      - name: Copy latest.json to the beta channel
+        run: |
+          if ! gh release download "$TAG" -p latest.json -D new; then
+            echo "::warning::$TAG has no latest.json (unsigned build); beta channel unchanged"
+            exit 0
+          fi
+          new=$(jq -r .version new/latest.json)
+          if gh release view updater-beta >/dev/null 2>&1; then
+            if gh release download updater-beta -p latest.json -D current 2>/dev/null; then
+              current=$(jq -r .version current/latest.json)
+              if ! node desktop/scripts/semver.mjs gt "$new" "$current"; then
+                echo "Beta channel already has $current; $new is not newer"
+                exit 0
+              fi
+            fi
+          else
+            gh release create updater-beta --prerelease --latest=false \
+              --title "Beta güncelleme kanalı" \
+              --notes "Masaüstü uygulamasının beta kanalı bu sürümdeki latest.json dosyasını okur. Kurulum paketleri ilgili sürüm sayfalarındadır."
+          fi
+          gh release upload updater-beta new/latest.json --clobber
+          echo "Beta channel now offers $new"

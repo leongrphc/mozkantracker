@@ -1,6 +1,7 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { check } from "@tauri-apps/plugin-updater";
+import { invoke } from "@tauri-apps/api/core";
+import { Update, check } from "@tauri-apps/plugin-updater";
 import { desktopApi, isIOS, isTauriRuntime, type ReleaseAsset } from "./tauri-api";
 
 export const AUTO_UPDATE_KEY = "mozkantracker.desktop.auto_check_updates";
@@ -41,6 +42,39 @@ export function getAutoCheckUpdates(): boolean {
 
 export function setAutoCheckUpdates(enabled: boolean) {
   localStorage.setItem(AUTO_UPDATE_KEY, enabled ? "1" : "0");
+}
+
+export const UPDATE_CHANNEL_KEY = "mozkantracker.desktop.update_channel";
+export type UpdateChannel = "stable" | "beta";
+
+export function getUpdateChannel(): UpdateChannel {
+  try {
+    return localStorage.getItem(UPDATE_CHANNEL_KEY) === "beta" ? "beta" : "stable";
+  } catch {
+    return "stable";
+  }
+}
+
+export function setUpdateChannel(channel: UpdateChannel) {
+  localStorage.setItem(UPDATE_CHANNEL_KEY, channel);
+}
+
+/**
+ * Beta kanalı: Rust tarafı ikinci bir latest.json'a bakar (update_channel.rs)
+ * ve güncellemeyi eklentinin kendi kaynak tablosuna koyar; kurulum, imza
+ * denetimi dahil kararlı kanalla aynıdır. Beta adresi henüz yoksa ya da
+ * okunamazsa kararlı kanala düşülür: seçim güncellemeleri hiç kesmez.
+ */
+async function checkChannel(): Promise<Update | null> {
+  if (getUpdateChannel() === "beta") {
+    try {
+      const meta = await invoke<ConstructorParameters<typeof Update>[0] | null>("check_beta_update");
+      return meta ? new Update(meta) : null;
+    } catch {
+      // kararlı kanala düş
+    }
+  }
+  return check();
 }
 
 export function compareVersions(a: string, b: string): number {
@@ -173,7 +207,7 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
 
   if (isTauriRuntime()) {
     try {
-      const update = await check();
+      const update = await checkChannel();
       if (update) {
         return {
           kind: "tauri-update",
