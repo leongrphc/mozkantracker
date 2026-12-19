@@ -151,17 +151,24 @@ export async function pullBackupFromGist(
   }
 
   const data = (await res.json()) as {
-    files?: Record<string, { content?: string }>;
+    files?: Record<string, { content?: string; truncated?: boolean; raw_url?: string }>;
   };
   const file =
     data.files?.[GIST_FILENAME] ?? Object.values(data.files ?? {})[0];
-  if (!file?.content) {
+  let content = file?.content;
+  // GitHub 1 MB'tan büyük dosyaları API yanıtında kırpar; tamamı ham adresinde.
+  if (file?.truncated && file.raw_url) {
+    const raw = await fetch(file.raw_url);
+    if (!raw.ok) throw new Error(`GitHub Gist okuma hatası (${raw.status}).`);
+    content = await raw.text();
+  }
+  if (!content) {
     throw new Error("Gist içinde yedek dosyası bulunamadı.");
   }
 
   if (profile !== activeProfileId()) throw new Error("Profil değiştiği için aktarım iptal edildi.");
   const configKey = scopedKey(GIST_CONFIG_KEY);
-  const count = importTrackerJson(file.content, mode);
+  const count = importTrackerJson(content, mode);
   await setGistConfig({ token: cleanToken, gistId: cleanId, lastSyncAt: Date.now() }, configKey);
   return count;
 }
