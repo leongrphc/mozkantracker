@@ -57,7 +57,7 @@ jobs:
 
       # Depodaki sürüm (0.1.0) yalnızca yer tutucu: masaüstü yayınları sürümü etiketten
       # alır. IPA da aynı sürümü taşısın ki uygulama içi güncelleme denetimi doğru çalışsın.
-      # Beta etiketleri (v0.4.0-beta.1) iOS sürüm adına girmez: ios-v<sürüm>-<build> düz sürüm bekler.
+      # Beta etiketleri (v0.7.0-1) iOS sürüm adına girmez: ios-v<sürüm>-<build> düz sürüm bekler.
       - name: Sync version from latest desktop tag
         run: |
           TAG=$(git describe --tags --match 'v[0-9]*' --exclude 'v*-*' --abbrev=0 2>/dev/null || true)

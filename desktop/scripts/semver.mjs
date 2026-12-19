@@ -1,4 +1,4 @@
-// SemVer karşılaştırma (release.yml beta kanalı için): 0.4.0 > 0.4.0-beta.2 > 0.4.0-beta.1.
+// SemVer karşılaştırma (release.yml beta kanalı için): 0.7.0 > 0.7.0-2 > 0.7.0-1 > 0.6.3.
 
 function parse(v) {
   const [core, pre] = String(v).trim().replace(/^v/i, "").split("-", 2);

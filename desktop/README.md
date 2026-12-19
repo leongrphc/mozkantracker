@@ -62,7 +62,7 @@ git tag v0.2.0
 git push origin v0.2.0
 ```
 
-Tire içeren etiketler (`v0.3.0-beta.1`) beta sayılır: GitHub'da ön sürüm (prerelease) olarak yayınlanır, kararlı kanal onları görmez. Ayarlar'da **Beta sürümleri al** açık olan kurulumlar `updater-beta` sürümündeki `latest.json`'u okur; iş akışı her imzalı sürümden sonra, daha yeniyse, o dosyayı oraya kopyalar.
+Tire içeren etiketler (`v0.7.0-1`, `v0.7.0-2`…) beta sayılır. Ek yalnızca sayı olabilir: Windows MSI paketleyicisi `-beta.1` gibi ekleri kabul etmez, iş akışı böyle bir sürümü baştan reddeder. Beta sürümler GitHub'da ön sürüm (prerelease) olarak yayınlanır, kararlı kanal onları görmez. Ayarlar'da **Beta sürümleri al** açık olan kurulumlar `updater-beta` sürümündeki `latest.json`'u okur; iş akışı her imzalı sürümden sonra, daha yeniyse, o dosyayı oraya kopyalar.
 
 ### Kod imzalama
 
