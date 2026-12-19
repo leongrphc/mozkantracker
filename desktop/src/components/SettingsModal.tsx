@@ -121,6 +121,7 @@ export function SettingsModal({
   const [tmdbKey, setTmdbKey] = useState(getTmdbCredential());
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [newProfileName, setNewProfileName] = useState("");
+  const onPhone = isIOS();
   const [panicKey, setPanicKey] = useState("");
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [disabledProviders, setDisabledProviders] = useState<string[]>(getDisabledProviders);
@@ -681,27 +682,33 @@ export function SettingsModal({
 
         <section className="mt-6 border-t border-line pt-5">
           <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
-            <ShieldAlert className="h-3.5 w-3.5 text-accent" /> Panik Tuşu & Sistem Tepsisi
+            <ShieldAlert className="h-3.5 w-3.5 text-accent" />{" "}
+            {onPhone ? "Gizlilik" : "Panik Tuşu & Sistem Tepsisi"}
           </h3>
-          <p className="mt-1 text-xs text-muted">
-            Uygulamayı tek tuşla anında gizler ve sesi durdurur (örn. F9 veya Ctrl+Shift+H).
-          </p>
-          <div className="mt-2 flex gap-2">
-            <input
-              value={panicKey}
-              onChange={(e) => setPanicKey(e.target.value)}
-              placeholder="F9"
-              className="w-40 rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => void savePanic()}
-              className="rounded-md border border-line bg-surface-2 px-3.5 py-2 text-xs text-fg hover:border-accent"
-            >
-              Uygula
-            </button>
-          </div>
-          {isTauriRuntime() && (
+          {/* iPhone'da klavye kısayolu, sistem tepsisi ve Discord yok. */}
+          {!onPhone && (
+            <>
+              <p className="mt-1 text-xs text-muted">
+                Uygulamayı tek tuşla anında gizler ve sesi durdurur (örn. F9 veya Ctrl+Shift+H).
+              </p>
+              <div className="mt-2 flex gap-2">
+                <input
+                  value={panicKey}
+                  onChange={(e) => setPanicKey(e.target.value)}
+                  placeholder="F9"
+                  className="w-40 rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => void savePanic()}
+                  className="rounded-md border border-line bg-surface-2 px-3.5 py-2 text-xs text-fg hover:border-accent"
+                >
+                  Uygula
+                </button>
+              </div>
+            </>
+          )}
+          {isTauriRuntime() && !onPhone && (
             <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-fg">
               <input
                 type="checkbox"
@@ -727,7 +734,7 @@ export function SettingsModal({
             />
             İzlenmemiş bölüm özetlerini gizle (Spoiler Koruması)
           </label>
-          {isTauriRuntime() && (
+          {isTauriRuntime() && !onPhone && (
             <div className="mt-3 space-y-2">
               <label className="flex cursor-pointer items-center gap-2 text-xs text-fg">
                 <input

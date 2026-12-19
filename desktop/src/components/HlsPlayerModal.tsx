@@ -850,7 +850,7 @@ export function HlsPlayerModal({
 
   // Discord Rich Presence
   useEffect(() => {
-    if (!isTauriRuntime() || !getDiscordRpcEnabled()) return;
+    if (!isTauriRuntime() || isIOS() || !getDiscordRpcEnabled()) return;
     if (!playing) {
       void desktopApi.discordClearActivity();
       return;
