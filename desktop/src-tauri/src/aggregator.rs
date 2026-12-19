@@ -332,7 +332,7 @@ impl Aggregator {
             .collect();
         let added = fill_from(&mut out.episodes, &lists);
         if added > 0 {
-            eprintln!("bölümler: {} tanesi diğer sitelerden eklendi", added);
+            log::info!("bölümler: {} tanesi diğer sitelerden eklendi", added);
         }
     }
 

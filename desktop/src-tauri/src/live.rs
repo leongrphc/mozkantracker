@@ -112,7 +112,7 @@ pub async fn channels(force_refresh: bool) -> Result<Vec<LiveChannel>, String> {
         .filter_map(|c| async move { c })
         .collect()
         .await;
-    eprintln!("canlı tv: {total} kanaldan {} tanesi yayında", list.len());
+    log::info!("canlı tv: {total} kanaldan {} tanesi yayında", list.len());
     *cache = Some((Instant::now(), list.clone()));
     Ok(list)
 }

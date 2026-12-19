@@ -1,5 +1,6 @@
 pub mod aggregator;
 pub mod cast;
+pub mod diagnostics;
 pub mod discord_rpc;
 pub mod dns;
 pub mod iptv;
@@ -635,6 +636,11 @@ fn set_panic_shortcut(
 }
 
 #[tauri::command]
+fn diagnostics_report(app: tauri::AppHandle) -> diagnostics::Diagnostics {
+    diagnostics::collect(&app)
+}
+
+#[tauri::command]
 fn secret_available() -> bool {
     secrets::available()
 }
@@ -691,7 +697,7 @@ mod panic_key {
                     }
                     return;
                 }
-                Err(err) => eprintln!("panik kısayolu {shortcut} kaydedilemedi: {err}"),
+                Err(err) => log::warn!("panik kısayolu {shortcut} kaydedilemedi: {err}"),
             }
         }
     }
@@ -811,6 +817,7 @@ pub fn run() {
         .expect("yerel akış proxy'si başlatılamadı");
 
     let builder = tauri::Builder::default()
+        .plugin(diagnostics::plugin())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init());
     #[cfg(desktop)]
@@ -842,7 +849,7 @@ pub fn run() {
             {
                 panic_key::register(app.handle());
                 if let Err(err) = setup_tray(app) {
-                    eprintln!("sistem tepsisi başlatılamadı: {err}");
+                    log::warn!("sistem tepsisi başlatılamadı: {err}");
                 }
                 if let Some(window) = app.get_webview_window("main") {
                     let handle = app.handle().clone();
@@ -861,6 +868,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            diagnostics_report,
             secret_available,
             secret_get,
             secret_set,

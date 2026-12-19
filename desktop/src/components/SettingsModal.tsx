@@ -1,6 +1,7 @@
 import { getVersion } from "@tauri-apps/api/app";
 import {
   Activity,
+  Bug,
   Check,
   Cloud,
   Download,
@@ -17,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { buildDiagnostics } from "@/lib/diagnostics";
 import {
   forgetGistToken,
   getGistConfig,
@@ -159,6 +161,25 @@ export function SettingsModal({
   const [gistId, setGistId] = useState(() => getGistConfig().gistId);
   const [lastSyncAt, setLastSyncAt] = useState<number | undefined>(() => getGistConfig().lastSyncAt);
   const [tokenInKeychain, setTokenInKeychain] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<string | null>(null);
+  const [diagMsg, setDiagMsg] = useState<string | null>(null);
+
+  const copyDiagnostics = () => {
+    setDiagMsg(null);
+    const text = buildDiagnostics();
+    void text.then(setDiagnostics);
+    // WebKit panoya yazmayı yalnızca dokunuşun içinde izin verir: metin
+    // hazırlanırken söz ClipboardItem'a verilir, sonra yazılır.
+    const write =
+      typeof ClipboardItem !== "undefined" && navigator.clipboard?.write
+        ? navigator.clipboard.write([
+            new ClipboardItem({ "text/plain": text.then((t) => new Blob([t], { type: "text/plain" })) }),
+          ])
+        : text.then((t) => navigator.clipboard.writeText(t));
+    void write
+      .then(() => setDiagMsg("Tanılama bilgisi kopyalandı. Hata bildirirken yapıştırın."))
+      .catch(() => setDiagMsg("Panoya yazılamadı; aşağıdaki metni seçip kopyalayın."));
+  };
   useEffect(() => {
     let alive = true;
     void loadGistConfig().then((config) => {
@@ -1076,6 +1097,37 @@ export function SettingsModal({
             )}
           </section>
         )}
+
+        <section className="mt-6 border-t border-line pt-5">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+                <Bug className="h-3.5 w-3.5 text-accent" /> Tanılama
+              </h3>
+              <p className="mt-0.5 text-[11px] text-muted">
+                Sürüm, sistem ve günlüğün son satırları. Listeniz, profil adlarınız ve token
+                eklenmez; günlükteki anahtarlar maskelenir.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={copyDiagnostics}
+              className="shrink-0 rounded-md border border-line bg-surface-2 px-3 py-1.5 text-xs text-fg hover:border-accent"
+            >
+              Tanılama bilgisini kopyala
+            </button>
+          </div>
+          {diagMsg && <p className="mt-2 text-[11px] text-muted">{diagMsg}</p>}
+          {diagnostics && (
+            <textarea
+              readOnly
+              value={diagnostics}
+              rows={6}
+              onFocus={(e) => e.currentTarget.select()}
+              className="mt-2 w-full resize-y rounded-md border border-line bg-surface px-2 py-1.5 font-mono text-[10px] leading-snug text-fg/80"
+            />
+          )}
+        </section>
 
         <section className="mt-6 border-t border-line pt-5">
           <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">

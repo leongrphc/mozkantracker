@@ -134,6 +134,15 @@ export interface CastStatus {
   error?: string | null;
 }
 
+export interface Diagnostics {
+  appVersion: string;
+  tauriVersion: string;
+  os: string;
+  arch: string;
+  logPath: string;
+  logTail: string;
+}
+
 export interface ReceivePoll {
   /** Diğer cihazın gönderdiği yedek; bir kez verilir. */
   payload: string | null;
@@ -311,6 +320,7 @@ export const desktopApi = {
 
   transferReceiveStart: () => invoke<ReceiveInfo>("transfer_receive_start"),
   transferReceivePoll: () => invoke<ReceivePoll>("transfer_receive_poll"),
+  diagnosticsReport: () => invoke<Diagnostics>("diagnostics_report"),
   transferReceiveStop: () => invoke<void>("transfer_receive_stop"),
   transferSend: (code: string, payload: string) =>
     invoke<void>("transfer_send", { code, payload }),

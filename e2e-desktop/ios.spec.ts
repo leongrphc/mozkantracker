@@ -64,4 +64,7 @@ test("settings on iPhone hide desktop-only options", async ({ page }) => {
   await expect(page.getByText("Gizlilik", { exact: true })).toBeVisible();
   await expect(page.getByText("Panik Tuşu", { exact: false })).toHaveCount(0);
   await expect(page.getByText("Discord", { exact: false })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Tanılama bilgisini kopyala" }).tap();
+  await expect(page.locator("textarea[readonly]")).toHaveValue(/mozkantracker \(tarayıcı\)[\s\S]*Arayüz: tr/);
 });
