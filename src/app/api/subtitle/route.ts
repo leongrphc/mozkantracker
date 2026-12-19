@@ -22,7 +22,7 @@ export function OPTIONS() {
 }
 
 export async function GET(req: NextRequest) {
-  const limit = rateLimit(req, "subtitle", 60, 60_000);
+  const limit = await rateLimit(req, "subtitle", 60, 60_000);
   if (!limit.ok) {
     return new NextResponse("Too many requests", {
       status: 429,

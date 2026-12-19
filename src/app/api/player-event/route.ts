@@ -6,7 +6,7 @@ function clean(value: unknown) {
 }
 
 export async function POST(req: NextRequest) {
-  const limit = rateLimit(req, "player-event", 120, 60_000);
+  const limit = await rateLimit(req, "player-event", 120, 60_000);
   if (!limit.ok) {
     return new NextResponse(null, {
       status: 429,

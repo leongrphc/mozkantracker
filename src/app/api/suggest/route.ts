@@ -5,7 +5,7 @@ import { toCard } from "@/lib/to-card";
 import { tvmCard, tvmSearch } from "@/lib/tvmaze";
 
 export async function GET(req: NextRequest) {
-  const limit = rateLimit(req, "suggest", 30, 60_000);
+  const limit = await rateLimit(req, "suggest", 30, 60_000);
   if (!limit.ok) {
     return NextResponse.json(
       { error: "rate_limited" },
