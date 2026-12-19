@@ -16,9 +16,35 @@ Kurulum paketi (`.exe` / `.msi`) üretmek için:
 npm run tauri:build
 ```
 
+## Testler
+
+`desktop/` içinde:
+
+```bash
+npm run typecheck && npm run lint && npm test
+cd src-tauri && cargo clippy --all-targets -- -D warnings && cargo test --lib
+```
+
+Depo kökünde, arayüzü iPhone profiliyle Playwright'ta sınamak için: `npm run test:e2e:desktop`.
+
+## iPhone (IPA)
+
+iPhone sürümü aynı kod tabanından `.github/workflows/ios.yml` ile macOS'ta derlenir. Paket imzasızdır; ücretsiz bir Apple kimliğiyle [SideStore](https://sidestore.io) ya da [AltStore](https://altstore.io) üzerinden yüklenir (ücretsiz imza 7 günde bir yenilenir; SideStore bunu arka planda yapar).
+
+1. SideStore/AltStore'a kaynak olarak şunu ekleyin: `https://github.com/leongrphc/mozkantracker/releases/download/ios-source/altstore.json` (uygulamada **Ayarlar → Güncellemeler**'deki "SideStore'a Ekle" düğmesi de aynısını yapar).
+2. Kaynaktan **mozkantracker**'ı kurun. Yeni sürümler aynı kaynaktan gelir; uygulama da açılışta GitHub'daki son `ios-v*` sürümünü denetler.
+
+Her iş akışı çalışması `ios-v<sürüm>-<derleme>` etiketiyle bir ön sürüm yayınlar ve kaynak dosyasını günceller. Yedekler **Dosyalar → Bu iPhone'da → mozkantracker** klasörüne yazılır. iPhone'a özgü notlar: Chromecast için "Yerel Ağ" izni gerekir; HLS yayınları WebKit'in kendi oynatıcısıyla açılır (gerçek tam ekran, arka planda ses ve resim içinde resim).
+
+## Tanılama
+
+Uygulama günlüğü `mozkantracker.log` adıyla uygulama veri klasöründeki `logs` altına yazılır (Windows: `%LOCALAPPDATA%\com.mozkantracker.desktop\logs`). Hata bildirirken **Ayarlar → Tanılama → Tanılama bilgisini kopyala** sürümü, sistemi ve günlüğün son satırlarını panoya alır; token'lar ve ev klasörü maskelenir.
+
+GitHub Gist token'ı Windows Credential Manager'da ya da macOS/iOS Anahtar Zinciri'nde saklanır (Linux ve tarayıcıda yerel depolamada kalır).
+
 ## TMDB Anahtarı (İsteğe Bağlı)
 
-Uygulama varsayılan olarak yerleşik `mozkantracker.vercel.app/api/tmdb` proxy'si ve 24 saatlik yerel disk önbelleğiyle anahtarsız çalışır. İsterseniz **Ayarlar** ekranından kendi TMDB Read Token veya API Key'inizi girerek ya da `desktop/.env` dosyasına ekleyerek doğrudan kendi kotanızla bağlanabilirsiniz:
+Uygulama varsayılan olarak yerleşik `watch.mozkan.com.tr/api/tmdb` proxy'si ve 24 saatlik yerel disk önbelleğiyle anahtarsız çalışır. İsterseniz **Ayarlar** ekranından kendi TMDB Read Token veya API Key'inizi girerek ya da `desktop/.env` dosyasına ekleyerek doğrudan kendi kotanızla bağlanabilirsiniz:
 
 ```env
 VITE_TMDB_READ_TOKEN=eyJhbGciOi...

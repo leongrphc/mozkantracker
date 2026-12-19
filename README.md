@@ -1,6 +1,6 @@
 # mozkantracker
 
-**🔗 Canlı / Live: [mozkantracker.vercel.app](https://mozkantracker.vercel.app)**
+**🔗 Canlı / Live: [watch.mozkan.com.tr](https://watch.mozkan.com.tr)**
 
 [Türkçe](#-türkçe) · [English](#-english)
 
@@ -21,8 +21,9 @@ Dizi ve filmleri ara, Türkiye'de **hangi platformda** izlenebildiğini gör, iz
 - **Listem** — İzleyeceğim / İzliyorum / Bitirdim durumları, bölüm bölüm işaretleme, ilerleme çubuğu, izleme istatistikleri
 - **Kaldığın yerden devam** — ana sayfada her dizinin izlenmemiş ilk bölümü, tek tıkla işaretle
 - **Takvim** — takip ettiğin dizilerin yaklaşan bölümleri, tarihe göre
-- **Yedekleme** — listeni JSON olarak indir, başka cihazda geri yükle
-- **PWA** — telefonun ana ekranına uygulama gibi eklenebilir
+- **Yedekleme** — listeni JSON olarak indir ya da GitHub Gist'e yükle; başka cihazda (masaüstü uygulaması dahil) önizleyip birleştir
+- **PWA** — telefonun ana ekranına uygulama gibi eklenebilir; daha önce açtığın sayfalar ve Listem bağlantı olmadan da açılır
+- **Masaüstü ve iPhone uygulaması** — Windows, macOS, Linux ve iPhone için ayrı uygulama: [desktop/README.md](desktop/README.md)
 
 ### Basit mod (anahtarsız)
 
@@ -53,14 +54,25 @@ VidSrc kaynağı altyazıyı Türkçe açar. `WYZIE_KEY` tanımlıysa altyazı b
 
    → http://localhost:3000
 
-### Yayına alma (Vercel)
+### Yayına alma (Cloudflare Workers)
+
+Site [vinext](https://github.com/cloudflare/vinext) ile derlenip Cloudflare Workers'ta çalışır (`wrangler.jsonc`). Anahtarlar Worker'a gizli değişken olarak bir kez eklenir:
 
 ```bash
-npm i -g vercel
-vercel
-vercel env add TMDB_READ_TOKEN
-vercel --prod
+npx wrangler secret put TMDB_READ_TOKEN
+npx wrangler secret put WYZIE_KEY   # isteğe bağlı
 ```
+
+Elle yayınlamak için:
+
+```bash
+npm run build:vinext
+npm run deploy:vinext
+```
+
+**Otomatik yayın.** Depoya `CLOUDFLARE_API_TOKEN` ("Edit Cloudflare Workers" şablonuyla oluşturulmuş) ve `CLOUDFLARE_ACCOUNT_ID` gizli anahtarları eklenince `Deploy Web` iş akışı `master`'a gelen her değişikliği denetleyip yayınlar. Pull request'lerde trafiği değiştirmeyen bir önizleme sürümü yüklenir ve adresi PR'a yorum olarak yazılır.
+
+API uçlarının hız sınırları (`ratelimits`, `wrangler.jsonc`) tüm Worker örnekleri arasında ortaktır; TMDB yanıtları Cloudflare'in kenar önbelleğinde tutulur. `next dev` ile yerelde çalışırken bunların yerine bellek içi sayaç kullanılır.
 
 ---
 
@@ -79,8 +91,9 @@ Search TV shows and movies, see **which streaming platforms** carry them in Turk
 - **My List (Listem)** — Plan to watch / Watching / Completed, per-episode tracking, progress bars, watch stats
 - **Continue watching** — first unwatched episode of every show on the home page, one-click mark
 - **Calendar (Takvim)** — upcoming episodes of the shows you follow, grouped by date
-- **Backup** — export your list as JSON and import it on another device
-- **PWA** — installable to your phone's home screen
+- **Backup** — export your list as JSON or push it to a GitHub Gist; preview and merge it on another device (the desktop app included)
+- **PWA** — installable to your phone's home screen; pages you have opened and My List load without a connection
+- **Desktop and iPhone app** — a separate app for Windows, macOS, Linux and iPhone: [desktop/README.md](desktop/README.md)
 
 ### Keyless mode
 
@@ -111,20 +124,32 @@ The VidSrc source turns subtitles on in Turkish. When `WYZIE_KEY` is set, subtit
 
    → http://localhost:3000
 
-### Deploy (Vercel)
+### Deploy (Cloudflare Workers)
+
+The site is built with [vinext](https://github.com/cloudflare/vinext) and runs on Cloudflare Workers (`wrangler.jsonc`). Add the keys to the Worker once, as secrets:
 
 ```bash
-npm i -g vercel
-vercel
-vercel env add TMDB_READ_TOKEN
-vercel --prod
+npx wrangler secret put TMDB_READ_TOKEN
+npx wrangler secret put WYZIE_KEY   # optional
 ```
+
+To deploy by hand:
+
+```bash
+npm run build:vinext
+npm run deploy:vinext
+```
+
+**Automatic deploys.** Once the repository has the `CLOUDFLARE_API_TOKEN` (made from the "Edit Cloudflare Workers" template) and `CLOUDFLARE_ACCOUNT_ID` secrets, the `Deploy Web` workflow checks and deploys every change to `master`. Pull requests get a preview version that takes no traffic; its URL is posted as a PR comment.
+
+API rate limits (`ratelimits` in `wrangler.jsonc`) are shared across all Worker instances, and TMDB responses are kept in Cloudflare's edge cache. Under `next dev` an in-memory counter stands in for them.
 
 ---
 
 ## Teknoloji / Tech stack
 
-- **Next.js 16** (App Router, Cache Components) · **React 19** · **TypeScript**
+- **Next.js 16** (App Router, Cache Components) · **React 19** · **TypeScript**, built with **vinext** for **Cloudflare Workers**
+- Desktop / iPhone: **Tauri 2** (Rust) with a React + Vite frontend (`desktop/`)
 - **Tailwind CSS 4**
 - TMDB / TVmaze responses are cached server-side hourly with `use cache`; the API key stays on the server and never reaches the browser. / TMDB/TVmaze yanıtları sunucuda `use cache` ile saatlik önbelleğe alınır; anahtar tarayıcıya gitmez.
 
