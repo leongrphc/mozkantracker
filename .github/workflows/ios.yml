@@ -30,6 +30,9 @@ jobs:
         working-directory: desktop
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Sürüm, en yakın masaüstü etiketinden (v*) okunur; etiketler için tam geçmiş gerekir.
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -52,6 +55,25 @@ jobs:
       - name: Install desktop dependencies
         run: npm ci
 
+      # Depodaki sürüm (0.1.0) yalnızca yer tutucu: masaüstü yayınları sürümü etiketten
+      # alır. IPA da aynı sürümü taşısın ki uygulama içi güncelleme denetimi doğru çalışsın.
+      - name: Sync version from latest desktop tag
+        run: |
+          TAG=$(git describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null || true)
+          if [ -z "$TAG" ]; then
+            echo "::warning::v* etiketi bulunamadı; sürüm depodaki gibi kalıyor"
+            exit 0
+          fi
+          node -e '
+            const fs = require("fs");
+            for (const f of ["src-tauri/tauri.conf.json", "package.json"]) {
+              const j = JSON.parse(fs.readFileSync(f, "utf8"));
+              j.version = process.argv[1];
+              fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
+            }
+          ' "${TAG#v}"
+          echo "Sürüm: ${TAG#v} (derleme ${{ github.run_number }})"
+
       - name: Typecheck & test frontend
         run: |
           npm run typecheck
@@ -65,6 +87,9 @@ jobs:
           fi
 
       - name: Build unsigned IPA
+        env:
+          # Uygulama içi güncelleme denetimi aynı sürümün daha yeni derlemelerini bununla ayırır.
+          VITE_IOS_BUILD: ${{ github.run_number }}
         run: npx tauri ios build --no-sign --ci --build-number ${{ github.run_number }}
 
       - name: Locate IPA

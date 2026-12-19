@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   compareVersions,
   getAutoCheckUpdates,
+  parseIosTag,
+  pickIosUpdate,
   pickWindowsInstallerUrl,
   setAutoCheckUpdates,
 } from "../updater";
@@ -64,5 +66,39 @@ describe("updater helpers", () => {
     expect(getAutoCheckUpdates()).toBe(false);
     setAutoCheckUpdates(true);
     expect(getAutoCheckUpdates()).toBe(true);
+  });
+
+  it("parses iOS tags and ignores desktop tags", () => {
+    expect(parseIosTag("ios-v0.6.3-12")).toEqual({ version: "0.6.3", build: 12 });
+    expect(parseIosTag("v0.6.3")).toBeNull();
+    expect(parseIosTag("ios-v0.6.3")).toBeNull();
+  });
+
+  it("offers only newer iOS builds, never desktop releases", () => {
+    const releases = [
+      { tag_name: "v0.6.3", html_url: "https://gh/v0.6.3", assets: [] },
+      {
+        tag_name: "ios-v0.6.3-12",
+        html_url: "https://gh/ios-12",
+        body: "notlar",
+        assets: [{ name: "mozkantracker-ios-0.6.3-12.ipa", browser_download_url: "https://gh/12.ipa", size: 1 }],
+      },
+      { tag_name: "ios-v0.6.3-9", html_url: "https://gh/ios-9", assets: [] },
+      { tag_name: "ios-v0.6.4-13", html_url: "https://gh/ios-13", draft: true, assets: [] },
+    ];
+
+    // Eski IPA (0.1.0) masaüstünün v0.6.3'ünü değil, en yeni iOS derlemesini görür.
+    expect(pickIosUpdate(releases, "0.1.0", 4)).toMatchObject({
+      version: "0.6.3",
+      build: 12,
+      pageUrl: "https://gh/ios-12",
+      ipaUrl: "https://gh/12.ipa",
+      notes: "notlar",
+    });
+    // Aynı sürümde derleme numarası karar verir; taslaklar sayılmaz.
+    expect(pickIosUpdate(releases, "0.6.3", 9)?.build).toBe(12);
+    expect(pickIosUpdate(releases, "0.6.3", 12)).toBeNull();
+    expect(pickIosUpdate(releases, "0.7.0", 1)).toBeNull();
+    expect(pickIosUpdate([releases[0]!], "0.1.0", 1)).toBeNull();
   });
 });

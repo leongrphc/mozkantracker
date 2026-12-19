@@ -63,8 +63,10 @@ import {
   switchProfile,
   useProfiles,
 } from "@/lib/profiles";
+import { openExternal } from "@/lib/open-external";
 import {
   desktopApi,
+  isIOS,
   isTauriRuntime,
   type ProviderHealth,
   type ProviderInfo,
@@ -87,6 +89,7 @@ import {
 import { resetTrackerCache } from "@/lib/tracker";
 import {
   checkForAppUpdate,
+  currentIosBuild,
   getAutoCheckUpdates,
   setAutoCheckUpdates,
   type UpdateCheckResult,
@@ -879,7 +882,10 @@ export function SettingsModal({
                 <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
                   <Download className="h-3.5 w-3.5 text-accent" /> Güncellemeler
                 </h3>
-                <p className="mt-0.5 text-[11px] text-muted">Mevcut sürüm: v{appVersion}</p>
+                <p className="mt-0.5 text-[11px] text-muted">
+                  Mevcut sürüm: v{appVersion}
+                  {isIOS() && currentIosBuild() > 0 && ` (${currentIosBuild()})`}
+                </p>
               </div>
               <button
                 type="button"
@@ -968,15 +974,23 @@ export function SettingsModal({
                         href={updateResult.downloadUrl}
                         target="_blank"
                         rel="noreferrer"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          void openExternal(updateResult.downloadUrl!);
+                        }}
                         className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 font-semibold text-accent-ink"
                       >
-                        <Download className="h-3 w-3" /> Kurulumu İndir
+                        <Download className="h-3 w-3" /> {isIOS() ? "IPA'yı İndir" : "Kurulumu İndir"}
                       </a>
                     )}
                     <a
                       href={updateResult.pageUrl}
                       target="_blank"
                       rel="noreferrer"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        void openExternal(updateResult.pageUrl);
+                      }}
                       className="inline-flex items-center gap-1 text-accent underline"
                     >
                       Sürüm Sayfası <ExternalLink className="h-3 w-3" />

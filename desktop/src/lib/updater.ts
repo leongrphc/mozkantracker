@@ -1,7 +1,7 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
-import { desktopApi, isTauriRuntime, type ReleaseAsset } from "./tauri-api";
+import { desktopApi, isIOS, isTauriRuntime, type ReleaseAsset } from "./tauri-api";
 
 export const AUTO_UPDATE_KEY = "mozkantracker.desktop.auto_check_updates";
 
@@ -61,6 +61,87 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
+/** GitHub Releases API'sinden okunan alanlar. */
+export interface GithubRelease {
+  tag_name: string;
+  body?: string | null;
+  html_url: string;
+  draft?: boolean;
+  assets?: { name: string; browser_download_url: string; size: number }[];
+}
+
+export interface IosRelease {
+  version: string;
+  build: number;
+  notes: string;
+  pageUrl: string;
+  ipaUrl?: string;
+}
+
+const IOS_RELEASES_API = "https://api.github.com/repos/leongrphc/mozkantracker/releases?per_page=30";
+
+/** iOS etiketleri `ios-v<sürüm>-<derleme>` biçimindedir: "ios-v0.6.3-12". */
+export function parseIosTag(tag: string): { version: string; build: number } | null {
+  const m = /^ios-v(\d+(?:\.\d+)*)-(\d+)$/.exec(tag.trim());
+  return m ? { version: m[1]!, build: Number(m[2]) } : null;
+}
+
+/**
+ * En yeni iOS sürümünü bulur; kurulu sürümden (sürüm, sonra derleme numarası)
+ * yeni değilse null döner. Masaüstü etiketleri (v0.6.3) hiç dikkate alınmaz.
+ */
+export function pickIosUpdate(
+  releases: GithubRelease[],
+  currentVersion: string,
+  currentBuild: number,
+): IosRelease | null {
+  let best: IosRelease | null = null;
+  for (const r of releases) {
+    if (r.draft) continue;
+    const tag = parseIosTag(r.tag_name);
+    if (!tag) continue;
+    const cmp = best ? compareVersions(tag.version, best.version) : 1;
+    if (!best || cmp > 0 || (cmp === 0 && tag.build > best.build)) {
+      const ipa = (r.assets ?? []).find((a) => a.name.toLowerCase().endsWith(".ipa"));
+      best = {
+        version: tag.version,
+        build: tag.build,
+        notes: r.body ?? "",
+        pageUrl: r.html_url,
+        ipaUrl: ipa?.browser_download_url,
+      };
+    }
+  }
+  if (!best) return null;
+  const cmp = compareVersions(best.version, currentVersion);
+  if (cmp < 0 || (cmp === 0 && best.build <= currentBuild)) return null;
+  return best;
+}
+
+/** CI'nin IPA'ya gömdüğü derleme numarası (yerel derlemede 0). */
+export function currentIosBuild(): number {
+  const raw = Number.parseInt(String(import.meta.env.VITE_IOS_BUILD ?? ""), 10);
+  return Number.isFinite(raw) && raw > 0 ? raw : 0;
+}
+
+async function checkIosUpdate(currentVersion: string): Promise<UpdateCheckResult> {
+  const res = await fetch(IOS_RELEASES_API, {
+    headers: { Accept: "application/vnd.github+json" },
+  });
+  if (!res.ok) throw new Error(`GitHub ${res.status}`);
+  const releases = (await res.json()) as GithubRelease[];
+  const rel = pickIosUpdate(Array.isArray(releases) ? releases : [], currentVersion, currentIosBuild());
+  if (!rel) return { kind: "up-to-date", currentVersion };
+  return {
+    kind: "manual-release",
+    currentVersion,
+    version: `${rel.version} (${rel.build})`,
+    notes: rel.notes,
+    pageUrl: rel.pageUrl,
+    downloadUrl: rel.ipaUrl,
+  };
+}
+
 export function pickWindowsInstallerUrl(assets: ReleaseAsset[]): string | undefined {
   const valid = assets.filter((a) => !a.name.toLowerCase().endsWith(".sig"));
   const exe = valid.find((a) => a.name.toLowerCase().endsWith(".exe"));
@@ -73,6 +154,9 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
   const currentVersion = isTauriRuntime()
     ? await getVersion().catch(() => "0.1.0")
     : "0.1.0";
+
+  // iPhone'da Tauri güncelleyicisi yok; masaüstü sürümleri (v*) de iOS'a uymaz.
+  if (isIOS()) return checkIosUpdate(currentVersion);
 
   if (isTauriRuntime()) {
     try {

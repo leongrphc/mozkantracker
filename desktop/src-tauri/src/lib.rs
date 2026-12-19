@@ -765,7 +765,9 @@ pub fn run() {
     let proxy = tauri::async_runtime::block_on(StreamProxy::start())
         .expect("yerel akış proxy'si başlatılamadı");
 
-    let builder = tauri::Builder::default().plugin(tauri_plugin_notification::init());
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init());
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_process::init())
