@@ -33,8 +33,6 @@ import {
 import {
   getAudioBoost,
   getAudioPref,
-  getDiscordClientId,
-  getDiscordRpcEnabled,
   getMediaLangMemory,
   getNightMode,
   getSecondarySubLangPref,
@@ -100,6 +98,9 @@ import {
   syncFullscreenTrack,
 } from "./player/native-media";
 import { PlayerSettingsMenu } from "./player/PlayerSettingsMenu";
+import { useAudioEffects } from "./player/use-audio-effects";
+import { useDiscordPresence } from "./player/use-discord-presence";
+import { useMediaSession } from "./player/use-media-session";
 import { SubtitleOverlay } from "./player/SubtitleOverlay";
 
 const EMPTY_CUES: SubtitleCue[] = [];
@@ -179,11 +180,6 @@ export function HlsPlayerModal({
   const autoFailCountRef = useRef(0);
   const lastSubIdxRef = useRef<number>(0);
   const outroDismissedRef = useRef(false);
-  const audioNodesRef = useRef<{
-    ctx: AudioContext;
-    gain: GainNode;
-    comp: DynamicsCompressorNode;
-  } | null>(null);
 
   const [status, setStatus] = useState<string>("Kaynaklar taranıyor…");
   const [error, setError] = useState<string | null>(null);
@@ -937,86 +933,21 @@ export function HlsPlayerModal({
       video?.removeEventListener("enterpictureinpicture", onEnterPip);
       video?.removeEventListener("leavepictureinpicture", onLeavePip);
       if (osdTimerRef.current) window.clearTimeout(osdTimerRef.current);
-      if (audioNodesRef.current) {
-        void audioNodesRef.current.ctx.close().catch(() => {});
-        audioNodesRef.current = null;
-      }
       if (isTauriRuntime()) {
-        void desktopApi.discordClearActivity();
         void getCurrentWindow().setFullscreen(false).catch(() => {});
         void getCurrentWindow().setAlwaysOnTop(false).catch(() => {});
       }
     };
   }, []);
 
-  // Discord Rich Presence
-  useEffect(() => {
-    if (!isTauriRuntime() || isIOS() || !getDiscordRpcEnabled()) return;
-    if (!playing) {
-      void desktopApi.discordClearActivity();
-      return;
-    }
-    const nowSec = Math.floor(Date.now() / 1000);
-    const v = videoRef.current;
-    const rem = v && Number.isFinite(v.duration) && v.duration > v.currentTime
-      ? Math.floor(v.duration - v.currentTime)
-      : 0;
-    const stateText =
-      request.season && request.episode
-        ? `S${request.season}E${request.episode} · İzliyor`
-        : request.mediaType === "tv"
-          ? "Dizi İzliyor"
-          : "Film İzliyor";
-    void desktopApi.discordSetActivity({
-      clientId: getDiscordClientId(),
-      details: request.title,
-      stateText,
-      startTs: nowSec,
-      endTs: rem > 0 ? nowSec + rem : undefined,
-    });
-  }, [playing, request.title, request.season, request.episode, request.mediaType]);
-
-  // Ses yükseltme (%100–%200) ve gece modu kompresörü (sadece ihtiyaç olduğunda bağla)
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (!audioNodesRef.current && audioBoost <= 1 && !nightMode) return;
-    // WebKit, kendi oynattığı HLS'in sesini Web Audio'ya vermez: bağlanırsa ses tamamen kesilir.
-    if (nativeHls && !audioNodesRef.current) return;
-
-    try {
-      if (!audioNodesRef.current) {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const source = ctx.createMediaElementSource(video);
-        const comp = ctx.createDynamicsCompressor();
-        const gain = ctx.createGain();
-        source.connect(comp);
-        comp.connect(gain);
-        gain.connect(ctx.destination);
-        audioNodesRef.current = { ctx, gain, comp };
-      }
-
-      const { ctx, gain, comp } = audioNodesRef.current;
-      if (ctx.state === "suspended") void ctx.resume().catch(() => {});
-      gain.gain.value = audioBoost;
-      if (nightMode) {
-        comp.threshold.value = -24;
-        comp.knee.value = 30;
-        comp.ratio.value = 12;
-        comp.attack.value = 0.003;
-        comp.release.value = 0.25;
-      } else {
-        comp.threshold.value = 0;
-        comp.ratio.value = 1;
-      }
-    } catch {
-      // Ses grafiği oluşturulamazsa standart video sesine devam et
-    }
-  }, [audioBoost, nightMode, activeSource, nativeHls]);
+  useDiscordPresence(videoRef, {
+    playing,
+    title: request.title,
+    mediaType: request.mediaType,
+    season: request.season,
+    episode: request.episode,
+  });
+  useAudioEffects(videoRef, { boost: audioBoost, nightMode, sourceKey: activeSource, nativeHls });
 
   const flushProgress = useCallback(() => {
     const video = videoRef.current;
@@ -1143,45 +1074,15 @@ export function HlsPlayerModal({
     return () => window.clearTimeout(timer);
   }, [autoNextSec, goNextEpisode]);
 
-  // Windows donanım medya tuşları ve MediaSession kartı
-  useEffect(() => {
-    if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
-    const ms = navigator.mediaSession;
-    const epLabel =
-      request.season && request.episode ? ` · S${request.season}E${request.episode}` : "";
-    try {
-      ms.metadata = new MediaMetadata({
-        title: `${request.title}${epLabel}`,
-        artist: activeSource?.label || "mozkantracker",
-        artwork: request.poster
-          ? [{ src: request.poster, sizes: "500x750", type: "image/jpeg" }]
-          : [],
-      });
-      ms.setActionHandler("play", () => void videoRef.current?.play().catch(() => {}));
-      ms.setActionHandler("pause", () => videoRef.current?.pause());
-      ms.setActionHandler("seekbackward", () => {
-        if (videoRef.current) videoRef.current.currentTime = Math.max(0, videoRef.current.currentTime - 10);
-      });
-      ms.setActionHandler("seekforward", () => {
-        if (videoRef.current) videoRef.current.currentTime += 10;
-      });
-      ms.setActionHandler("nexttrack", nextEp && onSwitchRequest ? () => goNextEpisode() : null);
-    } catch {
-      // Ortam MediaMetadata/handler desteklemiyorsa sessiz geç
-    }
-    return () => {
-      try {
-        ms.metadata = null;
-        ms.setActionHandler("play", null);
-        ms.setActionHandler("pause", null);
-        ms.setActionHandler("seekbackward", null);
-        ms.setActionHandler("seekforward", null);
-        ms.setActionHandler("nexttrack", null);
-      } catch {
-        // yoksay
-      }
-    };
-  }, [request.title, request.season, request.episode, request.poster, activeSource?.label, nextEp, onSwitchRequest, goNextEpisode]);
+  // Windows donanım medya tuşları, MediaSession kartı ve iPhone kilit ekranı
+  useMediaSession(videoRef, {
+    title: request.title,
+    season: request.season,
+    episode: request.episode,
+    poster: request.poster,
+    sourceLabel: activeSource?.label,
+    onNext: nextEp && onSwitchRequest ? goNextEpisode : null,
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

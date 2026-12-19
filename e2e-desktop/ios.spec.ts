@@ -38,6 +38,9 @@ test("a short tap still opens the card", async ({ page }) => {
   await page.locator("[data-card]").filter({ hasText: "Arrival" }).first().locator("button").first().tap();
   await expect(page.locator("[data-sheet-panel]")).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: "Arrival" })).toBeVisible();
+  await page.getByRole("button", { name: "Geri" }).tap();
+  await expect(page.getByRole("heading", { level: 1, name: "Arrival" })).toHaveCount(0);
+  await expect(page.locator("[data-card]").filter({ hasText: "Severance" }).first()).toBeVisible();
 });
 
 test("pulling down at the top of home reloads it", async ({ page, tmdb }) => {

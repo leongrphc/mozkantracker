@@ -83,6 +83,7 @@ import { getDisabledProviders, getMinimizeToTray } from "./lib/player-prefs";
 import { useProfiles } from "./lib/profiles";
 import { cardFromTracked, computeNextEpisode } from "./lib/stats";
 import { useSchedules } from "./lib/use-schedules";
+import { useDetailHistory } from "./lib/detail-history";
 import { mediaGridClass, useAppDesign, useCardDensity } from "./lib/theme";
 import {
   desktopApi,
@@ -117,8 +118,6 @@ import {
 type AvailableUpdate = Exclude<UpdateCheckResult, { kind: "up-to-date" }>;
 
 type NavTab = "home" | "discover" | "list" | "stats" | "calendar" | "robot" | "live" | "downloads";
-type HistoryEntry = { type: TmdbMediaType; id: number };
-
 export function App() {
   const t = useT();
   const design = useAppDesign();
@@ -132,8 +131,8 @@ export function App() {
   trackedListRef.current = tracker.list;
 
   const [tab, setTab] = useState<NavTab>("home");
-  const [historyStack, setHistoryStack] = useState<HistoryEntry[]>([]);
-  const selected = historyStack[historyStack.length - 1] ?? null;
+  const history = useDetailHistory();
+  const { selected, back: goBack, clear: clearHistory } = history;
 
   const [playReq, setPlayReq] = useState<PlayRequest | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -155,7 +154,7 @@ export function App() {
     setSearchResults(null);
     setScraperSearch([]);
     setSearching(false);
-    setHistoryStack([]);
+    clearHistory();
   }, [profile.id]);
 
   const [trending, setTrending] = useState<TmdbCard[]>([]);
@@ -172,17 +171,7 @@ export function App() {
 
   const tmdbReady = hasTmdbKey();
 
-  const openMedia = useCallback((card: TmdbCard) => {
-    setHistoryStack((prev) => {
-      const top = prev[prev.length - 1];
-      if (top && top.type === card.type && top.id === card.id) return prev;
-      return [...prev, { type: card.type, id: card.id }];
-    });
-  }, []);
-
-  const goBack = useCallback(() => {
-    setHistoryStack((prev) => prev.slice(0, -1));
-  }, []);
+  const openMedia = history.open;
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -340,11 +329,11 @@ export function App() {
         else if (paletteOpen) setPaletteOpen(false);
         else if (shortcutsOpen) setShortcutsOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
-        else if (historyStack.length > 0) goBack();
+        else if (history.depth > 0) goBack();
         return;
       }
 
-      if (e.altKey && e.key === "ArrowLeft" && historyStack.length > 0) {
+      if (e.altKey && e.key === "ArrowLeft" && history.depth > 0) {
         e.preventDefault();
         goBack();
         return;
@@ -361,14 +350,14 @@ export function App() {
       } else if (e.key >= "1" && e.key <= "8") {
         const next = tabOrder[Number(e.key) - 1];
         if (next) {
-          setHistoryStack([]);
+          clearHistory();
           setSearchResults(null);
           setTab(next);
         }
       }
     };
     const onMouseUp = (e: MouseEvent) => {
-      if (e.button === 3 && !playReq && historyStack.length > 0) {
+      if (e.button === 3 && !playReq && history.depth > 0) {
         e.preventDefault();
         goBack();
       }
@@ -379,7 +368,7 @@ export function App() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mouseup", onMouseUp);
     };
-  }, [playReq, rouletteOpen, onboardingOpen, paletteOpen, shortcutsOpen, settingsOpen, historyStack.length, goBack]);
+  }, [playReq, rouletteOpen, onboardingOpen, paletteOpen, shortcutsOpen, settingsOpen, history.depth, goBack]);
 
   const runSearch = async (query: string) => {
     const q = query.trim();
@@ -390,7 +379,7 @@ export function App() {
       setSearching(false);
       return;
     }
-    setHistoryStack([]);
+    clearHistory();
     setSearching(true);
     setSearchResults([]);
     setScraperSearch([]);
@@ -455,7 +444,7 @@ export function App() {
   ];
 
   const goTab = (id: NavTab) => {
-    setHistoryStack([]);
+    clearHistory();
     setSearchResults(null);
     setBrowseOpen(false);
     setTab(id);
@@ -502,7 +491,7 @@ export function App() {
         <IosCardActions
           card={cardMenu}
           onClose={() => setCardMenu(null)}
-          onOpen={(c) => openMedia({ id: c.id, type: c.type, title: c.title, poster: c.poster, year: c.year })}
+          onOpen={(c) => openMedia({ type: c.type, id: c.id })}
         />
       )}
     </>
@@ -1046,7 +1035,7 @@ export function App() {
           <CommandPaletteModal
             onClose={() => setPaletteOpen(false)}
             onNavigate={(nextTab) => {
-              setHistoryStack([]);
+              clearHistory();
               setSearchResults(null);
               setTab(nextTab);
             }}
@@ -1076,7 +1065,7 @@ export function App() {
         <button
           type="button"
           onClick={() => {
-            setHistoryStack([]);
+            clearHistory();
             setSearchResults(null);
             setTab("home");
           }}
@@ -1096,7 +1085,7 @@ export function App() {
                 key={id}
                 type="button"
                 onClick={() => {
-                  setHistoryStack([]);
+                  clearHistory();
                   setSearchResults(null);
                   setTab(id);
                 }}
