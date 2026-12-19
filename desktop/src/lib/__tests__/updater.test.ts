@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   compareVersions,
   getAutoCheckUpdates,
+  ALTSTORE_SOURCE_URL,
   parseIosTag,
   pickIosUpdate,
+  sideloadSourceLinks,
   pickWindowsInstallerUrl,
   setAutoCheckUpdates,
 } from "../updater";
@@ -100,5 +102,11 @@ describe("updater helpers", () => {
     expect(pickIosUpdate(releases, "0.6.3", 12)).toBeNull();
     expect(pickIosUpdate(releases, "0.7.0", 1)).toBeNull();
     expect(pickIosUpdate([releases[0]!], "0.1.0", 1)).toBeNull();
+  });
+
+  it("builds SideStore and AltStore deep links for the source", () => {
+    const links = sideloadSourceLinks();
+    expect(links.sidestore).toBe(`sidestore://source?url=${encodeURIComponent(ALTSTORE_SOURCE_URL)}`);
+    expect(links.altstore.startsWith("altstore://source?url=https%3A%2F%2Fgithub.com%2F")).toBe(true);
   });
 });

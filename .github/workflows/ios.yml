@@ -11,10 +11,10 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: "IPA'yı GitHub Release'e de yükle (ios-v<sürüm>-<build> etiketiyle)"
+        description: "IPA'yı GitHub Release'e yükle (ios-v<sürüm>-<build>) ve AltStore/SideStore kaynağını güncelle"
         required: false
         type: boolean
-        default: false
+        default: true
 
 concurrency:
   group: ios-${{ github.ref }}
@@ -106,6 +106,10 @@ jobs:
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "tag=ios-v${VERSION}-${{ github.run_number }}" >> "$GITHUB_OUTPUT"
           ls -lh "$RUNNER_TEMP/$NAME"
+          # AltStore kaynağındaki izinler IPA'nınkilerle birebir aynı olmalı.
+          mkdir -p "$RUNNER_TEMP/ipa" && unzip -q "$IPA" -d "$RUNNER_TEMP/ipa"
+          plutil -convert json -o "$RUNNER_TEMP/info-plist.json" "$RUNNER_TEMP"/ipa/Payload/*.app/Info.plist
+          echo "plist=$RUNNER_TEMP/info-plist.json" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -125,3 +129,21 @@ jobs:
             --title "mozkantracker iOS ${{ steps.ipa.outputs.tag }}" \
             --notes "İmzasız IPA. Sideloadly veya AltStore ile ücretsiz Apple ID kullanarak kurun." \
             --prerelease
+
+      # AltStore / SideStore kaynağı: sabit adresli "ios-source" sürümünde tutulur.
+      # Telefona bir kez eklenir; yeni derlemeler oradan görünür, SideStore imzayı yeniler.
+      - name: Update AltStore / SideStore source
+        if: inputs.publish_release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api "repos/${{ github.repository }}/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          node scripts/altstore-source.mjs "$RUNNER_TEMP/releases.json" "${{ steps.ipa.outputs.plist }}" > "$RUNNER_TEMP/altstore.json"
+          if ! gh release view ios-source >/dev/null 2>&1; then
+            gh release create ios-source \
+              --target "${{ github.sha }}" \
+              --title "mozkantracker iOS kaynağı (AltStore / SideStore)" \
+              --notes "AltStore veya SideStore'da Kaynaklar → + ile şu adresi ekleyin: https://github.com/${{ github.repository }}/releases/download/ios-source/altstore.json" \
+              --prerelease
+          fi
+          gh release upload ios-source "$RUNNER_TEMP/altstore.json" --clobber

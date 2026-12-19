@@ -78,6 +78,19 @@ export interface IosRelease {
   ipaUrl?: string;
 }
 
+/** ios.yml'nin her iOS yayınında güncellediği AltStore / SideStore kaynağı. */
+export const ALTSTORE_SOURCE_URL =
+  "https://github.com/leongrphc/mozkantracker/releases/download/ios-source/altstore.json";
+
+/** Kaynağı doğrudan ilgili uygulamada açan bağlantılar. */
+export function sideloadSourceLinks(url = ALTSTORE_SOURCE_URL) {
+  const encoded = encodeURIComponent(url);
+  return {
+    sidestore: `sidestore://source?url=${encoded}`,
+    altstore: `altstore://source?url=${encoded}`,
+  };
+}
+
 const IOS_RELEASES_API = "https://api.github.com/repos/leongrphc/mozkantracker/releases?per_page=30";
 
 /** iOS etiketleri `ios-v<sürüm>-<derleme>` biçimindedir: "ios-v0.6.3-12". */

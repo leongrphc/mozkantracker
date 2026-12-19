@@ -88,10 +88,12 @@ import {
 } from "@/lib/tmdb";
 import { resetTrackerCache } from "@/lib/tracker";
 import {
+  ALTSTORE_SOURCE_URL,
   checkForAppUpdate,
   currentIosBuild,
   getAutoCheckUpdates,
   setAutoCheckUpdates,
+  sideloadSourceLinks,
   type UpdateCheckResult,
   type UpdateProgress,
 } from "@/lib/updater";
@@ -918,6 +920,48 @@ export function SettingsModal({
               />
               Açılışta güncellemeleri otomatik denetle
             </label>
+
+            {onPhone && (
+              <div className="mt-3 rounded-md border border-line bg-surface p-3 text-[11px] leading-relaxed text-muted">
+                <p>
+                  Bu kaynağı SideStore veya AltStore'a eklersen yeni sürümler oradan gelir; SideStore
+                  7 günlük imzayı da kendisi yeniler.
+                </p>
+                <div className="mt-2 flex items-center gap-2">
+                  <code className="min-w-0 flex-1 truncate rounded bg-surface-2 px-2 py-1 font-mono text-fg">
+                    {ALTSTORE_SOURCE_URL}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void navigator.clipboard
+                        ?.writeText(ALTSTORE_SOURCE_URL)
+                        .then(() => setUpdateMsg("Kaynak adresi kopyalandı."))
+                        .catch(() => setUpdateMsg("Kopyalanamadı; adresi elle seçin."))
+                    }
+                    className="shrink-0 rounded-md border border-line bg-surface-2 px-2.5 py-1 text-fg hover:border-accent"
+                  >
+                    Kopyala
+                  </button>
+                </div>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void openExternal(sideloadSourceLinks().sidestore)}
+                    className="flex-1 rounded-md bg-accent px-2.5 py-1.5 font-semibold text-accent-ink"
+                  >
+                    SideStore'a Ekle
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void openExternal(sideloadSourceLinks().altstore)}
+                    className="flex-1 rounded-md border border-line bg-surface-2 px-2.5 py-1.5 text-fg hover:border-accent"
+                  >
+                    AltStore'a Ekle
+                  </button>
+                </div>
+              </div>
+            )}
 
             {updateMsg && <p className="mt-2 text-xs text-muted">{updateMsg}</p>}
 
