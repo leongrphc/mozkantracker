@@ -9,7 +9,7 @@ import { useSyncExternalStore } from "react";
 import { z } from "zod";
 import { todayInTurkey } from "../../shared/episodes";
 import {
-  BACKUP_VERSION, episodeProgress, mergeLists,
+  BACKUP_VERSION, episodeProgress, mergeItems, mergeLists, mergeWatched,
   type CustomList, type ProgressMap, type PlaybackProgress, type Review,
 } from "../../shared/backup";
 import type { MediaKind, PosterCardData } from "@/components/poster-card";
@@ -394,18 +394,9 @@ export function parseBackup(json: string): TrackerState {
 }
 
 export function mergeBackup(base: TrackerState, incoming: TrackerState): TrackerState {
-  const list = { ...base.list };
-  const watched = { ...base.watched };
-  for (const [key, item] of Object.entries(incoming.list)) {
-    const prev = list[key];
-    list[key] = !prev || item.updatedAt > prev.updatedAt
-      ? { ...prev, ...item } : { ...item, ...prev };
-  }
-  for (const [key, episodes] of Object.entries(incoming.watched)) {
-    watched[key] = [...new Set([...(watched[key] ?? []), ...episodes])];
-  }
   return {
-    list, watched,
+    list: mergeItems(base.list, incoming.list),
+    watched: mergeWatched(base.watched, incoming.watched),
     ...((base.watchEvents || incoming.watchEvents) && {
       watchEvents: mergeWatchEvents(base.watchEvents ?? [], incoming.watchEvents ?? []),
     }),

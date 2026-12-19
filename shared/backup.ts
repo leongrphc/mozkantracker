@@ -61,6 +61,49 @@ export function withLatestSeries(progress: ProgressMap): ProgressMap {
   return indexed;
 }
 
+interface Stamped {
+  updatedAt: number;
+  genres?: string[];
+}
+
+/**
+ * Aynı yapımın iki kaydını birleştirir (web ve masaüstü aynı kuralı kullanır):
+ * daha yeni olan kazanır, eşitlikte gelen kayıt. Yeni kayıtta boş kalan
+ * alanlar (puan, not, izleme tarihi, boş tür listesi…) öbüründen gelir;
+ * birleştirme bilgi silmez, birebir geri yükleme "değiştir" ile yapılır.
+ */
+export function mergeItem<T extends Stamped>(current: T | undefined, incoming: T): T {
+  if (!current) return incoming;
+  const [newer, older] = incoming.updatedAt >= current.updatedAt ? [incoming, current] : [current, incoming];
+  const merged = { ...older } as Record<string, unknown>;
+  for (const [key, value] of Object.entries(newer)) {
+    if (value !== undefined) merged[key] = value;
+  }
+  if (!newer.genres?.length && older.genres?.length) merged.genres = older.genres;
+  return merged as unknown as T;
+}
+
+export function mergeItems<T extends Stamped>(
+  base: Record<string, T>,
+  incoming: Record<string, T>,
+): Record<string, T> {
+  const out = { ...base };
+  for (const [key, item] of Object.entries(incoming)) out[key] = mergeItem(out[key], item);
+  return out;
+}
+
+/** İzlenen bölümler: iki taraftakilerin hepsi, tekrarsız. */
+export function mergeWatched(
+  base: Record<string, string[]>,
+  incoming: Record<string, string[]>,
+): Record<string, string[]> {
+  const out = { ...base };
+  for (const [key, episodes] of Object.entries(incoming)) {
+    out[key] = [...new Set([...(out[key] ?? []), ...episodes])];
+  }
+  return out;
+}
+
 export function mergeLists(...groups: CustomList[][]): CustomList[] {
   const lists = new Map<string, CustomList>();
   for (const group of groups) {

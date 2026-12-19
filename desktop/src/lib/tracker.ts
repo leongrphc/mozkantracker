@@ -3,7 +3,7 @@ import {
   validWatchDate, type WatchEvent,
 } from "../../../shared/watch-events";
 import {
-  BACKUP_VERSION, episodeProgress, mergeLists, withLatestSeries,
+  BACKUP_VERSION, episodeProgress, mergeItems, mergeLists, mergeWatched, withLatestSeries,
   type CustomList, type PlaybackProgress, type Review,
 } from "../../../shared/backup";
 export type { CustomList, PlaybackProgress } from "../../../shared/backup";
@@ -558,34 +558,10 @@ export function validateBackupPayload(raw: unknown): TrackerState {
 }
 
 function mergeStates(base: TrackerState, incoming: TrackerState): TrackerState {
-  const mergedList: Record<string, TrackedItem> = { ...base.list };
-  for (const [k, item] of Object.entries(incoming.list)) {
-    const prev = mergedList[k];
-    if (!prev || item.updatedAt >= prev.updatedAt) {
-      mergedList[k] = {
-        ...prev,
-        ...item,
-        userRating: item.userRating ?? prev?.userRating,
-        note: item.note ?? prev?.note,
-        watchedDate: item.watchedDate ?? prev?.watchedDate,
-        genres: item.genres?.length ? item.genres : prev?.genres,
-      };
-    }
-  }
-
-  const mergedWatched: Record<string, string[]> = { ...base.watched };
-  for (const [k, eps] of Object.entries(incoming.watched)) {
-    mergedWatched[k] = Array.from(new Set([...(mergedWatched[k] ?? []), ...eps]));
-  }
-
-  const webShows = { ...base.webShows };
-  for (const [key, show] of Object.entries(incoming.webShows ?? {})) {
-    if (!webShows[key] || webShows[key].updatedAt < show.updatedAt) webShows[key] = show;
-  }
   return {
-    list: mergedList,
-    webShows,
-    watched: mergedWatched,
+    list: mergeItems(base.list, incoming.list),
+    webShows: mergeItems(base.webShows ?? {}, incoming.webShows ?? {}),
+    watched: mergeWatched(base.watched, incoming.watched),
     ...((base.watchEvents || incoming.watchEvents) && {
       watchEvents: mergeWatchEvents(base.watchEvents ?? [], incoming.watchEvents ?? []),
     }),

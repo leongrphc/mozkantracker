@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   createCustomList,
@@ -41,6 +43,23 @@ describe("tracker store & backup validation", () => {
       configurable: true,
     });
     resetTrackerCache();
+  });
+
+  it("reads the shared backup fixture the web app also reads, and writes it back unchanged", () => {
+    const fixture = readFileSync(
+      fileURLToPath(new URL("../../../../shared/fixtures/backup-v3.json", import.meta.url)),
+      "utf8",
+    );
+    expect(previewTrackerImport(fixture)).toMatchObject({ titles: 3, watchedEpisodes: 3, customLists: 1 });
+    importTrackerJson(fixture, "replace");
+    const out = JSON.parse(exportTrackerJson());
+    const expected = JSON.parse(fixture);
+    expect(Object.keys(out.list).sort()).toEqual(Object.keys(expected.list).sort());
+    for (const [key, item] of Object.entries(expected.list)) expect(out.list[key]).toMatchObject(item as object);
+    expect(out.watched).toEqual(expected.watched);
+    expect(out.progress).toEqual(expected.progress);
+    expect(out.customLists).toEqual(expected.customLists);
+    expect(out.watchEvents).toEqual(expected.watchEvents);
   });
 
   it("starts planned shows on episode and season marks, preserving completed shows", () => {

@@ -1,0 +1,36 @@
+{
+  "version": 3,
+  "watchEvents": [
+    { "id": "ev-1", "itemKey": "tv:1", "episodeKey": "s1e1", "watchedDate": "2026-11-02", "updatedAt": 1762000000000 },
+    { "id": "ev-2", "itemKey": "movie:2", "watchedDate": "2026-10-20", "updatedAt": 1761000000000 }
+  ],
+  "list": {
+    "tv:1": {
+      "id": 1, "type": "tv", "title": "Dark", "poster": "https://image.tmdb.org/t/p/w342/dark.jpg",
+      "year": "2017", "rating": 8.4, "totalEpisodes": 26, "runtime": 55,
+      "status": "watching", "addedAt": 1760000000000, "updatedAt": 1762000000000,
+      "originalTitle": "Dark", "genres": ["Dram", "Gizem"]
+    },
+    "movie:2": {
+      "id": 2, "type": "movie", "title": "Dune", "poster": null, "year": "2021",
+      "status": "done", "addedAt": 1759000000000, "updatedAt": 1761000000000,
+      "userRating": 9, "note": "Sinemada izle", "watchedDate": "2026-10-20"
+    },
+    "tvm:5": {
+      "id": 5, "type": "tvm", "title": "Bir Zamanlar Çukurova", "poster": null,
+      "status": "plan", "addedAt": 1758000000000, "updatedAt": 1758000000000
+    }
+  },
+  "watched": {
+    "tv:1": ["s1e1", "s1e2"],
+    "tvm:5": ["s1e1"]
+  },
+  "progress": {
+    "tv:1:s1e3": { "position": 600, "duration": 3300, "season": 1, "episode": 3, "updatedAt": 1762100000000 },
+    "movie:2": { "position": 120, "duration": 9300, "updatedAt": 1761000000000 }
+  },
+  "customLists": [
+    { "id": "favorites", "name": "Favorilerim", "items": ["movie:2"], "createdAt": 0 },
+    { "id": "l-1", "name": "Hafta sonu", "items": ["tv:1", "movie:2"], "createdAt": 1760500000000 }
+  ]
+}
