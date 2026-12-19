@@ -7,6 +7,7 @@ import { useRef, useState } from "react";
 import { ViewSwitch } from "@/components/view-switch";
 import { Charts } from "./charts";
 import { Recommendations } from "./recommendations";
+import { GistBackup } from "./gist-backup";
 import { CollectionActions } from "@/components/collections";
 import { WatchLogButton } from "@/components/watch-log";
 import { ReviewButton } from "@/components/review";
@@ -326,6 +327,16 @@ function BackupControls() {
           const f = e.target.files?.[0];
           if (f) upload(f);
           e.target.value = "";
+        }}
+      />
+      <GistBackup
+        onIncoming={(json) => {
+          setMsg(null);
+          try {
+            setPreview(parseBackup(json));
+          } catch {
+            throw new Error("Gist'teki dosya geçerli bir mozkantracker yedeği değil.");
+          }
         }}
       />
       {preview && (

@@ -8,7 +8,8 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://image.tmdb.org https://static.tvmaze.com",
   "font-src 'self' data:",
-  `connect-src 'self'${isDev ? " ws: wss:" : ""}`,
+  // Bulut yedeği (lib/gist-sync.ts) tarayıcıdan doğrudan GitHub'a bağlanır.
+  `connect-src 'self' https://api.github.com https://gist.githubusercontent.com${isDev ? " ws: wss:" : ""}`,
   "media-src 'self' blob: https:",
   "frame-src 'self' https://cinesrc.st https://vidsrc.party https://vidnest.pro https://vidsrc.pm https://embedwave.cc https://vidsrc.to https://vidlink.pro https://vidfast.pro https://2embed.cc https://www.youtube-nocookie.com https://www.youtube.com",
   "worker-src 'self' blob:",
