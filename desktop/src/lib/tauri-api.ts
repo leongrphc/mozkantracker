@@ -134,6 +134,13 @@ export interface CastStatus {
   error?: string | null;
 }
 
+export interface ReceivePoll {
+  /** Diğer cihazın gönderdiği yedek; bir kez verilir. */
+  payload: string | null;
+  /** Çok fazla yanlış PIN denendi: alıcı kapandı, yeni kod gerekir. */
+  locked: boolean;
+}
+
 export interface ReceiveInfo {
   code: string;
   address: string;
@@ -303,7 +310,7 @@ export const desktopApi = {
         }),
 
   transferReceiveStart: () => invoke<ReceiveInfo>("transfer_receive_start"),
-  transferReceivePoll: () => invoke<string | null>("transfer_receive_poll"),
+  transferReceivePoll: () => invoke<ReceivePoll>("transfer_receive_poll"),
   transferReceiveStop: () => invoke<void>("transfer_receive_stop"),
   transferSend: (code: string, payload: string) =>
     invoke<void>("transfer_send", { code, payload }),

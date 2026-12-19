@@ -5,6 +5,7 @@ import {
   FAVORITES_LIST_ID,
   getTrackerSnapshot,
   importTrackerJson,
+  previewTrackerImport,
   renameCustomList,
   resetTrackerCache,
   savePlaybackProgress,
@@ -173,5 +174,34 @@ describe("tracker store & backup validation", () => {
     expect(() => renameCustomList(docs.id, "x".repeat(61))).toThrow("1 ile 60");
     expect(() => renameCustomList(FAVORITES_LIST_ID, "Sevdiklerim")).toThrow("değiştirilemiyor");
     expect(getTrackerSnapshot().customLists.find((l) => l.id === docs.id)?.name).toBe("Belgeseller");
+  });
+
+  it("previews an incoming backup without touching the list", () => {
+    setItemStatus({ id: 7, type: "movie", title: "Zaten Var", poster: null }, "done");
+    const incoming = JSON.stringify({
+      version: 3,
+      watchEvents: [],
+      list: {
+        "movie:7": { id: 7, type: "movie", title: "Zaten Var", poster: null, status: "done", addedAt: 1, updatedAt: 1 },
+        "tv:8": { id: 8, type: "tv", title: "Yeni Dizi", poster: null, status: "watching", addedAt: 1, updatedAt: 1 },
+      },
+      watched: { "tv:8": ["s1e1", "s1e2"] },
+      progress: {},
+      customLists: [
+        { id: FAVORITES_LIST_ID, name: "Favorilerim", items: [], createdAt: 0 },
+        { id: "l1", name: "Hafta sonu", items: [], createdAt: 1 },
+      ],
+    });
+    const before = exportTrackerJson();
+
+    expect(previewTrackerImport(incoming)).toEqual({
+      titles: 2,
+      newTitles: 1,
+      watchedEpisodes: 2,
+      customLists: 1,
+      sample: ["Yeni Dizi"],
+    });
+    expect(exportTrackerJson()).toBe(before);
+    expect(() => previewTrackerImport("{bad json")).toThrow();
   });
 });

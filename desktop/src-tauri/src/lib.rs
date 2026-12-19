@@ -226,7 +226,7 @@ async fn transfer_receive_start() -> Result<transfer::ReceiveInfo, String> {
 }
 
 #[tauri::command]
-async fn transfer_receive_poll() -> Option<String> {
+async fn transfer_receive_poll() -> transfer::ReceivePoll {
     transfer::receive_poll().await
 }
 

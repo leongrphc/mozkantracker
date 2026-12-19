@@ -605,6 +605,42 @@ export function exportTrackerJson(): string {
   }, null, 2);
 }
 
+export interface ImportPreview {
+  /** Yedekteki yapım sayısı. */
+  titles: number;
+  /** Bu cihazın listesinde henüz olmayanlar. */
+  newTitles: number;
+  watchedEpisodes: number;
+  customLists: number;
+  /** İlk birkaç yeni yapımın adı. */
+  sample: string[];
+}
+
+/**
+ * Bir yedeği listeye dokunmadan okur ve neler getireceğini özetler. Geçersiz
+ * yedekte importTrackerJson ile aynı hatayı fırlatır.
+ */
+export function previewTrackerImport(raw: string): ImportPreview {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("Geçersiz JSON formatı.");
+  }
+  const incoming = validateBackupPayload(parsed);
+  const current = read();
+  const known = new Set([...Object.keys(current.list), ...Object.keys(current.webShows ?? {})]);
+  const all = [...Object.entries(incoming.list), ...Object.entries(incoming.webShows ?? {})];
+  const fresh = all.filter(([key]) => !known.has(key));
+  return {
+    titles: all.length,
+    newTitles: fresh.length,
+    watchedEpisodes: Object.values(incoming.watched).reduce((sum, eps) => sum + eps.length, 0),
+    customLists: incoming.customLists.filter((l) => l.id !== FAVORITES_LIST_ID).length,
+    sample: fresh.slice(0, 5).map(([, item]) => item.title),
+  };
+}
+
 export function importTrackerJson(
   raw: string,
   mode: "replace" | "merge" = "replace",

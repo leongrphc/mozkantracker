@@ -1,10 +1,11 @@
 //! Cihazlar arası taşıma (aynı Wi-Fi ağında, sunucusuz).
 //!
 //! Alan cihaz yerel ağda geçici bir HTTP ucu açar ve kısa bir kod gösterir:
-//! `23-07-4821` = IP'nin son hanesi, port sırası (47100 + 07) ve 4 haneli
+//! `23-07-482193` = IP'nin son hanesi, port sırası (47100 + 07) ve 6 haneli
 //! PIN. Gönderen cihaz kendi ağ önekiyle IP'yi tamamlar ve verileri bu uca
-//! POST eder. Uç tek bir aktarımı kabul eder, PIN yanlışsa reddeder ve 10
-//! dakika sonra kendiliğinden kapanır.
+//! POST eder. Uç tek bir aktarımı kabul eder, PIN yanlışsa reddeder, beş
+//! yanlış denemede kilitlenip kapanır ve 10 dakika sonra kendiliğinden kapanır.
+//! Gelen veri, kullanıcı onaylayana kadar listeye eklenmez (TransferModal).
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::sync::Arc;
@@ -23,11 +24,14 @@ const PORT_BASE: u16 = 47100;
 const PORT_SLOTS: u16 = 100;
 const MAX_BYTES: usize = 8 * 1024 * 1024;
 const LIFETIME: Duration = Duration::from_secs(10 * 60);
+const PIN_LEN: usize = 6;
+/// Aynı ağdaki biri PIN'i deneyerek bulamasın: bu kadar yanlışta uç kapanır.
+const MAX_WRONG_PINS: u8 = 5;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReceiveInfo {
-    /// What the other device types: "23-07-4821".
+    /// What the other device types: "23-07-482193".
     pub code: String,
     /// This device's address, shown so the user can check both are on the same network.
     pub address: String,
@@ -37,6 +41,18 @@ struct Session {
     pin: String,
     payload: Option<String>,
     stop: Option<oneshot::Sender<()>>,
+    wrong_pins: u8,
+    locked: bool,
+}
+
+/// What the receiving page learns on each poll.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReceivePoll {
+    /// The data, once the other device has sent it (handed out only once).
+    pub payload: Option<String>,
+    /// Too many wrong PINs: the endpoint closed and a new code is needed.
+    pub locked: bool,
 }
 
 static SESSION: Lazy<Arc<Mutex<Option<Session>>>> = Lazy::new(|| Arc::new(Mutex::new(None)));
@@ -53,10 +69,29 @@ pub(crate) fn lan_ipv4() -> Result<Ipv4Addr, String> {
     }
 }
 
-fn random_pin() -> String {
+fn random_pin() -> Result<String, String> {
     let mut buf = [0u8; 4];
-    let _ = getrandom::getrandom(&mut buf);
-    format!("{:04}", u32::from_le_bytes(buf) % 10_000)
+    getrandom::getrandom(&mut buf).map_err(|_| "Güvenli rastgele sayı üretilemedi".to_string())?;
+    Ok(format!("{:06}", u32::from_le_bytes(buf) % 1_000_000))
+}
+
+/// Checks a PIN against the session and counts wrong ones; the fifth wrong
+/// PIN locks the session and closes the endpoint.
+fn check_pin(s: &mut Session, pin: &str) -> Result<(), StatusCode> {
+    if s.locked {
+        return Err(StatusCode::GONE);
+    }
+    if s.pin == pin {
+        return Ok(());
+    }
+    s.wrong_pins = s.wrong_pins.saturating_add(1);
+    if s.wrong_pins >= MAX_WRONG_PINS {
+        s.locked = true;
+        if let Some(stop) = s.stop.take() {
+            let _ = stop.send(());
+        }
+    }
+    Err(StatusCode::FORBIDDEN)
 }
 
 async fn accept(
@@ -68,8 +103,8 @@ async fn accept(
     let Some(s) = guard.as_mut() else {
         return StatusCode::GONE;
     };
-    if s.pin != pin {
-        return StatusCode::FORBIDDEN;
+    if let Err(status) = check_pin(s, &pin) {
+        return status;
     }
     if s.payload.is_some() {
         return StatusCode::CONFLICT;
@@ -104,12 +139,14 @@ pub async fn receive_start() -> Result<ReceiveInfo, String> {
         }
     }
     let (listener, slot) = bound.ok_or("Aktarım için boş port bulunamadı")?;
-    let pin = random_pin();
+    let pin = random_pin()?;
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
     *SESSION.lock().await = Some(Session {
         pin: pin.clone(),
         payload: None,
         stop: Some(stop_tx),
+        wrong_pins: 0,
+        locked: false,
     });
 
     let app = Router::new()
@@ -134,9 +171,16 @@ pub async fn receive_start() -> Result<ReceiveInfo, String> {
     })
 }
 
-/// The data, once the other device has sent it (taken only once).
-pub async fn receive_poll() -> Option<String> {
-    SESSION.lock().await.as_mut().and_then(|s| s.payload.take())
+/// The data, once the other device has sent it (taken only once), and
+/// whether the session locked itself after too many wrong PINs.
+pub async fn receive_poll() -> ReceivePoll {
+    match SESSION.lock().await.as_mut() {
+        Some(s) => ReceivePoll {
+            payload: s.payload.take(),
+            locked: s.locked,
+        },
+        None => ReceivePoll::default(),
+    }
 }
 
 pub async fn receive_stop() {
@@ -155,7 +199,7 @@ pub async fn send(code: &str, payload: String) -> Result<(), String> {
         .filter(|p| !p.is_empty())
         .collect();
     let [octet, slot, pin] = parts.as_slice() else {
-        return Err("Kod üç parçalı olmalı, örneğin 23-07-4821".into());
+        return Err("Kod üç parçalı olmalı, örneğin 23-07-482193".into());
     };
     let octet: u8 = octet
         .parse()
@@ -165,8 +209,10 @@ pub async fn send(code: &str, payload: String) -> Result<(), String> {
         .ok()
         .filter(|s| *s < PORT_SLOTS)
         .ok_or("Kodun ikinci kısmı geçersiz")?;
-    if pin.len() != 4 || !pin.chars().all(|c| c.is_ascii_digit()) {
-        return Err("Kodun son kısmı 4 haneli olmalı".into());
+    if pin.len() != PIN_LEN || !pin.chars().all(|c| c.is_ascii_digit()) {
+        return Err(format!(
+            "Kodun son kısmı {PIN_LEN} haneli olmalı (iki cihazda da uygulama güncel olmalı)"
+        ));
     }
     let mine = lan_ipv4()?.octets();
     let target = Ipv4Addr::new(mine[0], mine[1], mine[2], octet);
@@ -186,7 +232,9 @@ pub async fn send(code: &str, payload: String) -> Result<(), String> {
         })?;
     match resp.status() {
         s if s.is_success() => Ok(()),
-        StatusCode::FORBIDDEN => Err("Kod yanlış".into()),
+        StatusCode::FORBIDDEN => Err(format!(
+            "Kod yanlış. {MAX_WRONG_PINS} yanlış denemede alıcı kapanır ve yeni kod gerekir."
+        )),
         StatusCode::CONFLICT | StatusCode::GONE => {
             Err("Bu kod kullanılmış ya da süresi dolmuş; yeni kod al".into())
         }
@@ -196,14 +244,50 @@ pub async fn send(code: &str, payload: String) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::random_pin;
+    use super::*;
+
+    fn session(pin: &str) -> (Session, oneshot::Receiver<()>) {
+        let (tx, rx) = oneshot::channel();
+        (
+            Session {
+                pin: pin.into(),
+                payload: None,
+                stop: Some(tx),
+                wrong_pins: 0,
+                locked: false,
+            },
+            rx,
+        )
+    }
 
     #[test]
-    fn random_pin_is_four_digits() {
+    fn random_pin_is_six_digits() {
         for _ in 0..20 {
-            let pin = random_pin();
-            assert_eq!(pin.len(), 4);
+            let pin = random_pin().unwrap();
+            assert_eq!(pin.len(), PIN_LEN);
             assert!(pin.chars().all(|c| c.is_ascii_digit()));
         }
+    }
+
+    #[test]
+    fn right_pin_is_accepted_after_a_few_typos() {
+        let (mut s, _rx) = session("482193");
+        for _ in 0..(MAX_WRONG_PINS - 1) {
+            assert_eq!(check_pin(&mut s, "000000"), Err(StatusCode::FORBIDDEN));
+        }
+        assert_eq!(check_pin(&mut s, "482193"), Ok(()));
+        assert!(!s.locked);
+    }
+
+    #[test]
+    fn too_many_wrong_pins_lock_and_close_the_endpoint() {
+        let (mut s, mut rx) = session("482193");
+        for _ in 0..MAX_WRONG_PINS {
+            assert_eq!(check_pin(&mut s, "111111"), Err(StatusCode::FORBIDDEN));
+        }
+        assert!(s.locked);
+        assert!(rx.try_recv().is_ok(), "endpoint should be told to shut down");
+        // Kilitlendikten sonra doğru PIN de kabul edilmez.
+        assert_eq!(check_pin(&mut s, "482193"), Err(StatusCode::GONE));
     }
 }
