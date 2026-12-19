@@ -50,3 +50,13 @@ export function sanitizeTmdbParams(searchParams: URLSearchParams): URLSearchPara
   }
   return out;
 }
+
+/**
+ * Önbellek anahtarı: yol ve temizlenmiş parametreler, sıralı. Aynı sorgu farklı
+ * parametre sırasıyla gelse de tek kayıt tutulur; anahtar asla API anahtarı içermez.
+ */
+export function tmdbCacheKey(origin: string, path: string, params: URLSearchParams): string {
+  const sorted = new URLSearchParams([...params.entries()].sort(([a], [b]) => a.localeCompare(b)));
+  sorted.set("path", path);
+  return `${origin}/api/tmdb?${sorted.toString()}`;
+}

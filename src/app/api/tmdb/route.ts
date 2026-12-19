@@ -1,8 +1,20 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { rateLimit } from "@/lib/rate-limit";
-import { isAllowedTmdbPath, sanitizeTmdbParams } from "@/lib/tmdb-proxy";
+import { isAllowedTmdbPath, sanitizeTmdbParams, tmdbCacheKey } from "@/lib/tmdb-proxy";
 
 const TMDB_API = "https://api.themoviedb.org/3";
+
+const CACHE_CONTROL = "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400";
+
+/**
+ * Cloudflare'in veri merkezi önbelleği (`caches.default`). Rota yanıtları
+ * Workers'ta CDN önbelleğine girmiyor (CF-Cache-Status: BYPASS), bu yüzden
+ * TMDB yanıtları burada tutulur. Node'da (next start, vitest) yoktur.
+ */
+function edgeCache(): Cache | null {
+  const storage = (globalThis as { caches?: CacheStorage & { default?: Cache } }).caches;
+  return storage?.default ?? null;
+}
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -40,8 +52,24 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const upstream = new URL(`${TMDB_API}${path}`);
   const cleanParams = sanitizeTmdbParams(req.nextUrl.searchParams);
+  const cache = edgeCache();
+  const cacheKey = tmdbCacheKey(req.nextUrl.origin, path, cleanParams);
+  if (cache) {
+    const hit = await cache.match(cacheKey).catch(() => undefined);
+    if (hit) {
+      return new NextResponse(hit.body, {
+        headers: {
+          ...CORS_HEADERS,
+          "Content-Type": "application/json",
+          "Cache-Control": CACHE_CONTROL,
+          "X-Tmdb-Cache": "HIT",
+        },
+      });
+    }
+  }
+
+  const upstream = new URL(`${TMDB_API}${path}`);
   for (const [k, v] of cleanParams.entries()) {
     upstream.searchParams.set(k, v);
   }
@@ -61,11 +89,24 @@ export async function GET(req: NextRequest) {
         { status: res.status === 404 ? 404 : 502, headers: CORS_HEADERS },
       );
     }
-    const data = await res.json();
-    return NextResponse.json(data, {
+    const body = JSON.stringify(await res.json());
+    if (cache) {
+      // Yalnızca başarılı yanıtlar saklanır; hatalar bir saat boyunca tekrarlanmasın.
+      await cache
+        .put(
+          cacheKey,
+          new Response(body, {
+            headers: { "Content-Type": "application/json", "Cache-Control": CACHE_CONTROL },
+          }),
+        )
+        .catch(() => undefined);
+    }
+    return new NextResponse(body, {
       headers: {
         ...CORS_HEADERS,
-        "Cache-Control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400",
+        "Content-Type": "application/json",
+        "Cache-Control": CACHE_CONTROL,
+        "X-Tmdb-Cache": cache ? "MISS" : "NONE",
       },
     });
   } catch {
