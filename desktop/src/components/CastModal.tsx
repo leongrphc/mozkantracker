@@ -2,6 +2,7 @@ import { Cast, Check, Copy, Loader2, Pause, Play, RefreshCw, Square, Tv, X } fro
 import { useCallback, useEffect, useState } from "react";
 import {
   desktopApi,
+  isIOS,
   type CastDevice,
   type CastStatus,
   type TvClient,
@@ -41,6 +42,7 @@ export function CastModal({
   startAt,
   onClose,
 }: CastModalProps) {
+  const onPhone = isIOS();
   const [tab, setTab] = useState<"chromecast" | "tvpage">("chromecast");
   const [devices, setDevices] = useState<CastDevice[]>([]);
   const [scanning, setScanning] = useState(true);
@@ -220,6 +222,12 @@ export function CastModal({
             <p className="mt-3 text-xs text-muted">
               Aynı Wi-Fi ağındaki Google Cast / Android TV cihazları otomatik taranır.
             </p>
+            {onPhone && (
+              <p className="mt-2 rounded-md border border-line bg-surface px-3 py-2 text-[11px] leading-relaxed text-muted">
+                Yayın telefondaki yerel sunucudan akar: izlerken uygulamayı açık tut, ekranı
+                kilitleme. Cihaz bulunmuyorsa Ayarlar → mozkantracker → Yerel Ağ iznini aç.
+              </p>
+            )}
 
             {status?.active && (
               <div className="mt-4 rounded-md border border-accent/40 bg-accent/10 p-3">

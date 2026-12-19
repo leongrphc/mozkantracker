@@ -62,12 +62,24 @@ pub struct CastStatus {
 /// every address of this device's /24 network. The second way is needed on
 /// networks Windows treats as "public": its firewall drops the mDNS replies,
 /// while an outgoing TCP connection is allowed.
+///
+/// On iPhone mDNS is skipped: sending multicast needs Apple's
+/// `com.apple.developer.networking.multicast` entitlement, which a free Apple
+/// ID cannot get, so the browse would only wait out `wait_ms`. The port scan
+/// is plain unicast TCP and needs just the Local Network permission
+/// (NSLocalNetworkUsageDescription in Info.ios.plist).
 pub async fn discover(wait_ms: u64) -> Result<Vec<CastDevice>, String> {
-    let found = discover_mdns(wait_ms).await.unwrap_or_default();
-    if !found.is_empty() {
-        return Ok(found);
+    #[cfg(not(target_os = "ios"))]
+    {
+        let found = discover_mdns(wait_ms).await.unwrap_or_default();
+        if !found.is_empty() {
+            return Ok(found);
+        }
     }
+    #[cfg(target_os = "ios")]
+    let _ = wait_ms;
     let scanned = scan_subnet().await;
+    #[cfg(not(target_os = "ios"))]
     if scanned.is_empty() {
         // Report the mDNS error only when the fallback found nothing either.
         discover_mdns(0).await?;
@@ -75,6 +87,7 @@ pub async fn discover(wait_ms: u64) -> Result<Vec<CastDevice>, String> {
     Ok(scanned)
 }
 
+#[cfg_attr(target_os = "ios", allow(dead_code))]
 async fn discover_mdns(wait_ms: u64) -> Result<Vec<CastDevice>, String> {
     tokio::task::spawn_blocking(move || {
         let daemon =
