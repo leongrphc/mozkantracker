@@ -155,7 +155,7 @@ export function App() {
     setScraperSearch([]);
     setSearching(false);
     clearHistory();
-  }, [profile.id]);
+  }, [profile.id, clearHistory]);
 
   const [trending, setTrending] = useState<TmdbCard[]>([]);
   const [suggestions, setSuggestions] = useState<TmdbCard[][]>([]);
@@ -368,7 +368,7 @@ export function App() {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mouseup", onMouseUp);
     };
-  }, [playReq, rouletteOpen, onboardingOpen, paletteOpen, shortcutsOpen, settingsOpen, history.depth, goBack]);
+  }, [playReq, rouletteOpen, onboardingOpen, paletteOpen, shortcutsOpen, settingsOpen, history.depth, goBack, clearHistory]);
 
   const runSearch = async (query: string) => {
     const q = query.trim();
