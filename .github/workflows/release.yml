@@ -91,6 +91,62 @@ jobs:
             "enabled=false" >> $env:GITHUB_OUTPUT
           }
 
+      # Windows Authenticode imzası (Azure Trusted Signing). Gizli anahtarlar ve
+      # değişkenler tanımlı değilse atlanır; kurulum paketi bugünkü gibi imzasız
+      # çıkar ve SmartScreen "tanınmayan yayımcı" uyarısı verir. Kurulum:
+      # desktop/README.md → "Kod imzalama".
+      - name: Enable Windows code signing
+        id: winsign
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+        run: |
+          $missing = @("AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "AZURE_TENANT_ID", "ENDPOINT", "ACCOUNT", "PROFILE") |
+            Where-Object { -not [Environment]::GetEnvironmentVariable($_) }
+          if ($missing) {
+            Write-Output "::notice::Windows code signing is off (missing: $($missing -join ', '))"
+            exit 0
+          }
+          cargo install trusted-signing-cli --locked
+          foreach ($name in @("AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "AZURE_TENANT_ID")) {
+            "$name=$([Environment]::GetEnvironmentVariable($name))" >> $env:GITHUB_ENV
+          }
+          $config = @{ bundle = @{ windows = @{
+            signCommand = "trusted-signing-cli -e $env:ENDPOINT -a $env:ACCOUNT -c $env:PROFILE -d mozkantracker %1"
+          } } }
+          $config | ConvertTo-Json -Depth 5 | Set-Content desktop/src-tauri/tauri.windows-sign.conf.json -Encoding utf8
+          "args=--config src-tauri/tauri.windows-sign.conf.json" >> $env:GITHUB_OUTPUT
+
+      # macOS imzası ve noterleme. Tauri, APPLE_* değişkenleri varsa kendisi imzalar
+      # ve noterlemeye gönderir; boş değişken de "var" sayıldığı için yalnızca hepsi
+      # tanımlıysa ortama yazılır.
+      - name: Enable macOS signing and notarization
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "${!name}" ]; then
+              echo "::notice::macOS signing is off (missing: $name)"
+              exit 0
+            fi
+          done
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            echo "$name=${!name}" >> "$GITHUB_ENV"
+          done
+
       - name: Build & publish signed release
         if: steps.sign.outputs.enabled == 'true'
         uses: tauri-apps/tauri-action@v0
@@ -101,7 +157,7 @@ jobs:
           NO_STRIP: ${{ runner.os == 'Linux' }}
         with:
           projectPath: desktop
-          args: --config src-tauri/tauri.release.conf.json
+          args: --config src-tauri/tauri.release.conf.json ${{ steps.winsign.outputs.args }}
           includeUpdaterJson: true
           tagName: v__VERSION__
           releaseName: "mozkantracker Desktop v__VERSION__"
@@ -117,6 +173,7 @@ jobs:
           NO_STRIP: ${{ runner.os == 'Linux' }}
         with:
           projectPath: desktop
+          args: ${{ steps.winsign.outputs.args }}
           includeUpdaterJson: false
           tagName: v__VERSION__
           releaseName: "mozkantracker Desktop v__VERSION__"
