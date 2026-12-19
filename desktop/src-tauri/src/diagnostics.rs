@@ -18,15 +18,28 @@ const TAIL_LINES: usize = 150;
 
 /// Libraries that are chatty at Info; their warnings still come through.
 const QUIET: &[&str] = &[
-    "hyper", "hyper_util", "h2", "reqwest", "rustls", "tokio_rustls", "mdns_sd", "tao", "wry",
-    "tracing", "axum", "html5ever", "selectors",
+    "hyper",
+    "hyper_util",
+    "h2",
+    "reqwest",
+    "rustls",
+    "tokio_rustls",
+    "mdns_sd",
+    "tao",
+    "wry",
+    "tracing",
+    "axum",
+    "html5ever",
+    "selectors",
 ];
 
 pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
     let mut builder = tauri_plugin_log::Builder::new()
         .clear_targets()
         .target(Target::new(TargetKind::Stdout))
-        .target(Target::new(TargetKind::LogDir { file_name: Some(LOG_FILE.into()) }))
+        .target(Target::new(TargetKind::LogDir {
+            file_name: Some(LOG_FILE.into()),
+        }))
         .level(log::LevelFilter::Info)
         .max_file_size(MAX_LOG_BYTES)
         .rotation_strategy(RotationStrategy::KeepSome(2));
@@ -80,9 +93,16 @@ pub struct Diagnostics {
 }
 
 pub fn collect<R: Runtime>(app: &tauri::AppHandle<R>) -> Diagnostics {
-    let home = app.path().home_dir().ok().map(|p| p.to_string_lossy().into_owned());
+    let home = app
+        .path()
+        .home_dir()
+        .ok()
+        .map(|p| p.to_string_lossy().into_owned());
     let home = home.as_deref();
-    let path = app.path().app_log_dir().map(|dir| dir.join(format!("{LOG_FILE}.log")));
+    let path = app
+        .path()
+        .app_log_dir()
+        .map(|dir| dir.join(format!("{LOG_FILE}.log")));
     let (log_path, log_tail) = match &path {
         Ok(path) => {
             let text = std::fs::read(path)

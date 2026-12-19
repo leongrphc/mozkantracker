@@ -286,7 +286,10 @@ mod tests {
             assert_eq!(check_pin(&mut s, "111111"), Err(StatusCode::FORBIDDEN));
         }
         assert!(s.locked);
-        assert!(rx.try_recv().is_ok(), "endpoint should be told to shut down");
+        assert!(
+            rx.try_recv().is_ok(),
+            "endpoint should be told to shut down"
+        );
         // Kilitlendikten sonra doğru PIN de kabul edilmez.
         assert_eq!(check_pin(&mut s, "482193"), Err(StatusCode::GONE));
     }

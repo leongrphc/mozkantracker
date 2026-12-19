@@ -42,7 +42,9 @@ mod store {
     }
 
     pub fn set(account: &str, value: &str) -> Result<(), String> {
-        entry(account)?.set_password(value).map_err(|e| e.to_string())
+        entry(account)?
+            .set_password(value)
+            .map_err(|e| e.to_string())
     }
 
     pub fn delete(account: &str) -> Result<(), String> {
@@ -98,7 +100,9 @@ mod tests {
 
     #[test]
     fn account_names_stay_plain() {
-        assert!(valid_account("mozkantracker.desktop.gist_sync::p-123.token"));
+        assert!(valid_account(
+            "mozkantracker.desktop.gist_sync::p-123.token"
+        ));
         assert!(!valid_account(""));
         assert!(!valid_account("a b"));
         assert!(!valid_account("../x"));

@@ -22,7 +22,11 @@ pub fn encode_ipc_frame(opcode: u32, payload: &str) -> Vec<u8> {
 fn open_ipc_socket() -> Option<IpcStream> {
     for i in 0..10 {
         let path = format!(r"\\.\pipe\discord-ipc-{i}");
-        if let Ok(file) = std::fs::OpenOptions::new().read(true).write(true).open(&path) {
+        if let Ok(file) = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&path)
+        {
             return Some(file);
         }
     }

@@ -167,13 +167,11 @@ impl Aggregator {
             return Vec::new();
         }
         let active = self.active_providers().await;
-        let tasks = active.into_iter().map(|p| {
-            async move {
-                let items = tokio::time::timeout(SEARCH_TIMEOUT, p.search(query))
-                    .await
-                    .unwrap_or_default();
-                tag(items, &p)
-            }
+        let tasks = active.into_iter().map(|p| async move {
+            let items = tokio::time::timeout(SEARCH_TIMEOUT, p.search(query))
+                .await
+                .unwrap_or_default();
+            tag(items, &p)
         });
         let query_norm = net::normalize_title(query);
         let lists: Vec<Vec<MediaItem>> = join_all(tasks)
@@ -208,13 +206,11 @@ impl Aggregator {
             }
         }
         let active = self.active_providers().await;
-        let tasks = active.into_iter().map(|p| {
-            async move {
-                let items = tokio::time::timeout(POPULAR_TIMEOUT, p.get_popular())
-                    .await
-                    .unwrap_or_default();
-                tag(items, &p)
-            }
+        let tasks = active.into_iter().map(|p| async move {
+            let items = tokio::time::timeout(POPULAR_TIMEOUT, p.get_popular())
+                .await
+                .unwrap_or_default();
+            tag(items, &p)
         });
         let combined = merge_lists(join_all(tasks).await);
         if !combined.is_empty() {

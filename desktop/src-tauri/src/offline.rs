@@ -285,10 +285,7 @@ pub fn is_retryable_status(status: reqwest::StatusCode) -> bool {
 
 pub fn retry_delay_ms(attempt: u32, retry_after_secs: Option<u64>) -> u64 {
     const SCHEDULE: [u64; 5] = [1000, 2000, 4000, 8000, 12000];
-    let base = SCHEDULE
-        .get(attempt as usize)
-        .copied()
-        .unwrap_or(15_000);
+    let base = SCHEDULE.get(attempt as usize).copied().unwrap_or(15_000);
     match retry_after_secs {
         Some(sec) => base.max(sec.saturating_mul(1000)).clamp(1000, 30_000),
         None => base,
@@ -435,10 +432,17 @@ async fn run_download(
     // Altyazı indir veya kaydet
     let mut has_subtitle = false;
     if let Some(vtt) = req.subtitle_vtt.as_deref().filter(|v| !v.trim().is_empty()) {
-        if tokio::fs::write(item_dir.join("sub.vtt"), vtt).await.is_ok() {
+        if tokio::fs::write(item_dir.join("sub.vtt"), vtt)
+            .await
+            .is_ok()
+        {
             has_subtitle = true;
         }
-    } else if let Some(sub_url) = req.subtitle_url.as_deref().filter(|u| u.starts_with("http")) {
+    } else if let Some(sub_url) = req
+        .subtitle_url
+        .as_deref()
+        .filter(|u| u.starts_with("http"))
+    {
         if let Ok(resp) = download_client_for(sub_url).get(sub_url).send().await {
             if resp.status().is_success() {
                 if let Ok(text) = resp.text().await {
@@ -530,14 +534,9 @@ async fn run_download(
                         return Ok::<u64, String>(meta.len());
                     }
                 }
-                let data = fetch_bytes_with_retry(
-                    &remote,
-                    &local_name,
-                    &c_flag,
-                    &th_flag,
-                    &th_lock,
-                )
-                .await?;
+                let data =
+                    fetch_bytes_with_retry(&remote, &local_name, &c_flag, &th_flag, &th_lock)
+                        .await?;
                 let len = data.len() as u64;
                 tokio::fs::write(&target_path, &data)
                     .await
@@ -618,8 +617,7 @@ async fn run_download(
     final_item.status = "done".into();
     final_item.error = None;
 
-    let meta_json =
-        serde_json::to_string_pretty(&final_item).map_err(|e| e.to_string())?;
+    let meta_json = serde_json::to_string_pretty(&final_item).map_err(|e| e.to_string())?;
     tokio::fs::write(item_dir.join("meta.json"), meta_json)
         .await
         .map_err(|e| format!("kayıt yazılamadı: {e}"))?;
@@ -793,10 +791,8 @@ mod tests {
 
     #[test]
     fn start_does_not_panic_outside_tokio_runtime() {
-        let dir = std::env::temp_dir().join(format!(
-            "mozkantracker-offline-test-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("mozkantracker-offline-test-{}", std::process::id()));
         let mgr = OfflineManager::new(dir.clone());
         let handle = std::thread::spawn(move || {
             let item = mgr
@@ -825,7 +821,9 @@ mod tests {
 
     #[test]
     fn retryable_status_and_backoff_schedule() {
-        assert!(is_retryable_status(reqwest::StatusCode::SERVICE_UNAVAILABLE));
+        assert!(is_retryable_status(
+            reqwest::StatusCode::SERVICE_UNAVAILABLE
+        ));
         assert!(is_retryable_status(reqwest::StatusCode::TOO_MANY_REQUESTS));
         assert!(!is_retryable_status(reqwest::StatusCode::NOT_FOUND));
         assert_eq!(retry_delay_ms(0, None), 1000);
@@ -846,7 +844,9 @@ mod tests {
         let app = Router::new()
             .route(
                 "/index.m3u8",
-                get(|| async { "#EXTM3U\n#EXTINF:4.0,\nseg0.ts\n#EXTINF:4.0,\nseg1.ts\n#EXT-X-ENDLIST\n" }),
+                get(|| async {
+                    "#EXTM3U\n#EXTINF:4.0,\nseg0.ts\n#EXTINF:4.0,\nseg1.ts\n#EXT-X-ENDLIST\n"
+                }),
             )
             .route(
                 "/seg0.ts",
@@ -880,10 +880,8 @@ mod tests {
             let _ = axum::serve(listener, app).await;
         });
 
-        let dir = std::env::temp_dir().join(format!(
-            "mozkantracker-retry-test-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("mozkantracker-retry-test-{}", std::process::id()));
         let item_dir = dir.join("job1");
         std::fs::create_dir_all(&item_dir).unwrap();
         // Pre-populate seg_00000.ts to test resume skip
@@ -947,8 +945,14 @@ mod tests {
 
         assert_eq!(seg0_hits.load(Ordering::Relaxed), 0);
         assert_eq!(seg1_hits.load(Ordering::Relaxed), 3);
-        assert_eq!(std::fs::read(item_dir.join("seg_00000.ts")).unwrap(), b"CACHED0");
-        assert_eq!(std::fs::read(item_dir.join("seg_00001.ts")).unwrap(), b"SEG1_OK");
+        assert_eq!(
+            std::fs::read(item_dir.join("seg_00000.ts")).unwrap(),
+            b"CACHED0"
+        );
+        assert_eq!(
+            std::fs::read(item_dir.join("seg_00001.ts")).unwrap(),
+            b"SEG1_OK"
+        );
         let meta = std::fs::read_to_string(item_dir.join("meta.json")).unwrap();
         assert!(meta.contains(r#""status": "done""#));
 
