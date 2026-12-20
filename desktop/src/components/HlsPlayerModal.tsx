@@ -1438,8 +1438,12 @@ export function HlsPlayerModal({
       data-player-root
       className={`fixed inset-0 z-50 flex flex-col bg-black select-none ${isIOS() && fullscreen ? "player-rotated" : ""}`}
     >
-      {/* Üst çubuk */}
+      {/* Üst çubuk. Pencerenin yerel başlık çubuğu yok (decorations: false) ve
+          oynatıcı uygulamanın başlığını örtüyor; pencere buradan taşınır. "deep":
+          başlık yazısı dahil her yer sürükler, düğmeler ve seçim kutusu sürüklemez.
+          Tam ekranda taşınacak pencere yok. */}
       <div
+        data-tauri-drag-region={fullscreen ? undefined : "deep"}
         className={`absolute inset-x-0 top-0 z-20 player-safe-top flex flex-wrap items-center justify-between gap-3 bg-gradient-to-b from-black/90 via-black/60 to-transparent px-5 py-4 transition-opacity max-sm:gap-2 max-sm:px-3 max-sm:py-2 duration-200 ${
           controlsVisible || Boolean(status) || Boolean(error)
             ? "opacity-100"
