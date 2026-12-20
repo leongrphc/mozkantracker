@@ -5,6 +5,8 @@
 //! services, so there `available()` is false and the frontend keeps the token
 //! where it kept it before (local storage).
 
+// Yalnızca anahtar zinciri olan platformlarda kullanılır (Linux'ta "kullanılmıyor" uyarısı vermesin).
+#[cfg(any(windows, target_os = "macos", target_os = "ios"))]
 const SERVICE: &str = "com.mozkantracker.desktop";
 
 /// Account names come from the frontend: keep them short and plain so they

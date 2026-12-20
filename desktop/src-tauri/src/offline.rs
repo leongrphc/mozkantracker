@@ -151,7 +151,8 @@ impl OfflineManager {
         }
 
         let mut items: Vec<OfflineItem> = by_id.into_values().collect();
-        items.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        // En yeni indirme en üstte.
+        items.sort_by_key(|i| std::cmp::Reverse(i.created_at));
         items
     }
 
