@@ -102,6 +102,7 @@ import { useAudioEffects } from "./player/use-audio-effects";
 import { useDiscordPresence } from "./player/use-discord-presence";
 import { useMediaSession } from "./player/use-media-session";
 import { SubtitleOverlay } from "./player/SubtitleOverlay";
+import { WindowControls } from "./WindowControls";
 
 const EMPTY_CUES: SubtitleCue[] = [];
 
@@ -1545,10 +1546,15 @@ export function HlsPlayerModal({
             type="button"
             onClick={onClose}
             className="rounded-lg bg-surface-2/90 p-2 text-fg hover:bg-danger/20 hover:text-danger"
-            title="Kapat (ESC)"
+            title="Oynatıcıyı kapat (ESC)"
+            aria-label="Oynatıcıyı kapat"
           >
             <X className="h-4 w-4" />
           </button>
+
+          {/* Oynatıcı uygulamanın başlığını örttüğü için pencere düğmeleri burada da var.
+              Ayraç, oynatıcıyı kapatan X ile pencereyi kapatan X'i ayırır. */}
+          {!fullscreen && <WindowControls className="ml-1 border-l border-white/15 pl-1" />}
         </div>
       </div>
 

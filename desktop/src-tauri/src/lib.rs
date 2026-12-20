@@ -786,10 +786,19 @@ fn toggle_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     if window.is_visible().unwrap_or(true) {
         let _ = window.hide();
     } else {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        show_main_window(app);
     }
+}
+
+/// Pencereyi gizliyse gösterir, küçültülmüşse geri açar ve öne getirir.
+#[cfg(desktop)]
+fn show_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
 }
 
 #[cfg(desktop)]
@@ -833,7 +842,14 @@ pub fn run() {
     let proxy = tauri::async_runtime::block_on(StreamProxy::start())
         .expect("yerel akış proxy'si başlatılamadı");
 
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Eklentiler eklendiği sırayla çalışır: tek kopya denetimi ilk sırada olmalı ki
+    // ikinci açılış başka bir şey başlatmadan kapanıp çalışan pencereyi öne getirsin.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        show_main_window(app);
+    }));
+    let builder = builder
         .plugin(diagnostics::plugin())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init());
@@ -841,7 +857,19 @@ pub fn run() {
     let builder = builder
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(panic_key::plugin());
+        .plugin(panic_key::plugin())
+        // Boyut, konum ve büyütülmüş olma hatırlanır. Görünürlük hatırlanmaz: tepsiye
+        // gizliyken çıkılırsa uygulama bir sonraki açılışta görünmez başlardı. Tam ekran
+        // da hatırlanmaz: oynatıcıda tam ekranken kapatınca ana ekran tam ekran açılırdı.
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::SIZE
+                        | tauri_plugin_window_state::StateFlags::POSITION
+                        | tauri_plugin_window_state::StateFlags::MAXIMIZED,
+                )
+                .build(),
+        );
     #[cfg(target_os = "ios")]
     let builder = builder.plugin(tauri_plugin_haptics::init());
 

@@ -51,6 +51,12 @@ tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
 # Panic key: a system-wide shortcut hides the window even when it has no focus.
 tauri-plugin-global-shortcut = "2"
+# A second launch focuses the running window instead of opening another copy
+# that would write the same list and progress.
+tauri-plugin-single-instance = "2"
+# Remembers the window's size, position and maximized state between launches.
+# 2.4: 2.5 needs rustc 1.94; Cargo.lock pins 2.4.1 so local builds on 1.92 keep working.
+tauri-plugin-window-state = "2.4"
 
 # Gist token'ı işletim sisteminin anahtar zincirinde (Windows Credential Manager, macOS/iOS Keychain).
 [target.'cfg(any(windows, target_os = "macos", target_os = "ios"))'.dependencies]
