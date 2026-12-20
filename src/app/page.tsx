@@ -4,6 +4,7 @@ import { ClassicHome } from "@/components/classic/home";
 import { Design } from "@/components/design";
 import { ContinueWatching } from "@/components/continue-watching";
 import { MediaRow } from "@/components/media-row";
+import { ForYouRow, NewEpisodesRow } from "@/components/personal-rows";
 import {
   CinemaPosterCard as PosterCard,
   LandscapeCard,
@@ -99,7 +100,9 @@ async function HomeContent() {
 
       {/* raflar vitrinin alt kısmına biner */}
       <div className="relative z-10 -mt-[6vw] space-y-2 sm:space-y-4">
+        <NewEpisodesRow />
         <ContinueWatching />
+        <ForYouRow />
         <MediaRow
           title="Bugün Türkiye'de İlk 10"
           itemClassName="w-auto"

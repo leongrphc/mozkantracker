@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   PREVIEW_DELAY_MS,
@@ -61,10 +61,13 @@ export function TrailerPreview({
   type,
   id,
   title,
+  actions,
 }: {
   type: "movie" | "tv" | "tvm";
   id: number;
   title: string;
+  /** Panelin altındaki düğmeler (Oynat, Listeme ekle, İzledim). */
+  actions?: ReactNode;
 }) {
   const anchorRef = useRef<HTMLSpanElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -204,7 +207,11 @@ export function TrailerPreview({
                 closeRef.current();
               }}
               // Panel kartın üstünü örter; tıklayınca kartın kendisi açılır.
-              onClick={() => anchorRef.current?.closest("button")?.click()}
+              onClick={(e) => {
+                // React olayı portaldan kartın kendisine de kabarır: iki kez açılmasın.
+                e.stopPropagation();
+                anchorRef.current?.closest("button")?.click();
+              }}
               className={`fixed z-50 cursor-pointer overflow-hidden rounded-md bg-black shadow-2xl shadow-black/80 ring-1 ring-white/15 transition-[transform,opacity] duration-300 ease-out ${
                 playing ? "opacity-100" : "pointer-events-none opacity-0"
               }`}
@@ -232,22 +239,34 @@ export function TrailerPreview({
                 // Tıklama ve fare iframe'e değil panele gitsin.
                 className="pointer-events-none absolute inset-0 h-full w-full border-0"
               />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-3 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-3 pt-10">
-                <p className="line-clamp-1 min-w-0 flex-1 text-base font-bold drop-shadow">{title}</p>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    // Panelin "detayı aç" tıklamasına gitmesin.
-                    e.stopPropagation();
-                    toggleSound();
-                  }}
-                  aria-label={muted ? "Fragmanın sesini aç" : "Fragmanın sesini kapat"}
-                  aria-pressed={!muted}
-                  title={muted ? "Sesi aç" : "Sesi kapat"}
-                  className="pointer-events-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/40 bg-black/50 text-fg backdrop-blur transition hover:border-white hover:bg-black/70 focus-visible:outline-2 focus-visible:outline-offset-2"
-                >
-                  <VolumeIcon muted={muted} />
-                </button>
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-2 bg-gradient-to-t from-black/95 via-black/60 to-transparent p-3 pt-12">
+                <p className="line-clamp-1 text-base font-bold drop-shadow">{title}</p>
+                <div className="flex items-center gap-2">
+                  {actions ? (
+                    <div
+                      // Düğmeler kendi işini yapar; panelin "detayı aç" tıklamasına gitmez.
+                      onClick={(e) => e.stopPropagation()}
+                      className="pointer-events-auto flex min-w-0 items-center gap-2"
+                    >
+                      {actions}
+                    </div>
+                  ) : null}
+                  <span className="flex-1" />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      // Panelin "detayı aç" tıklamasına gitmesin.
+                      e.stopPropagation();
+                      toggleSound();
+                    }}
+                    aria-label={muted ? "Fragmanın sesini aç" : "Fragmanın sesini kapat"}
+                    aria-pressed={!muted}
+                    title={muted ? "Sesi aç" : "Sesi kapat"}
+                    className="pointer-events-auto flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/40 bg-black/50 text-fg backdrop-blur transition hover:border-white hover:bg-black/70 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  >
+                    <VolumeIcon muted={muted} />
+                  </button>
+                </div>
               </div>
             </div>,
             document.body,

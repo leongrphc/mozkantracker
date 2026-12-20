@@ -25,5 +25,5 @@ it("keeps successful results without caching a partial failure", async () => {
   const res = await GET(request(["tv:1", "tv:1", "tv:2"]));
   expect(getTvSchedule).toHaveBeenCalledTimes(2);
   expect(res.headers.get("Cache-Control")).toBe("no-store");
-  expect(await res.json()).toEqual([{ key: "tv:1", aired: [], next: null, status: "ended" }]);
+  expect(await res.json()).toEqual([{ key: "tv:1", aired: [], next: null, recent: null, status: "ended" }]);
 });

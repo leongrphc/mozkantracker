@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import * as Classic from "@/components/classic/poster-card";
 import { Design } from "@/components/design";
+import { PreviewActions } from "@/components/preview-actions";
 import { TrailerPreview } from "@/components/trailer-preview";
 
 /** movie / tv: TMDB, tvm: TVmaze (anahtarsız yedek) */
@@ -53,7 +54,7 @@ export function CinemaPosterCard({ item }: { item: PosterCardData }) {
             {item.title}
           </div>
         )}
-        <TrailerPreview type={item.type} id={item.id} title={item.title} />
+        <TrailerPreview type={item.type} id={item.id} title={item.title} actions={<PreviewActions item={item} />} />
         <div className="absolute inset-x-0 bottom-0 z-[2] translate-y-full bg-gradient-to-t from-black via-black/90 to-transparent p-3 pt-8 text-xs transition-transform duration-300 group-hover:translate-y-0">
           <p className="line-clamp-2 text-sm font-semibold leading-snug">{item.title}</p>
           <p className="mt-1 flex flex-wrap gap-x-2 text-fg/70">
@@ -88,7 +89,7 @@ export function LandscapeCard({ item }: { item: PosterCardData }) {
             className={`object-cover ${item.backdrop ? "" : "object-top"}`}
           />
         ) : null}
-        <TrailerPreview type={item.type} id={item.id} title={item.title} />
+        <TrailerPreview type={item.type} id={item.id} title={item.title} actions={<PreviewActions item={item} />} />
         <div className="absolute inset-0 z-[2] bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
         <div className="absolute inset-x-0 bottom-0 z-[2] p-3">
           <p className="line-clamp-1 text-sm font-bold drop-shadow sm:text-base">{item.title}</p>

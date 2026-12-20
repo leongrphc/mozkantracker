@@ -7,7 +7,8 @@ import { PlayIcon } from "@/components/billboard";
 import * as Classic from "@/components/classic/continue-watching";
 import { Design } from "@/components/design";
 import { MediaRow } from "@/components/media-row";
-import { epKey, setEpisodes } from "@/lib/tracker";
+import { epKey, setEpisodes, useTracker } from "@/lib/tracker";
+import { freshEpisode } from "../../shared/episodes";
 import { showHref, useShowProgress, type ShowRow } from "@/lib/use-progress";
 
 function CinemaNextUpCard({
@@ -73,7 +74,11 @@ function CinemaNextUpCard({
 
 export function ContinueWatching() {
   const { rows, loading, empty } = useShowProgress(["watching"]);
-  const visible = rows.filter((r) => r.nextUp);
+  const { watched } = useTracker();
+  // Yeni çıkan bölüme yetişmiş diziler "Bu hafta yeni bölüm" rafında.
+  const visible = rows.filter(
+    (r) => r.nextUp && !freshEpisode(r.item.status, r.progress.recent, watched[`${r.item.type}:${r.item.id}`] ?? [], r.nextUp),
+  );
   if (empty || (!loading && visible.length === 0)) return null;
 
   if (loading && visible.length === 0) {

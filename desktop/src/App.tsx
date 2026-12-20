@@ -82,6 +82,8 @@ import { useT } from "./lib/i18n";
 import { getDisabledProviders, getMinimizeToTray } from "./lib/player-prefs";
 import { useProfiles } from "./lib/profiles";
 import { cardFromTracked, computeNextEpisode } from "./lib/stats";
+import { setPreviewPlayHandler } from "./lib/preview-play";
+import { daysSince, freshEpisode, recentEpisode } from "../../shared/episodes";
 import { useSchedules } from "./lib/use-schedules";
 import { useDetailHistory } from "./lib/detail-history";
 import { mediaGridClass, useAppDesign, useCardDensity } from "./lib/theme";
@@ -414,6 +416,12 @@ export function App() {
     });
   };
 
+  // Fragman önizlemesindeki "Oynat" bu işi kullanır (lib/preview-play.ts).
+  useEffect(() => {
+    setPreviewPlayHandler(quickPlayCard);
+    return () => setPreviewPlayHandler(null);
+  });
+
   const continueWatching = Object.values(tracker.list)
     .filter((i) => i.status === "watching")
     .sort((a, b) => b.updatedAt - a.updatedAt)
@@ -423,14 +431,87 @@ export function App() {
     .filter((i) => i.status === "watching" && i.type === "tv")
     .sort((a, b) => b.updatedAt - a.updatedAt)
     .slice(0, 6);
-  const schedules = useSchedules(watchedShows.map((show) => show.id));
-  const upNextShows = watchedShows.flatMap((show) => {
+  // Bitirdim denen dizilerin yeni sezonu/bölümü de "Bu hafta yeni bölüm"e girer.
+  const finishedShows = Object.values(tracker.list)
+    .filter((i) => i.status === "done" && i.type === "tv")
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 6);
+  const schedules = useSchedules([...watchedShows, ...finishedShows].map((show) => show.id));
+  const episodeRows = [...watchedShows, ...finishedShows].flatMap((show) => {
     const k = itemKey(show.type, show.id);
-    const next = computeNextEpisode(tracker.watched[k] ?? [], tracker.progress[k], schedules[show.id]);
-    if (!next) return [];
-    const resumeAt = tracker.progress[`${k}:s${next.season}e${next.episode}`]?.position;
-    return [{ show, next, resumeAt }];
+    const schedule = schedules[show.id];
+    const seen = tracker.watched[k] ?? [];
+    const next = computeNextEpisode(seen, tracker.progress[k], schedule);
+    const fresh = schedule ? freshEpisode(show.status, recentEpisode(schedule), seen, next) : null;
+    const ep = fresh ? { season: fresh.season, episode: fresh.episode } : show.status === "watching" ? next : null;
+    if (!ep) return [];
+    const resumeAt = tracker.progress[`${k}:s${ep.season}e${ep.episode}`]?.position;
+    return [{ show, next: ep, fresh: fresh?.date, resumeAt }];
   });
+  // Yeni çıkan bölüme yetişilmiş diziler ayrı rafta; geride kalınanlar "Sıradaki"de.
+  const freshShows = episodeRows.filter((row) => row.fresh);
+  const upNextShows = episodeRows.filter((row) => !row.fresh);
+  const airedLabel = (date: string) => {
+    const days = daysSince(date);
+    return days <= 0 ? t.airedToday : days === 1 ? t.airedYesterday : t.airedDaysAgo.replace("{n}", String(days));
+  };
+
+  const renderEpisodeCard = ({ show, next, fresh, resumeAt }: (typeof episodeRows)[number]) => (
+    <div
+      key={`next:${show.id}`}
+      className="group relative flex overflow-hidden rounded-md bg-surface shadow-lg ring-1 ring-white/5 transition hover:ring-white/25"
+    >
+      <button
+        type="button"
+        onClick={() => openMedia(cardFromTracked(show))}
+        className="aspect-[2/3] w-20 shrink-0 bg-surface-2"
+        aria-label={show.title}
+      >
+        {show.poster && (
+          <img src={show.poster} alt="" className="h-full w-full object-cover" />
+        )}
+      </button>
+      <div className="flex min-w-0 flex-1 flex-col p-3">
+        <button
+          type="button"
+          onClick={() => openMedia(cardFromTracked(show))}
+          className="truncate text-left font-bold text-fg hover:underline"
+        >
+          {show.title}
+        </button>
+        <p className="text-sm text-fg/70">
+          {fresh ? `S${next.season}:B${next.episode} · ${airedLabel(fresh)}` : `Sıradaki: S${next.season}:B${next.episode}`}
+        </p>
+        <div className="mt-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              setPlayReq({
+                title: show.title,
+                originalTitle: show.originalTitle,
+                tmdbId: show.id,
+                mediaType: "tv",
+                season: next.season,
+                episode: next.episode,
+                resumeAt,
+                poster: show.poster,
+                runtime: show.runtime,
+              })
+            }
+            className="inline-flex items-center gap-1.5 rounded bg-fg px-3 py-1.5 text-xs font-bold text-black transition hover:bg-fg/75"
+            title={`S${next.season}E${next.episode} Oynat`}
+          >
+            <Play className="h-3.5 w-3.5 fill-current" /> Oynat
+          </button>
+          {fresh && (
+            <span className="rounded-sm bg-accent px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-accent-ink">
+              {t.newEpisode}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 
   const navItems: { id: NavTab; label: string; icon: typeof Home }[] = [
     { id: "home", label: t.navHome, icon: Home },
@@ -532,6 +613,17 @@ export function App() {
                   </MediaRow>
                 )}
 
+                {freshShows.length > 0 && (
+                  <MediaRow
+                    title={t.newThisWeek}
+                    onSeeAll={() => goTab("calendar")}
+                    seeAllLabel={t.navCalendar}
+                    itemClassName="w-[80vw] sm:w-[46vw] md:w-[34vw] lg:w-[26vw] xl:w-[22vw]"
+                  >
+                    {freshShows.map(renderEpisodeCard)}
+                  </MediaRow>
+                )}
+
                 {upNextShows.length > 0 && (
                   <MediaRow
                     title={t.upNext}
@@ -539,55 +631,7 @@ export function App() {
                     seeAllLabel={t.navCalendar}
                     itemClassName="w-[80vw] sm:w-[46vw] md:w-[34vw] lg:w-[26vw] xl:w-[22vw]"
                   >
-                    {upNextShows.map(({ show, next, resumeAt }) => (
-                      <div
-                        key={`next:${show.id}`}
-                        className="group relative flex overflow-hidden rounded-md bg-surface shadow-lg ring-1 ring-white/5 transition hover:ring-white/25"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => openMedia(cardFromTracked(show))}
-                          className="aspect-[2/3] w-20 shrink-0 bg-surface-2"
-                          aria-label={show.title}
-                        >
-                          {show.poster && (
-                            <img src={show.poster} alt="" className="h-full w-full object-cover" />
-                          )}
-                        </button>
-                        <div className="flex min-w-0 flex-1 flex-col p-3">
-                          <button
-                            type="button"
-                            onClick={() => openMedia(cardFromTracked(show))}
-                            className="truncate text-left font-bold text-fg hover:underline"
-                          >
-                            {show.title}
-                          </button>
-                          <p className="text-sm text-fg/70">
-                            Sıradaki: S{next.season}:B{next.episode}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setPlayReq({
-                                title: show.title,
-                                originalTitle: show.originalTitle,
-                                tmdbId: show.id,
-                                mediaType: "tv",
-                                season: next.season,
-                                episode: next.episode,
-                                resumeAt,
-                                poster: show.poster,
-                                runtime: show.runtime,
-                              })
-                            }
-                            className="mt-auto inline-flex items-center gap-1.5 self-start rounded bg-fg px-3 py-1.5 text-xs font-bold text-black transition hover:bg-fg/75"
-                            title={`S${next.season}E${next.episode} Oynat`}
-                          >
-                            <Play className="h-3.5 w-3.5 fill-current" /> Oynat
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                    {upNextShows.map(renderEpisodeCard)}
                   </MediaRow>
                 )}
 

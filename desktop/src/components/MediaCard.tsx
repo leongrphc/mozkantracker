@@ -3,6 +3,7 @@ import { cardDataAttrs } from "@/lib/ios";
 import { useAppDesign } from "@/lib/theme";
 import { STATUS_LABEL, itemKey, useTracker } from "@/lib/tracker";
 import { ClassicMediaCard } from "./classic/MediaCard";
+import { PreviewActions } from "./PreviewActions";
 import { TrailerPreview } from "./TrailerPreview";
 import type { TmdbCard } from "@/lib/tmdb";
 
@@ -94,7 +95,7 @@ function CinemaMediaCard({
               className={`h-full w-full object-cover ${item.backdrop ? "" : "object-top"}`}
             />
           )}
-          <TrailerPreview type={item.type} id={item.id} title={item.title} />
+          <TrailerPreview type={item.type} id={item.id} title={item.title} actions={<PreviewActions item={item} />} />
           <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
           {tracked && (
             <span className="absolute left-2 top-2 z-[2] inline-flex items-center gap-1 rounded-sm bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-fg">
@@ -134,7 +135,7 @@ function CinemaMediaCard({
           </div>
         )}
 
-        <TrailerPreview type={item.type} id={item.id} title={item.title} />
+        <TrailerPreview type={item.type} id={item.id} title={item.title} actions={<PreviewActions item={item} />} />
 
         {tracked && (
           <span className="absolute left-2 top-2 z-[2] inline-flex items-center gap-1 rounded-sm bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-fg">

@@ -2,6 +2,8 @@ export interface ShowProgress {
   key: string;
   aired: string[];
   next: { season: number; episode: number; name: string; date: string } | null;
+  /** Son 7 günde yayınlanan son bölüm ("Bu hafta yeni bölüm" rafı). */
+  recent?: { season: number; episode: number; date: string } | null;
   status: "running" | "ended";
 }
 
@@ -35,3 +37,4 @@ export async function loadProgress(keys: string[], signal: AbortSignal) {
   }
   return rows;
 }
+
