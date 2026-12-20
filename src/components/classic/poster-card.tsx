@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import type { PosterCardData } from "@/components/poster-card";
+import { TrailerPreview } from "@/components/trailer-preview";
 
 /* Klasik tasarım: orijinal afiş kartı ve ızgarası */
 export function PosterCard({ item }: { item: PosterCardData }) {
@@ -25,6 +26,7 @@ export function PosterCard({ item }: { item: PosterCardData }) {
             {item.title}
           </div>
         )}
+        <TrailerPreview type={item.type} id={item.id} title={item.title} />
         <span className="absolute left-2 top-2 rounded bg-bg/80 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-fg backdrop-blur">
           {item.type === "movie" ? "Film" : "Dizi"}
         </span>

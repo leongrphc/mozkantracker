@@ -3,6 +3,7 @@ import { Film, Play, Star, Tv } from "lucide-react";
 import { cardDataAttrs } from "@/lib/ios";
 import { STATUS_LABEL, itemKey, useTracker } from "@/lib/tracker";
 import type { TmdbCard } from "@/lib/tmdb";
+import { TrailerPreview } from "../TrailerPreview";
 
 interface MediaCardProps {
   item: TmdbCard;
@@ -42,6 +43,8 @@ export function ClassicMediaCard({
             <span className="px-3 text-center text-xs">{item.title}</span>
           </div>
         )}
+
+        <TrailerPreview type={item.type} id={item.id} title={item.title} />
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
 

@@ -1,3 +1,4 @@
+import { TRAILER_VIDEO_LANGUAGES, type TrailerVideo } from "../../../shared/trailer-preview";
 import { discoverOptions, discoverParams, type Filters } from "../../../shared/discovery";
 import { rankSimilar } from "../../../shared/recommendations";
 import { getTitleLang, getUiLang } from "./i18n";
@@ -296,6 +297,14 @@ export async function tmdbDiscover(opts: {
       : {}),
   });
   return data.results.map((r) => mapCard(r, opts.type));
+}
+
+/** Başlığın TMDB videoları (kart üzerine gelince fragman önizlemesi). */
+export async function tmdbVideos(type: TmdbMediaType, id: number): Promise<TrailerVideo[]> {
+  const data = await tmdbFetch<{ results?: TrailerVideo[] }>(`/${type}/${id}/videos`, {
+    include_video_language: TRAILER_VIDEO_LANGUAGES,
+  });
+  return data.results ?? [];
 }
 
 export async function tmdbDetail(type: TmdbMediaType, id: number): Promise<TmdbDetail> {

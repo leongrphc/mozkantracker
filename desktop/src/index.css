@@ -305,3 +305,14 @@ html[data-platform="ios"] .player-safe-bottom {
     max-height: calc(100vw - 9rem);
   }
 }
+
+/* Fragman önizlemesi yükleniyor çizgisi (components/TrailerPreview.tsx). Sona
+   varmaz: video gerçekten oynayınca çizgi kaldırılır. */
+@keyframes trailer-load {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.9);
+  }
+}

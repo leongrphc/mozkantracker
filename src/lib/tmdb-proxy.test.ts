@@ -9,6 +9,8 @@ describe("tmdb-proxy allowlist", () => {
     expect(isAllowedTmdbPath("/movie/550")).toBe(true);
     expect(isAllowedTmdbPath("/tv/1399/season/1")).toBe(true);
     expect(isAllowedTmdbPath("/person/287")).toBe(true);
+    expect(isAllowedTmdbPath("/movie/550/videos")).toBe(true);
+    expect(isAllowedTmdbPath("/tv/1399/videos")).toBe(true);
   });
 
   it("rejects traversal, query injection, unknown paths and non-numeric IDs", () => {
@@ -19,6 +21,7 @@ describe("tmdb-proxy allowlist", () => {
     expect(isAllowedTmdbPath("/movie/550?api_key=leak")).toBe(false);
     expect(isAllowedTmdbPath("/movie/abc")).toBe(false);
     expect(isAllowedTmdbPath("/tv/1399/season/one")).toBe(false);
+    expect(isAllowedTmdbPath("/person/287/videos")).toBe(false);
   });
 
   it("passes discovery dates, runtimes and language through the desktop proxy", () => {

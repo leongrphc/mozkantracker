@@ -147,6 +147,17 @@ html[data-design="classic"] select:focus-visible {
   paint-order: stroke fill;
 }
 
+/* Fragman önizlemesi yükleniyor çizgisi (components/trailer-preview.tsx). Sona
+   varmaz: video gerçekten oynayınca çizgi kaldırılır. */
+@keyframes trailer-load {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(0.9);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

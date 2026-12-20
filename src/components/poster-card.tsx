@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import * as Classic from "@/components/classic/poster-card";
 import { Design } from "@/components/design";
+import { TrailerPreview } from "@/components/trailer-preview";
 
 /** movie / tv: TMDB, tvm: TVmaze (anahtarsız yedek) */
 export type MediaKind = "movie" | "tv" | "tvm";
@@ -52,7 +53,8 @@ export function CinemaPosterCard({ item }: { item: PosterCardData }) {
             {item.title}
           </div>
         )}
-        <div className="absolute inset-x-0 bottom-0 translate-y-full bg-gradient-to-t from-black via-black/90 to-transparent p-3 pt-8 text-xs transition-transform duration-300 group-hover:translate-y-0">
+        <TrailerPreview type={item.type} id={item.id} title={item.title} />
+        <div className="absolute inset-x-0 bottom-0 z-[2] translate-y-full bg-gradient-to-t from-black via-black/90 to-transparent p-3 pt-8 text-xs transition-transform duration-300 group-hover:translate-y-0">
           <p className="line-clamp-2 text-sm font-semibold leading-snug">{item.title}</p>
           <p className="mt-1 flex flex-wrap gap-x-2 text-fg/70">
             <Rating value={item.rating} />
@@ -86,8 +88,9 @@ export function LandscapeCard({ item }: { item: PosterCardData }) {
             className={`object-cover ${item.backdrop ? "" : "object-top"}`}
           />
         ) : null}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
-        <div className="absolute inset-x-0 bottom-0 p-3">
+        <TrailerPreview type={item.type} id={item.id} title={item.title} />
+        <div className="absolute inset-0 z-[2] bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 z-[2] p-3">
           <p className="line-clamp-1 text-sm font-bold drop-shadow sm:text-base">{item.title}</p>
           <p className="mt-0.5 flex max-h-0 flex-wrap gap-x-2 overflow-hidden text-xs text-fg/75 opacity-0 transition-all duration-300 group-hover:max-h-6 group-hover:opacity-100 group-focus-visible:max-h-6 group-focus-visible:opacity-100">
             <Rating value={item.rating} />

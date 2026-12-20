@@ -3,6 +3,8 @@ const ALLOWED_PATH_PATTERNS = [
   /^\/search\/(multi|movie|tv)$/,
   /^\/discover\/(movie|tv)$/,
   /^\/(movie|tv)\/\d+$/,
+  // Kart üzerine gelince fragman önizlemesi (components/trailer-preview.tsx).
+  /^\/(movie|tv)\/\d+\/videos$/,
   /^\/tv\/\d+\/season\/\d+$/,
   /^\/person\/\d+$/,
 ];
@@ -28,6 +30,7 @@ export const ALLOWED_TMDB_PARAMS = new Set([
   "primary_release_year",
   "first_air_date_year",
   "append_to_response",
+  "include_video_language",
 ]);
 
 export function isAllowedTmdbPath(path: string): boolean {

@@ -3,6 +3,7 @@ import { cardDataAttrs } from "@/lib/ios";
 import { useAppDesign } from "@/lib/theme";
 import { STATUS_LABEL, itemKey, useTracker } from "@/lib/tracker";
 import { ClassicMediaCard } from "./classic/MediaCard";
+import { TrailerPreview } from "./TrailerPreview";
 import type { TmdbCard } from "@/lib/tmdb";
 
 interface MediaCardProps {
@@ -93,13 +94,14 @@ function CinemaMediaCard({
               className={`h-full w-full object-cover ${item.backdrop ? "" : "object-top"}`}
             />
           )}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
+          <TrailerPreview type={item.type} id={item.id} title={item.title} />
+          <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
           {tracked && (
-            <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-sm bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-fg">
+            <span className="absolute left-2 top-2 z-[2] inline-flex items-center gap-1 rounded-sm bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-fg">
               <Check className="h-3 w-3 text-good" /> {STATUS_LABEL[tracked.status]}
             </span>
           )}
-          <div className="absolute inset-x-0 bottom-0 p-3">
+          <div className="absolute inset-x-0 bottom-0 z-[2] p-3">
             <p className="media-card-title line-clamp-1 text-sm font-bold text-fg drop-shadow sm:text-base">
               {item.title}
             </p>
@@ -132,19 +134,21 @@ function CinemaMediaCard({
           </div>
         )}
 
+        <TrailerPreview type={item.type} id={item.id} title={item.title} />
+
         {tracked && (
-          <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-sm bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-fg">
+          <span className="absolute left-2 top-2 z-[2] inline-flex items-center gap-1 rounded-sm bg-black/75 px-1.5 py-0.5 text-[10px] font-semibold text-fg">
             <Check className="h-3 w-3 text-good" /> {STATUS_LABEL[tracked.status]}
           </span>
         )}
 
         {tracked?.userRating !== undefined && tracked.userRating > 0 && (
-          <span className="absolute right-2 top-2 rounded-sm bg-black/80 px-1.5 py-0.5 text-[10px] font-bold text-good">
+          <span className="absolute right-2 top-2 z-[2] rounded-sm bg-black/80 px-1.5 py-0.5 text-[10px] font-bold text-good">
             {tracked.userRating}/10
           </span>
         )}
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-full bg-gradient-to-t from-black via-black/90 to-transparent p-3 pt-8 text-xs transition-transform duration-300 group-hover:translate-y-0">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] translate-y-full bg-gradient-to-t from-black via-black/90 to-transparent p-3 pt-8 text-xs transition-transform duration-300 group-hover:translate-y-0">
           <p className="flex flex-wrap items-center gap-x-2 text-fg/80">
             <Match rating={item.rating} />
             <span className="rounded-sm border border-fg/40 px-1 text-[10px] uppercase leading-4">
