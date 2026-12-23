@@ -125,10 +125,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          NOTES="İmzasız IPA. Sideloadly veya AltStore ile ücretsiz Apple ID kullanarak kurun."
+          if [ -f "release-notes/$VERSION.md" ]; then
+            NOTES="$(cat "release-notes/$VERSION.md")"$'\n\n'"$NOTES"
+          fi
           gh release create "${{ steps.ipa.outputs.tag }}" "${{ steps.ipa.outputs.path }}" \
             --target "${{ github.sha }}" \
             --title "mozkantracker iOS ${{ steps.ipa.outputs.tag }}" \
-            --notes "İmzasız IPA. Sideloadly veya AltStore ile ücretsiz Apple ID kullanarak kurun." \
+            --notes "$NOTES" \
             --prerelease
 
       # AltStore / SideStore kaynağı: sabit adresli "ios-source" sürümünde tutulur.

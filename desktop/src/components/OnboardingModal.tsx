@@ -1,6 +1,6 @@
 import { Check, Languages, Loader2, Sparkles, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { importExternalEntries, parseExternalCollection } from "@/lib/external-import";
+import { importExternalEntries, importSummary, parseExternalFiles, readExternalFiles } from "@/lib/external-import";
 import {
   getTitleLang,
   getUiLang,
@@ -72,18 +72,18 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
     }
   };
 
-  const handleExternalImport = async (file: File) => {
+  const handleExternalImport = async (files: File[]) => {
     setImportErr(null);
     setImportMsg(null);
     setImporting(true);
     try {
-      const entries = parseExternalCollection(await readProfileFile(file), file.name);
+      const entries = parseExternalFiles(await readExternalFiles(files));
       if (!entries.length) {
         setImportErr("Dosyada içe aktarılabilir içerik bulunamadı.");
         return;
       }
-      const { imported, skipped, failed } = await importExternalEntries(entries, setImportMsg);
-      setImportMsg(`${imported} içerik aktarıldı. ${skipped} kayıt zaten vardı veya eşleşmedi. ${failed} sorgu başarısız oldu.`);
+      const result = await importExternalEntries(entries, setImportMsg);
+      setImportMsg(importSummary(result));
     } catch (e) {
       setImportMsg(null);
       setImportErr(e instanceof Error ? e.message : "Dış liste aktarılamadı.");
@@ -231,7 +231,7 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
               <Upload className="h-4 w-4 text-accent" /> Mevcut Listeni Aktar (İsteğe Bağlı)
             </div>
             <p className="text-xs text-muted">
-              Daha önce kullandığın Letterboxd / Trakt listen veya mozkantracker JSON yedeğin varsa buradan tek tıkla aktarabilirsin.
+              Daha önce kullandığın Letterboxd / Trakt listen veya mozkantracker JSON yedeğin varsa buradan tek tıkla aktarabilirsin. Letterboxd’dan indirdiğin ZIP dosyasını açmadan seç.
             </p>
 
             <div className="grid gap-2 sm:grid-cols-2">
@@ -256,11 +256,12 @@ export function OnboardingModal({ onClose, onConfigUpdated }: OnboardingModalPro
               <input
                 ref={extRef}
                 type="file"
-                accept=".csv,.json,text/csv,application/json"
+                accept=".zip,.csv,.json,application/zip,text/csv,application/json"
+                multiple
                 className="hidden"
                 onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void handleExternalImport(f);
+                  const files = [...(e.target.files ?? [])];
+                  if (files.length) void handleExternalImport(files);
                   e.target.value = "";
                 }}
               />

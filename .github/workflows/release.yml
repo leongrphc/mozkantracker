@@ -154,6 +154,18 @@ jobs:
             echo "$name=${!name}" >> "$GITHUB_ENV"
           done
 
+      # Sürüme özel not: desktop/release-notes/<sürüm>.md (uygulamadaki güncelleme penceresinde de görünür).
+      - name: Read release notes
+        id: notes
+        shell: bash
+        run: |
+          FILE="desktop/release-notes/${{ steps.ver.outputs.version }}.md"
+          {
+            echo "body<<RELEASE_NOTES_EOF"
+            if [ -f "$FILE" ]; then cat "$FILE"; echo; fi
+            echo "RELEASE_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Build & publish signed release
         if: steps.sign.outputs.enabled == 'true'
         uses: tauri-apps/tauri-action@v0
@@ -168,7 +180,9 @@ jobs:
           includeUpdaterJson: true
           tagName: v__VERSION__
           releaseName: "mozkantracker Desktop v__VERSION__"
-          releaseBody: "Windows, macOS ve Linux kurulum paketlerini aşağıdan indirebilir veya mevcut kurulumdan Ayarlar -> Güncellemeleri Denetle üzerinden otomatik güncelleyebilirsiniz."
+          releaseBody: |
+            ${{ steps.notes.outputs.body }}
+            Windows, macOS ve Linux kurulum paketlerini aşağıdan indirebilir veya mevcut kurulumdan Ayarlar -> Güncellemeleri Denetle üzerinden otomatik güncelleyebilirsiniz.
           releaseDraft: false
           prerelease: ${{ steps.ver.outputs.prerelease }}
 
@@ -184,7 +198,9 @@ jobs:
           includeUpdaterJson: false
           tagName: v__VERSION__
           releaseName: "mozkantracker Desktop v__VERSION__"
-          releaseBody: "Kurulum için işletim sisteminize uygun paketi indirin."
+          releaseBody: |
+            ${{ steps.notes.outputs.body }}
+            Kurulum için işletim sisteminize uygun paketi indirin.
           releaseDraft: false
           prerelease: ${{ steps.ver.outputs.prerelease }}
 

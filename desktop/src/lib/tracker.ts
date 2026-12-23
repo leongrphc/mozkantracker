@@ -134,19 +134,108 @@ export function getTrackerSnapshot(): TrackerState {
   return read();
 }
 
-/** Add new titles in file order, preserving changes made during metadata lookup. */
-export function addMissingItems(items: TrackedItem[]) {
+export interface ImportedItem extends TrackedItem {
+  /** Every known viewing date; the latest becomes `watchedDate`, the rest viewing history. */
+  watchedDates?: string[];
+  liked?: boolean;
+  /** The source says this title has not been watched. */
+  unwatched?: boolean;
+}
+
+/**
+ * Older versions did not record where a title came from. Their imports left a
+ * distinct shape: untouched, with a TMDB rating but none of the details the
+ * title page, preview, player or iPhone menu store. In doubt, treat it as the user's.
+ */
+function looksLikeOldImport(item: TrackedItem) {
+  return item.addedAt === item.updatedAt && item.rating !== undefined &&
+    item.backdrop === undefined && item.originalTitle === undefined &&
+    item.runtime === undefined && item.genres === undefined;
+}
+
+/**
+ * Add new titles in file order. Existing titles keep what the user entered;
+ * the import only fills blanks (rating, note, dates, favourites).
+ */
+export function mergeImportedItems(items: ImportedItem[]) {
   const current = read();
   const list = { ...current.list };
-  let added = 0;
-  for (const item of items) {
+  const watchEvents = [...(current.watchEvents ?? [])];
+  const favorites = new Set(current.customLists.find((l) => l.id === FAVORITES_LIST_ID)?.items);
+  const eventKeys = new Set(watchEvents.map((event) => event.itemKey));
+  const addedKeys = new Set<string>();
+  const updatedKeys = new Set<string>();
+  let marked = false;
+
+  for (const { watchedDates, liked, unwatched, ...item } of items) {
     const key = itemKey(item.type, item.id);
-    if (list[key]) continue;
-    list[key] = item;
-    added++;
+    const prev = list[key];
+    const dates = [...new Set(watchedDates)].filter((date) => validWatchDate(date)).sort();
+    let next: TrackedItem;
+    let changed = false;
+    if (!prev) {
+      next = { ...item, watchedDate: dates.at(-1) };
+      addedKeys.add(key);
+    } else {
+      // Older versions imported watchlists as watched. Undo that only when nothing
+      // was touched since and there is no trace of an actual viewing.
+      const oldImport = looksLikeOldImport(prev) && !current.progress[key];
+      const wronglyDone = unwatched && prev.status === "done" && oldImport &&
+        !prev.userRating && !prev.note && !prev.watchedDate && !eventKeys.has(key);
+      next = {
+        ...prev,
+        status: wronglyDone ? "plan" : prev.status === "plan" && item.status === "done" ? "done" : prev.status,
+        userRating: prev.userRating ?? item.userRating,
+        note: prev.note ?? item.note,
+        watchedDate: prev.watchedDate ?? dates.at(-1),
+        importedFrom: prev.importedFrom ?? (oldImport ? item.importedFrom : undefined),
+      };
+      if (next.importedFrom !== prev.importedFrom) marked = true;
+      changed = next.status !== prev.status || next.userRating !== prev.userRating ||
+        next.note !== prev.note || next.watchedDate !== prev.watchedDate;
+      if (changed) next.updatedAt = item.updatedAt;
+    }
+    for (const date of dates) {
+      if (date === next.watchedDate ||
+          watchEvents.some((event) => event.itemKey === key && !event.episodeKey && event.watchedDate === date)) continue;
+      watchEvents.push({ id: `import:${key}:${date}`, itemKey: key, watchedDate: date, updatedAt: item.updatedAt });
+      changed = true;
+    }
+    if (liked && !favorites.has(key)) {
+      favorites.add(key);
+      changed = true;
+    }
+    list[key] = next;
+    if (changed && !addedKeys.has(key)) updatedKeys.add(key);
   }
-  if (added) write({ ...current, list });
-  return added;
+
+  if (addedKeys.size || updatedKeys.size || marked) {
+    write({
+      ...current,
+      list,
+      watchEvents,
+      customLists: current.customLists.map((l) => l.id === FAVORITES_LIST_ID ? { ...l, items: [...favorites] } : l),
+    });
+  }
+  return { added: addedKeys.size, updated: updatedKeys.size };
+}
+
+/** Deletes every title that came from Letterboxd, with its history, progress and list entries. */
+export function resetLetterboxdImport(): number {
+  const cur = read();
+  const keys = new Set(Object.entries(cur.list).filter(([, item]) => item.importedFrom === "letterboxd").map(([key]) => key));
+  if (!keys.size) return 0;
+  const keep = <T>(record: Record<string, T>) =>
+    Object.fromEntries(Object.entries(record).filter(([key]) => !keys.has(key.split(":", 2).join(":"))));
+  write({
+    ...cur,
+    list: keep(cur.list),
+    watched: keep(cur.watched),
+    progress: keep(cur.progress),
+    watchEvents: cur.watchEvents?.filter((event) => !keys.has(event.itemKey)),
+    customLists: cur.customLists.map((l) => ({ ...l, items: l.items.filter((key) => !keys.has(key)) })),
+  });
+  return keys.size;
 }
 
 export function setItemStatus(
@@ -478,6 +567,7 @@ export function validateBackupPayload(raw: unknown): TrackerState {
         note: typeof v.note === "string" ? v.note : undefined,
         watchedDate: typeof v.watchedDate === "string" ? v.watchedDate : undefined,
         genres: isStringArray(v.genres) ? v.genres : undefined,
+        importedFrom: v.importedFrom === "letterboxd" ? ("letterboxd" as const) : undefined,
         addedAt: typeof v.addedAt === "number" && Number.isFinite(v.addedAt) ? v.addedAt : Date.now(),
         updatedAt:
           typeof v.updatedAt === "number" && Number.isFinite(v.updatedAt) ? v.updatedAt : Date.now(),

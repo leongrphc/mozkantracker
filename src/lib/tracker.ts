@@ -68,6 +68,7 @@ const listItemSchema = cardSchema.extend({
   note: z.string().optional(),
   watchedDate: z.string().optional(),
   genres: z.array(z.string()).optional(),
+  importedFrom: z.literal("letterboxd").optional().catch(undefined),
   status: z.enum(["plan", "watching", "done"]),
   addedAt: z.number(),
   updatedAt: z.number(),

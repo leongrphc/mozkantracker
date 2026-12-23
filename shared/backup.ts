@@ -21,6 +21,8 @@ export interface Review {
   note?: string;
   watchedDate?: string;
   genres?: string[];
+  /** Hangi dış listeden geldi; "Letterboxd'u Sıfırla" yalnızca bunları siler. */
+  importedFrom?: "letterboxd";
 }
 
 export type ProgressMap = Record<string, PlaybackProgress>;

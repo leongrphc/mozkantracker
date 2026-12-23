@@ -1,7 +1,7 @@
 import { Dices, Download, FileSpreadsheet, FolderPlus, Heart, Loader2, Pencil, Search, Trash2, Upload, Wifi } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { LIST_SORT_LABEL, sortListItems, type ListSort } from "../../../shared/list-sort";
-import { exportTrackerCsv, importExternalEntries, parseExternalCollection } from "@/lib/external-import";
+import { exportTrackerCsv, importExternalEntries, importSummary, parseExternalFiles, readExternalFiles } from "@/lib/external-import";
 import { useT } from "@/lib/i18n";
 import { readProfileFile } from "@/lib/profiles";
 import { shareFile } from "@/lib/ios";
@@ -14,6 +14,7 @@ import {
   createCustomList,
   deleteCustomList,
   renameCustomList,
+  resetLetterboxdImport,
   exportTrackerJson,
   importTrackerJson,
   useTracker,
@@ -136,24 +137,38 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
     await saveOrDownload(filename, exportTrackerCsv(tracker), "text/csv;charset=utf-8", "CSV dosyası indirildi.");
   };
 
-  const handleExternalImport = async (file: File) => {
+  const handleExternalImport = async (files: File[]) => {
     setImportError(null);
     setNotice(null);
     setImportingExternal(true);
     try {
-      const entries = parseExternalCollection(await readProfileFile(file), file.name);
+      const entries = parseExternalFiles(await readExternalFiles(files));
       if (entries.length === 0) {
         setImportError("Dosyada içe aktarılabilir film veya dizi bulunamadı.");
         return;
       }
-      const { imported, skipped, failed } = await importExternalEntries(entries, setNotice);
-      setNotice(`${imported} içerik aktarıldı. ${skipped} kayıt zaten vardı veya eşleşmedi. ${failed} sorgu başarısız oldu.`);
+      const result = await importExternalEntries(entries, setNotice);
+      setNotice(importSummary(result));
     } catch (err) {
       setNotice(null);
       setImportError(err instanceof Error ? err.message : "Dış liste içe aktarılamadı.");
     } finally {
       setImportingExternal(false);
     }
+  };
+
+  const handleLetterboxdReset = () => {
+    setImportError(null);
+    setNotice(null);
+    const count = Object.values(tracker.list).filter((item) => item.importedFrom === "letterboxd").length;
+    if (!count) {
+      setNotice("Letterboxd'dan geldiği bilinen kayıt yok. Eski sürümle aktardıysan ZIP dosyanı bir kez yeniden seç, sonra sıfırla.");
+      return;
+    }
+    if (!window.confirm(
+      `Letterboxd'dan gelen ${count} yapım silinsin mi?\nPuanları, notları, izleme geçmişi ve favori/liste kayıtları da silinir. Bu işlem geri alınamaz.`,
+    )) return;
+    setNotice(`Letterboxd'dan gelen ${resetLetterboxdImport()} yapım silindi.`);
   };
 
   const handleImport = async (file: File) => {
@@ -218,6 +233,7 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
           <button
             type="button"
             disabled={importingExternal}
+            title="Letterboxd'dan indirdiğin ZIP dosyasını açmadan seç"
             onClick={() => externalFileRef.current?.click()}
             className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-accent/50 disabled:opacity-50"
           >
@@ -227,6 +243,15 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
               <Upload className="h-3.5 w-3.5" />
             )}{" "}
             Letterboxd / Trakt
+          </button>
+          <button
+            type="button"
+            disabled={importingExternal}
+            title="Letterboxd'dan gelen bütün kayıtları sil"
+            onClick={handleLetterboxdReset}
+            className="inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-3 py-2 text-xs text-fg hover:border-danger/60 hover:text-danger disabled:opacity-50"
+          >
+            <Trash2 className="h-3.5 w-3.5" /> Letterboxd&apos;u Sıfırla
           </button>
           <select
             value={importMode}
@@ -259,11 +284,12 @@ export function MyListView({ onSelectMedia, onOpenRoulette }: MyListViewProps) {
           <input
             ref={externalFileRef}
             type="file"
-            accept=".csv,.json,text/csv,application/json"
+            accept=".zip,.csv,.json,application/zip,text/csv,application/json"
+            multiple
             className="hidden"
             onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void handleExternalImport(f);
+              const files = [...(e.target.files ?? [])];
+              if (files.length) void handleExternalImport(files);
               e.target.value = "";
             }}
           />
