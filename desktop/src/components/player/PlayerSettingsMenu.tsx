@@ -12,6 +12,7 @@ import {
   type SubtitleSize,
   type VideoFitMode,
 } from "@/lib/player-prefs";
+import { formatOffset } from "./SubtitleSyncPanel";
 
 interface PlayerSettingsMenuProps {
   audioPref: AudioPref;
@@ -48,6 +49,7 @@ interface PlayerSettingsMenuProps {
   onSubOutlineChange: (outline: SubtitleOutline) => void;
   subOffset: number;
   onSubOffsetDelta: (delta: number) => void;
+  onOpenSync?: () => void;
   sleepMin: number;
   onSleepMinChange: (min: number) => void;
   audioBoost: number;
@@ -97,6 +99,7 @@ export function PlayerSettingsMenu({
   onSubOutlineChange,
   subOffset,
   onSubOffsetDelta,
+  onOpenSync,
   sleepMin,
   onSleepMinChange,
   audioBoost,
@@ -474,8 +477,8 @@ export function PlayerSettingsMenu({
               >
                 -0.5s
               </button>
-              <span className="w-12 text-center tabular-nums text-accent">
-                {subOffset > 0 ? `+${subOffset}s` : `${subOffset}s`}
+              <span className="w-16 text-center tabular-nums text-accent">
+                {formatOffset(subOffset)}
               </span>
               <button
                 type="button"
@@ -486,6 +489,15 @@ export function PlayerSettingsMenu({
               </button>
             </div>
           </div>
+          {onOpenSync && (
+            <button
+              type="button"
+              onClick={onOpenSync}
+              className="w-full rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 font-medium text-fg hover:border-accent"
+            >
+              Otomatik / repliğe dokunarak eşitle
+            </button>
+          )}
         </>
       )}
 

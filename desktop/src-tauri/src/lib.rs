@@ -12,6 +12,7 @@ pub mod offline;
 pub mod providers;
 pub mod proxy;
 pub mod secrets;
+mod speech;
 pub mod tmdb;
 pub mod transfer;
 pub mod tvpage;

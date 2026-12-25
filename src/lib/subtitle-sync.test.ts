@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_SYNC, nudge, REACTION, subtitleTime, syncToLine } from "./subtitle-sync";
+import { NO_SYNC, nudge, REACTION, subtitleTime, syncToLine } from "../../shared/subtitle-sync";
 
 describe("subtitle sync", () => {
   it("delays with a positive offset", () => {

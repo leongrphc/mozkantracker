@@ -11,7 +11,7 @@ import {
   writeChoice,
   writeSync,
 } from "./subtitle-store";
-import { NO_SYNC, nudge, subtitleTime, syncToLine } from "./subtitle-sync";
+import { NO_SYNC, nudge, subtitleTime, syncToLine } from "../../shared/subtitle-sync";
 
 export interface SubtitleMedia {
   tmdbId: number;

@@ -1,3 +1,4 @@
+import type { SubtitleSync } from "../../../shared/subtitle-sync";
 import type { StreamVariant, SubtitleTrack } from "./tauri-api";
 
 export type AudioPref = "any" | "sub" | "dub";
@@ -442,4 +443,49 @@ export function sortSources(sources: StreamVariant[], pref = getAudioPref()): St
     if (aFail !== bFail) return aFail - bFail;
     return audioScore(b, pref) - audioScore(a, pref);
   });
+}
+
+const AUTO_SYNC_KEY = "mozkantracker.desktop.auto_sub_sync";
+const SUB_SYNC_KEY = "mozkantracker.desktop.sub_sync";
+const MAX_SAVED_SYNCS = 150;
+
+export function getAutoSubSync(): boolean {
+  return localStorage.getItem(AUTO_SYNC_KEY) !== "0";
+}
+
+export function setAutoSubSync(enabled: boolean) {
+  localStorage.setItem(AUTO_SYNC_KEY, enabled ? "1" : "0");
+}
+
+export interface SavedSubtitleSync {
+  sync: SubtitleSync;
+  manual: boolean;
+}
+
+function readSyncMap(): Record<string, { offset: number; scale: number; manual?: boolean }> {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(SUB_SYNC_KEY) ?? "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, { offset: number; scale: number; manual?: boolean }>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Bu yapım, kaynak ve altyazı için son eşitleme. */
+export function readSubtitleSync(id: string): SavedSubtitleSync | null {
+  const saved = id ? readSyncMap()[id] : undefined;
+  if (!saved || !Number.isFinite(saved.offset) || !(saved.scale > 0)) return null;
+  return { sync: { offset: saved.offset, scale: saved.scale }, manual: saved.manual === true };
+}
+
+export function writeSubtitleSync(id: string, { sync, manual }: SavedSubtitleSync) {
+  if (!id) return;
+  const map = readSyncMap();
+  delete map[id];
+  if (manual || sync.offset !== 0 || sync.scale !== 1) {
+    map[id] = { offset: sync.offset, scale: sync.scale, ...(manual ? { manual } : {}) };
+  }
+  localStorage.setItem(SUB_SYNC_KEY, JSON.stringify(Object.fromEntries(Object.entries(map).slice(-MAX_SAVED_SYNCS))));
 }

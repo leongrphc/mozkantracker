@@ -6,6 +6,7 @@
 // Yerel tam ekranda sayfadaki altyazı katmanı görünmediği için aynı satırlar
 // bir TextTrack'e de yazılır ve yalnızca tam ekrandayken gösterilir.
 import type { SubtitleCue } from "@/lib/vtt";
+import type { SubtitleSync } from "../../../../shared/subtitle-sync";
 
 /** Tam ekran altyazısı için eklenen izin adı; gömülü izlerden ayırmaya yarar. */
 export const FULLSCREEN_TRACK_LABEL = "mozkantracker";
@@ -85,10 +86,10 @@ function fullscreenTrack(video: HTMLVideoElement): TextTrack {
   return existing ?? video.addTextTrack("subtitles", FULLSCREEN_TRACK_LABEL, "tr");
 }
 
-/** Satır içindeki gecikme ayarı (subOffset) tam ekranda da geçerli olsun. */
-export function shiftCues(cues: SubtitleCue[], offset: number): SubtitleCue[] {
+/** Satır içindeki eşitleme tam ekranda da geçerli olsun. */
+export function shiftCues(cues: SubtitleCue[], { offset, scale }: SubtitleSync): SubtitleCue[] {
   return cues
-    .map((c) => ({ start: c.start + offset, end: c.end + offset, text: c.text }))
+    .map((c) => ({ start: c.start * scale + offset, end: c.end * scale + offset, text: c.text }))
     .filter((c) => c.end > 0 && c.text.trim() !== "");
 }
 
@@ -99,14 +100,14 @@ export function shiftCues(cues: SubtitleCue[], offset: number): SubtitleCue[] {
 export function syncFullscreenTrack(
   video: HTMLVideoElement,
   cues: SubtitleCue[],
-  offset: number,
+  sync: SubtitleSync,
   showing: boolean,
 ) {
   if (typeof VTTCue === "undefined") return;
   const track = fullscreenTrack(video);
   track.mode = "hidden";
   for (const cue of Array.from(track.cues ?? [])) track.removeCue(cue);
-  for (const c of shiftCues(cues, offset)) {
+  for (const c of shiftCues(cues, sync)) {
     track.addCue(new VTTCue(Math.max(0, c.start), c.end, c.text));
   }
   track.mode = showing ? "showing" : "hidden";

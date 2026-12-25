@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import Hls from "hls.js";
 import {
   AlertCircle,
+  AudioLines,
   Cast,
   Download,
   Loader2,
@@ -33,6 +34,7 @@ import {
 import {
   getAudioBoost,
   getAudioPref,
+  getAutoSubSync,
   getMediaLangMemory,
   getNightMode,
   getSecondarySubLangPref,
@@ -49,6 +51,7 @@ import {
   pickBestSubtitleIndex,
   setAudioBoost,
   setAudioPref,
+  setAutoSubSync,
   setMediaLangMemory,
   setNightMode,
   setSecondarySubLangPref,
@@ -81,11 +84,13 @@ import {
 import type { TmdbMediaType } from "@/lib/tmdb";
 import { useSchedules } from "@/lib/use-schedules";
 import { nextAired } from "../../../shared/episodes";
+import { subtitleTime } from "../../../shared/subtitle-sync";
 import {
   savePlaybackProgress,
   setItemStatus,
   toggleEpisodeWatched,
 } from "@/lib/tracker";
+import type { SpeechCurve } from "@/lib/auto-sync";
 import { cueAt, cuesToVtt, parseSubtitleText, type SubtitleCue } from "@/lib/vtt";
 import { CastModal } from "./CastModal";
 import {
@@ -102,9 +107,12 @@ import { useAudioEffects } from "./player/use-audio-effects";
 import { useDiscordPresence } from "./player/use-discord-presence";
 import { useMediaSession } from "./player/use-media-session";
 import { SubtitleOverlay } from "./player/SubtitleOverlay";
+import { formatOffset, SubtitleSyncPanel } from "./player/SubtitleSyncPanel";
+import { useReferenceCurves, useSpeech, useSubtitleSync } from "./player/use-subtitle-sync";
 import { WindowControls } from "./WindowControls";
 
 const EMPTY_CUES: SubtitleCue[] = [];
+const NO_REFERENCES: SpeechCurve[] = [];
 
 export interface PlayRequest {
   title: string;
@@ -233,7 +241,8 @@ export function HlsPlayerModal({
   const [subColor, setSubColorState] = useState<SubtitleColor>(getSubtitleColor);
   const [subPos, setSubPosState] = useState<SubtitlePos>(getSubtitlePos);
   const [subOutline, setSubOutlineState] = useState<SubtitleOutline>(getSubtitleOutline);
-  const [subOffset, setSubOffset] = useState<number>(0);
+  const [autoSync, setAutoSync] = useState<boolean>(getAutoSubSync);
+  const [syncOpen, setSyncOpen] = useState(false);
   const [sleepMin, setSleepMin] = useState<number>(0);
   const [markedWatched, setMarkedWatched] = useState(false);
   const [inferredNext, setInferredNext] = useState<PlayRequest["nextEpisode"] | null>(null);
@@ -514,7 +523,6 @@ export function HlsPlayerModal({
     setActiveAudioTrack(0);
     setHlsSubTracks([]);
     setHlsCues([]);
-    setSubOffset(0);
 
     const url = activeSource.streamUrl;
     const isHls = activeSource.isHls || url.includes(".m3u8") || url.includes("/hls");
@@ -822,28 +830,70 @@ export function HlsPlayerModal({
   }, [activeSub, combinedSubtitles]);
 
   const activeCues = externalSub ? externalSub.cues : hlsCues.length ? hlsCues : cues;
-  const activeSubtitleText =
-    externalSub || activeSub >= 0 ? cueAt(activeCues, currentTime - subOffset) : "";
-  const secondarySubtitleText =
-    secondarySubLang !== "off" && secondaryCues.length > 0
-      ? cueAt(secondaryCues, currentTime - subOffset)
+  const shownCues = externalSub || activeSub >= 0 ? activeCues : EMPTY_CUES;
+
+  // Eşitleme: film dinlenir, dışarıdan gelen altyazı ayrıca kaynağın kendi altyazılarıyla
+  // karşılaştırılır. Elle ayar yapılırsa otomatik o altyazıya karışmaz.
+  const autoWanted = autoSync && Boolean(request.tmdbId) && !status && !error;
+  const speech = useSpeech(
+    activeSource?.streamUrl,
+    autoWanted && (shownCues.length > 0 || secondaryCues.length > 0),
+    playing,
+  );
+  const references = useReferenceCurves(
+    combinedSubtitles.filter((s) => !s.file.startsWith("hls:")).map((s) => s.file),
+    autoWanted && Boolean(externalSub),
+  );
+  const syncBase =
+    mediaKey && activeSource
+      ? `${mediaKey}:${request.season ?? 0}:${request.episode ?? 0}|${activeSource.label}|`
       : "";
+  const primarySync = useSubtitleSync({
+    id: syncBase && syncBase + (externalSub?.name ?? combinedSubtitles[activeSub]?.label ?? ""),
+    cues: shownCues,
+    speech,
+    references,
+    auto: autoWanted,
+    videoRef,
+    onAutoSync: () => flashOsd("Altyazı kendiliğinden eşitlendi"),
+  });
+  const secondarySync = useSubtitleSync({
+    id: syncBase && `${syncBase}2:${secondarySubLang}`,
+    cues: secondarySubLang === "off" ? EMPTY_CUES : secondaryCues,
+    speech,
+    references: NO_REFERENCES,
+    auto: autoWanted,
+    videoRef,
+  });
+  const primaryTime = subtitleTime(primarySync.sync, currentTime);
+  const activeSubtitleText = cueAt(shownCues, primaryTime);
+  const secondarySubtitleText =
+    secondarySubLang === "off"
+      ? ""
+      : cueAt(
+          secondaryCues,
+          // Otomatik henüz oturtmadıysa elle yapılan ayar iki altyazıya birden uygulanır.
+          secondarySync.state === "waiting" && primarySync.state === "manual"
+            ? primaryTime
+            : subtitleTime(secondarySync.sync, currentTime),
+        );
+  const moveSubtitle = primarySync.move;
 
   // iPhone yerel tam ekranı: sayfadaki altyazı katmanı orada görünmez, aynı
   // satırlar videonun kendi altyazı izine yazılır (yalnızca tam ekranda gösterilir).
-  const fullscreenCues = externalSub || activeSub >= 0 ? activeCues : EMPTY_CUES;
   const fullscreenTrackKey = useRef("");
+  const { sync } = primarySync;
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !isIOS()) return;
-    const first = fullscreenCues[0];
-    const last = fullscreenCues[fullscreenCues.length - 1];
+    const first = shownCues[0];
+    const last = shownCues[shownCues.length - 1];
     // Gömülü altyazı her saniye yeniden okunuyor; içerik aynıysa izi baştan kurma.
-    const key = `${fullscreenCues.length}:${first?.start}:${last?.end}:${subOffset}:${nativeFullscreen}`;
+    const key = `${shownCues.length}:${first?.start}:${last?.end}:${sync.offset}:${sync.scale}:${nativeFullscreen}`;
     if (key === fullscreenTrackKey.current) return;
     fullscreenTrackKey.current = key;
-    syncFullscreenTrack(video, fullscreenCues, subOffset, nativeFullscreen);
-  }, [fullscreenCues, subOffset, nativeFullscreen]);
+    syncFullscreenTrack(video, shownCues, sync, nativeFullscreen);
+  }, [shownCues, sync, nativeFullscreen]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -1090,9 +1140,12 @@ export function HlsPlayerModal({
       if (e.key === "Escape") {
         if (castOpen) setCastOpen(false);
         else if (settingsOpen) setSettingsOpen(false);
+        else if (syncOpen) setSyncOpen(false);
         else onClose();
         return;
       }
+      // Replik aranırken harfler kısayol sayılmasın.
+      if (e.target instanceof HTMLInputElement && /^(search|text)$/.test(e.target.type)) return;
       const video = videoRef.current;
       if (!video) return;
       if (e.key === " ") {
@@ -1142,17 +1195,9 @@ export function HlsPlayerModal({
         }
         pokeControls();
       } else if (e.key.toLowerCase() === "g") {
-        setSubOffset((o) => {
-          const next = Math.round((o - 0.25) * 100) / 100;
-          flashOsd(`Altyazı Senkron: ${next > 0 ? `+${next}s` : `${next}s`}`);
-          return next;
-        });
+        flashOsd(`Altyazı: ${formatOffset(moveSubtitle(-0.25).offset)}`);
       } else if (e.key.toLowerCase() === "h") {
-        setSubOffset((o) => {
-          const next = Math.round((o + 0.25) * 100) / 100;
-          flashOsd(`Altyazı Senkron: ${next > 0 ? `+${next}s` : `${next}s`}`);
-          return next;
-        });
+        flashOsd(`Altyazı: ${formatOffset(moveSubtitle(0.25).offset)}`);
       } else if (e.key.toLowerCase() === "f") {
         toggleFullscreen();
       } else if (e.key.toLowerCase() === "z") {
@@ -1178,6 +1223,8 @@ export function HlsPlayerModal({
     onClose,
     castOpen,
     settingsOpen,
+    syncOpen,
+    moveSubtitle,
     togglePlay,
     toggleFullscreen,
     pokeControls,
@@ -1728,6 +1775,29 @@ export function HlsPlayerModal({
           </div>
         )}
 
+        {syncOpen && shownCues.length > 0 && !status && !error && (
+          <SubtitleSyncPanel
+            cues={shownCues}
+            time={primaryTime}
+            offset={sync.offset}
+            state={primarySync.state}
+            auto={autoSync}
+            autoPossible={speech.available || references.length > 0}
+            unsure={speech.minutes >= 10}
+            onAutoChange={(on) => {
+              setAutoSync(on);
+              setAutoSubSync(on);
+            }}
+            onMove={moveSubtitle}
+            onTap={(cue) => {
+              primarySync.tapLine(cue);
+              flashOsd("Altyazı eşitlendi");
+            }}
+            onRelease={primarySync.release}
+            onClose={() => setSyncOpen(false)}
+          />
+        )}
+
         {settingsOpen && !status && !error && (
           <PlayerSettingsMenu
             audioPref={audioPref}
@@ -1776,8 +1846,16 @@ export function HlsPlayerModal({
             onSubPosChange={handleSubPosChange}
             subOutline={subOutline}
             onSubOutlineChange={handleSubOutlineChange}
-            subOffset={subOffset}
-            onSubOffsetDelta={(d) => setSubOffset((o) => Math.round((o + d) * 100) / 100)}
+            subOffset={sync.offset}
+            onSubOffsetDelta={moveSubtitle}
+            onOpenSync={
+              shownCues.length > 0
+                ? () => {
+                    setSettingsOpen(false);
+                    setSyncOpen(true);
+                  }
+                : undefined
+            }
             sleepMin={sleepMin}
             onSleepMinChange={setSleepMin}
             audioBoost={audioBoost}
@@ -1968,6 +2046,26 @@ export function HlsPlayerModal({
                 </div>
               )}
 
+              {shownCues.length > 0 && (
+                <button
+                  type="button"
+                  aria-expanded={syncOpen}
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    setSyncOpen((o) => !o);
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs ${
+                    syncOpen
+                      ? "border-accent bg-accent text-accent-ink"
+                      : "border-line bg-surface/80 text-fg hover:border-accent"
+                  }`}
+                  title="Altyazı kayıyorsa eşitle"
+                >
+                  <AudioLines className={`h-3.5 w-3.5 ${syncOpen ? "" : "text-accent"}`} />
+                  Eşitle
+                </button>
+              )}
+
               {isTauriRuntime() && activeSource && (
                 <button
                   type="button"
@@ -1994,7 +2092,10 @@ export function HlsPlayerModal({
 
               <button
                 type="button"
-                onClick={() => setSettingsOpen((o) => !o)}
+                onClick={() => {
+                  setSyncOpen(false);
+                  setSettingsOpen((o) => !o);
+                }}
                 className={`rounded-lg p-2 transition ${
                   settingsOpen ? "bg-accent text-accent-ink" : "text-fg/90 hover:bg-white/10"
                 }`}

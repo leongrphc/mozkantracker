@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { NO_SYNC, type SubtitleSync } from "./subtitle-sync";
+import { NO_SYNC, type SubtitleSync } from "../../shared/subtitle-sync";
 
 export const SUBTITLE_LANGUAGES = [
   ["tr", "Türkçe"],

@@ -20,6 +20,7 @@ use futures::future::{BoxFuture, FutureExt, Shared};
 use futures::StreamExt;
 
 use crate::net;
+use crate::speech::{self, SpeechTap};
 
 const IMG_CACHE_MAX_ENTRIES: usize = 160;
 const IMG_CACHE_MAX_ITEM_BYTES: usize = 2 * 1024 * 1024;
@@ -104,6 +105,7 @@ fn router(state: ProxyState, open_cors: bool) -> Router {
                 .options(handle_options),
         )
         .route("/sub", get(handle_subtitle_proxy).options(handle_options))
+        .route("/speech", get(handle_speech).options(handle_options))
         .route("/img", get(handle_image_proxy).options(handle_options))
         .route(
             "/offline/:id/:file",
@@ -311,6 +313,8 @@ fn build_proxied_url(
 struct ProxyQuery {
     u: Option<String>,
     r: Option<String>,
+    /// `/speech` only: the player has just been opened.
+    fresh: Option<String>,
 }
 
 /// Refuses every request whose `k` query parameter is not this run's key.
@@ -610,7 +614,14 @@ async fn handle_stream_proxy(
         };
 
         if is_genuine_hls_playlist(&raw_bytes) {
-            return playlist_response(&state, &raw_bytes, &final_uri, &referer, status);
+            return playlist_response(
+                &state,
+                &raw_bytes,
+                &target_str,
+                &final_uri,
+                &referer,
+                status,
+            );
         }
 
         let resolved_ct = if raw_bytes.first() == Some(&0x47) || target_lower.contains(".ts") {
@@ -661,7 +672,7 @@ async fn handle_stream_proxy(
                     return StatusCode::BAD_GATEWAY.into_response();
                 }
             }
-            return playlist_response(&state, &raw, &final_uri, &referer, status);
+            return playlist_response(&state, &raw, &target_str, &final_uri, &referer, status);
         }
         match first {
             Some(first_chunk) => Body::from_stream(
@@ -994,6 +1005,7 @@ const MAX_PLAYLIST_BYTES: usize = 8 * 1024 * 1024;
 fn playlist_response(
     state: &ProxyState,
     raw_bytes: &[u8],
+    requested: &str,
     final_uri: &Url,
     referer: &str,
     status: StatusCode,
@@ -1018,6 +1030,9 @@ fn playlist_response(
         media_segments(manifest, final_uri),
         referer,
     );
+    if let Ok(mut c) = state.segments.lock() {
+        c.speech.remember(requested, manifest, final_uri);
+    }
 
     let mut resp = Response::new(Body::from(rewritten.into_bytes()));
     *resp.status_mut() = status;
@@ -1331,6 +1346,7 @@ struct SegmentCache {
     order: VecDeque<String>,
     bytes: usize,
     inflight: HashMap<String, SegmentFuture>,
+    speech: SpeechTap,
 }
 
 impl SegmentCache {
@@ -1406,16 +1422,106 @@ fn prefetch_after(cache: &Arc<Mutex<SegmentCache>>, url: &str) {
             .shared();
         c.inflight.insert(next_url.clone(), fut.clone());
         let cache = Arc::clone(cache);
+        let referer = referer.clone();
         tokio::spawn(async move {
             let seg = fut.await;
             if let Ok(mut c) = cache.lock() {
                 c.inflight.remove(&next_url);
-                if let Some(seg) = seg {
-                    c.insert(next_url, seg);
+                if let Some(seg) = &seg {
+                    c.insert(next_url.clone(), Arc::clone(seg));
                 }
+            }
+            if let Some(seg) = seg {
+                copy_speech(&cache, &next_url, &seg, &referer).await;
             }
         });
     }
+}
+
+/// Queues the segment's audio for the player's subtitle sync, if it wants it.
+async fn copy_speech(cache: &Mutex<SegmentCache>, url: &str, seg: &CachedSegment, referer: &str) {
+    let Some(info) = cache.lock().ok().and_then(|mut c| c.speech.claim(url)) else {
+        return;
+    };
+    let init = match &info.init_url {
+        Some(url) => match small_file(url, referer).await {
+            Some(bytes) => Some(bytes),
+            None => return,
+        },
+        None => None,
+    };
+    let plain = match &info.encryption {
+        Some(enc) => {
+            let Some(key) = small_file(&enc.key_url, referer).await else {
+                return;
+            };
+            match speech::decrypt(&seg.bytes, &key, &enc.iv) {
+                Some(bytes) => axum::body::Bytes::from(bytes),
+                None => return,
+            }
+        }
+        None => seg.bytes.clone(),
+    };
+    if let Some((audio, delta)) = speech::extract_audio(init.as_deref(), &plain) {
+        if let Ok(mut c) = cache.lock() {
+            c.speech.push(&info.root, info.start + delta, audio);
+        }
+    }
+}
+
+/// A key or init segment: the same few bytes for every segment of a stream, so
+/// the last ones are kept.
+async fn small_file(url: &str, referer: &str) -> Option<axum::body::Bytes> {
+    static RECENT: Lazy<Mutex<VecDeque<(String, axum::body::Bytes)>>> =
+        Lazy::new(|| Mutex::new(VecDeque::new()));
+    if let Some((_, hit)) = RECENT.lock().ok()?.iter().find(|(u, _)| u == url) {
+        return Some(hit.clone());
+    }
+    parse_http_url(Some(url))?;
+    let bytes = fetch_segment(url.to_string(), referer.to_string())
+        .await?
+        .bytes
+        .clone();
+    let mut recent = RECENT.lock().ok()?;
+    recent.push_back((url.to_string(), bytes.clone()));
+    if recent.len() > 8 {
+        recent.pop_front();
+    }
+    Some(bytes)
+}
+
+/// Audio of the stream `u` that has passed since the last call: 8 bytes start
+/// time (f64, little endian), then a plain AAC/MP3 stream. 204 when there is none.
+async fn handle_speech(
+    State(state): State<ProxyState>,
+    Query(query): Query<ProxyQuery>,
+) -> Response {
+    let Some(target) = parse_http_url(query.u.as_deref()) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    // Segments downloaded before the first call are still waiting in memory.
+    let waiting: Vec<_> = {
+        let Ok(mut c) = state.segments.lock() else {
+            return StatusCode::NO_CONTENT.into_response();
+        };
+        c.speech.want(target.as_str(), query.fresh.is_some());
+        if let Some(chunk) = c.speech.next() {
+            let mut body = chunk.start.to_le_bytes().to_vec();
+            body.extend_from_slice(&chunk.bytes);
+            return ([(header::CACHE_CONTROL, "no-store")], body).into_response();
+        }
+        c.ready
+            .iter()
+            .map(|(url, seg)| {
+                let referer = c.next.get(url).map(|(_, r)| r.clone()).unwrap_or_default();
+                (url.clone(), Arc::clone(seg), referer)
+            })
+            .collect()
+    };
+    for (url, seg, referer) in waiting {
+        copy_speech(&state.segments, &url, &seg, &referer).await;
+    }
+    StatusCode::NO_CONTENT.into_response()
 }
 
 /// A finished read-ahead segment, or the one still downloading (joined

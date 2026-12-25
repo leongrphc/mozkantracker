@@ -71,7 +71,7 @@ describe("native media helpers", () => {
           { start: 5, end: 6, text: "b" },
           { start: 7, end: 8, text: "  " },
         ],
-        -3,
+        { offset: -3, scale: 1 },
       ),
     ).toEqual([{ start: 2, end: 3, text: "b" }]);
   });
@@ -80,14 +80,14 @@ describe("native media helpers", () => {
     const tracks: ReturnType<typeof fakeTrack>[] = [];
     const video = fakeVideo(tracks);
 
-    syncFullscreenTrack(video, [{ start: 1, end: 2, text: "Merhaba" }], 0.5, false);
+    syncFullscreenTrack(video, [{ start: 1, end: 2, text: "Merhaba" }], { offset: 0.5, scale: 1 }, false);
     expect(tracks).toHaveLength(1);
     expect(tracks[0]!.mode).toBe("hidden");
     expect(Array.from(tracks[0]!.cues as unknown as { startTime: number; text: string }[])).toMatchObject([
       { startTime: 1.5, text: "Merhaba" },
     ]);
 
-    syncFullscreenTrack(video, [{ start: 3, end: 4, text: "Selam" }], 0, true);
+    syncFullscreenTrack(video, [{ start: 3, end: 4, text: "Selam" }], { offset: 0, scale: 1 }, true);
     expect(video.addTextTrack).toHaveBeenCalledTimes(1);
     expect(tracks[0]!.mode).toBe("showing");
     expect((tracks[0]!.cues as unknown as unknown[]).length).toBe(1);
