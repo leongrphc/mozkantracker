@@ -224,7 +224,7 @@ fn ts_audio(data: &[u8]) -> Option<(Vec<u8>, f64)> {
     let (mut pmt, mut audio_pid, mut video_pid) = (None, None, None);
     let (mut audio_pts, mut video_pts) = (None, None);
     let mut out = Vec::new();
-    for p in data[sync..].chunks_exact(TS_PACKET) {
+    for p in data[sync..].as_chunks::<TS_PACKET>().0 {
         if p[0] != 0x47 {
             break;
         }
@@ -281,7 +281,9 @@ fn section(payload: &[u8]) -> Option<&[u8]> {
 fn program_map_pid(payload: &[u8]) -> Option<u16> {
     section(payload)?
         .get(8..)?
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .find(|e| e[0] != 0 || e[1] != 0)
         .map(|e| u16::from(e[2] & 0x1F) << 8 | u16::from(e[3]))
 }
