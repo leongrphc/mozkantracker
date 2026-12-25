@@ -130,6 +130,7 @@ async function Watch({
           }),
         })}
         playbackId={`movie:${m.id}`}
+        media={{ tmdbId: m.id, type: "movie" }}
         title={m.title}
         subtitle={[yearOf(m.release_date), "Film", formatRuntime(m.runtime)]
           .filter(Boolean)
@@ -196,6 +197,7 @@ async function Watch({
           }),
         })}
         playbackId={`tv:${t.id}:s${season}e${episode}`}
+        media={{ tmdbId: t.id, type: "tv", season, episode }}
         title={current.name || `${t.name} · ${season}. Sezon`}
         subtitle={[
           t.name,
@@ -285,6 +287,7 @@ async function Watch({
           }),
         })}
         playbackId={`tvm:${show.id}:s${season}e${episode}`}
+        media={{ tmdbId, type: "tv", season, episode }}
         title={current.name || `${show.name} · ${season}. Sezon`}
         subtitle={[
           show.name,

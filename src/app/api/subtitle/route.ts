@@ -4,8 +4,10 @@ import {
   fetchSubtitleUrlAsVtt,
   fetchWyzieSubtitle,
   isAllowedSubtitleHost,
+  searchOpenSubtitles,
   searchWyzieSubtitles,
 } from "@/lib/subtitles";
+import { getMovie, getTv } from "@/lib/tmdb";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -50,7 +52,6 @@ export async function GET(req: NextRequest) {
   }
 
   const key = process.env.WYZIE_KEY;
-  if (!key) return error(404, "Subtitle service not configured");
 
   const tmdbId = Number(sp.get("tmdb"));
   const type = sp.get("type") === "tv" ? "tv" : "movie";
@@ -73,16 +74,15 @@ export async function GET(req: NextRequest) {
 
   try {
     if (mode === "list") {
-      const candidates = await searchWyzieSubtitles(
-        {
-          tmdbId,
-          type,
-          season: type === "tv" ? season : undefined,
-          episode: type === "tv" ? episode : undefined,
-          lang,
-        },
-        key,
-      );
+      const position = type === "tv" ? { season, episode } : {};
+      let candidates = key
+        ? await searchWyzieSubtitles({ tmdbId, type, ...position, lang }, key).catch(() => [])
+        : [];
+      if (!candidates.length) {
+        const title = await (type === "tv" ? getTv(tmdbId) : getMovie(tmdbId));
+        const imdbId = title?.external_ids?.imdb_id;
+        if (imdbId) candidates = await searchOpenSubtitles({ imdbId, type, ...position, lang });
+      }
       const origin = req.nextUrl.origin;
       const items = candidates.map((c) => ({
         id: c.id,
@@ -100,6 +100,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    if (!key) return error(404, "Subtitle service not configured");
     const vtt = await fetchWyzieSubtitle(
       {
         tmdbId,

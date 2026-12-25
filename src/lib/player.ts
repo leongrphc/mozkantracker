@@ -16,7 +16,7 @@ export interface PlayerProvider {
   origin: string;
   /** iframe sandbox kullanılsın mı (reklam/yeni sekme engellemesi için). */
   sandbox?: boolean;
-  /** postMessage olayları ve kaldığın yerden devam destekleniyor mu. */
+  /** Oynatma süresini postMessage ile bildiriyor mu (bkz. player-events.ts). */
   events?: boolean;
   /** Reklam/yeni sekme açabilen kaynak. */
   ads?: boolean;
@@ -53,6 +53,7 @@ const vidsrcParty: PlayerProvider = {
   id: "vidsrc-party",
   name: "VidSrc",
   origin: "https://vidsrc.party",
+  events: true,
   sandbox: true,
   auto: true,
   embed({ tmdbId, type, season, episode, subtitleUrl }) {
@@ -75,6 +76,7 @@ const vidnest: PlayerProvider = {
   id: "vidnest",
   name: "VidNest",
   origin: "https://vidnest.pro",
+  events: true,
   sandbox: true,
   auto: true,
   embed({ tmdbId, type, season, episode }) {
@@ -128,6 +130,7 @@ const vidlink: PlayerProvider = {
   id: "vidlink",
   name: "VidLink",
   origin: "https://vidlink.pro",
+  events: true,
   ads: true,
   embed({ tmdbId, type, season, episode }) {
     return type === "movie"
@@ -140,6 +143,7 @@ const vidfast: PlayerProvider = {
   id: "vidfast",
   name: "VidFast",
   origin: "https://vidfast.pro",
+  events: true,
   ads: true,
   embed({ tmdbId, type, season, episode }) {
     return type === "movie"

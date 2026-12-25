@@ -19,7 +19,7 @@ export interface WyzieCandidate {
   url: string;
 }
 
-const ALLOWED_SUB_HOSTS = ["wyzie.io", "wyzie.ru", "opensubtitles.org", "subdl.com"];
+const ALLOWED_SUB_HOSTS = ["wyzie.io", "wyzie.ru", "opensubtitles.org", "subdl.com", "strem.io"];
 
 export function isAllowedSubtitleHost(rawUrl: string): boolean {
   try {
@@ -140,6 +140,63 @@ export async function searchWyzieSubtitles(
     });
   }
   return out;
+}
+
+const OPEN_SUBTITLES = "https://opensubtitles-v3.strem.io/subtitles";
+const OPEN_SUBTITLES_LANG: Record<string, string> = {
+  tr: "tur",
+  en: "eng",
+  de: "ger",
+  fr: "fre",
+  es: "spa",
+};
+
+/**
+ * WYZIE_KEY tanımlı değilken veya sonuç vermediğinde kullanılan, anahtar istemeyen
+ * OpenSubtitles dizini. Yapımı IMDb kimliğiyle arar.
+ */
+export async function searchOpenSubtitles(req: {
+  imdbId: string;
+  type: "movie" | "tv";
+  season?: number;
+  episode?: number;
+  lang: string;
+}): Promise<WyzieCandidate[]> {
+  const lang = OPEN_SUBTITLES_LANG[req.lang];
+  if (!lang || !/^tt\d+$/.test(req.imdbId)) return [];
+  const path =
+    req.type === "tv"
+      ? `series/${req.imdbId}:${req.season ?? 1}:${req.episode ?? 1}`
+      : `movie/${req.imdbId}`;
+  const res = await fetch(`${OPEN_SUBTITLES}/${path}.json`, {
+    headers: { "User-Agent": "mozkantracker/1.0" },
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!res.ok) return [];
+  const data = (await res.json()) as {
+    subtitles?: {
+      id?: string;
+      url?: string;
+      lang?: string;
+      movieReleaseName?: string;
+      subtitleFileName?: string;
+      fpsMilli?: number;
+    }[];
+  };
+  // Yayınlar neredeyse hep 23,976/24 kare; 25 karelik altyazılar gittikçe kayar, sona alınır.
+  const drifts = (fps?: number) => Number(Boolean(fps && fps > 24_500 && fps < 25_500));
+  return (data.subtitles ?? [])
+    .filter((s) => s.lang === lang && s.url && isAllowedSubtitleHost(s.url))
+    .sort((a, b) => drifts(a.fpsMilli) - drifts(b.fpsMilli))
+    .slice(0, 12)
+    .map((s, i) => ({
+      id: String(s.id ?? i),
+      label: s.movieReleaseName || s.subtitleFileName || req.lang,
+      language: req.lang,
+      source: "opensubtitles",
+      hearingImpaired: false,
+      url: s.url!,
+    }));
 }
 
 export async function fetchWyzieSubtitle(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -16,10 +16,17 @@ import {
   savePlayback,
 } from "@/lib/playback";
 import type { PlayerSource } from "@/lib/player";
+import { MediaClock } from "@/lib/media-clock";
+import { embedUrl, readPlayerEvent, seekMessage } from "@/lib/player-events";
+import { readSubtitlePrefs } from "@/lib/subtitle-store";
+import { useSubtitles, type SubtitleMedia } from "@/lib/use-subtitles";
+import { SubtitleBar, SubtitleOverlay, SubtitleSheet, useSubtitlePanel } from "@/components/subtitles";
 
 interface PlayerProps {
   sources: PlayerSource[];
   playbackId: string;
+  /** Altyazı aramasında kullanılan yapım. */
+  media: SubtitleMedia;
   title: string;
   subtitle?: string;
   overview?: string;
@@ -32,21 +39,19 @@ interface PlayerProps {
   watch: { card: Card; epKey: string } | null;
 }
 
-interface PlayerMessage {
-  type?: string;
-  currentTime?: number;
-  duration?: number;
-  season?: number;
-  episode?: number;
-  internalNavigation?: boolean;
-  error?: unknown;
-}
-
 const AUTO_NEXT_SECONDS = 10;
+const subscribeNoop = () => () => {};
+
+/** İlk okunan değeri saklar; `_key` değişince çağıran yeni bir tane oluşturur. */
+function once<T>(_key: string, read: () => T) {
+  let result: { value: T } | null = null;
+  return () => (result ??= { value: read() }).value;
+}
 
 export function Player({
   sources,
   playbackId,
+  media,
   title,
   subtitle,
   overview,
@@ -58,9 +63,12 @@ export function Player({
 }: PlayerProps) {
   const router = useRouter();
   const frame = useRef<HTMLIFrameElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const playback = useRef({ currentTime: 0, duration: 0, lastSavedAt: 0 });
   const restored = useRef(false);
   const resumeTarget = useRef(0);
+  const resumeTries = useRef(0);
+  const [clock] = useState(() => new MediaClock());
 
   const [active, setActive] = useState(0);
   const [ready, setReady] = useState(false);
@@ -75,6 +83,26 @@ export function Player({
   >({});
 
   const source = sources[active] ?? sources[0];
+
+  const subs = useSubtitles(media, source.id, clock);
+  const panel = useSubtitlePanel(subs, frame, stage);
+  const frameKey = `${source.id}-${retry}`;
+  // Adres yalnızca çerçeve değişince hesaplanır; altyazıyı açıp kapatmak videoyu baştan yüklemesin.
+  const { id: sourceId, src: sourceUrl } = source;
+  const readFrameUrl = useMemo(
+    () =>
+      once(frameKey, () =>
+        embedUrl(
+          { id: sourceId, src: sourceUrl },
+          {
+            ownSubtitles: readSubtitlePrefs().enabled,
+            startAt: resumeTime(readPlayback(playbackId)),
+          },
+        ),
+      ),
+    [frameKey, playbackId, sourceId, sourceUrl],
+  );
+  const frameUrl = useSyncExternalStore(subscribeNoop, readFrameUrl, () => source.src);
 
   const report = useCallback(
     (event: string, detail?: string) => {
@@ -125,16 +153,6 @@ export function Player({
     if (watch) setEpisodes(watch.card, [watch.epKey], true);
   }, [watch]);
 
-  const sendCommand = useCallback(
-    (command: string, args: unknown[] = []) => {
-      frame.current?.contentWindow?.postMessage(
-        { type: "cinesrc:command", command, args },
-        source.origin,
-      );
-    },
-    [source.origin],
-  );
-
   const persistProgress = useCallback(
     (completed = false) => {
       const { currentTime, duration } = playback.current;
@@ -144,11 +162,13 @@ export function Player({
     [playbackId],
   );
 
-  const resetPlayback = () => {
+  const resetPlayback = useCallback(() => {
     restored.current = false;
     resumeTarget.current = 0;
+    resumeTries.current = 0;
     playback.current = { currentTime: 0, duration: 0, lastSavedAt: 0 };
-  };
+    clock.reset();
+  }, [clock]);
 
   const switchTo = useCallback(
     (index: number, note?: string) => {
@@ -168,7 +188,7 @@ export function Player({
             : null),
       );
     },
-    [persistProgress, sources],
+    [persistProgress, resetPlayback, sources],
   );
 
   const tryNextSource = useCallback(() => {
@@ -195,90 +215,102 @@ export function Player({
       return;
     }
     resumeTarget.current = target;
-    sendCommand("seek", [target]);
-  }, [playbackId, sendCommand, source.events]);
+    const message = seekMessage(source.id, target);
+    if (message) frame.current?.contentWindow?.postMessage(message, source.origin);
+  }, [playbackId, source.events, source.id, source.origin]);
 
   useEffect(() => {
+    /** Kaldığı yere varıldı mı; varılmadıysa kaydın üzerine başlangıcı yazma. */
+    const arrived = (time: number) => {
+      if (!restored.current && resumeTarget.current <= 0) restoreSavedPosition();
+      if (restored.current) return;
+      const target = resumeTarget.current;
+      if (target > 0 && Math.abs(time - target) > 5) {
+        // Oynatıcı hazır olmadan gelen komut kaybolur: oynarken birkaç kez daha dene.
+        if (time <= 0) return;
+        if (resumeTries.current < 3) {
+          resumeTries.current += 1;
+          restoreSavedPosition();
+          return;
+        }
+      }
+      restored.current = true;
+      resumeTarget.current = 0;
+      playback.current.lastSavedAt = time;
+    };
+
     const onMessage = (event: MessageEvent) => {
       if (!source.events) return;
       if (event.origin !== source.origin) return;
       if (event.source !== frame.current?.contentWindow) return;
-      if (!event.data || typeof event.data !== "object") return;
 
-      const data = event.data as PlayerMessage;
-      switch (data.type) {
-        case "cinesrc:ready":
-          setReady(true);
-          setFailed(false);
+      const data = readPlayerEvent(source.id, event.data);
+      if (!data) return;
+      if (data.kind !== "error" && data.kind !== "close") {
+        // Çerçeve sayfadan önce yüklenirse onLoad ve "ready" kaçar; konuşan oynatıcı hazırdır.
+        setReady(true);
+        setFailed(false);
+      }
+      const { time } = data;
+      if (time !== undefined) playback.current.currentTime = time;
+      if (data.duration !== undefined) playback.current.duration = data.duration;
+
+      switch (data.kind) {
+        case "ready":
           setNotice(null);
           restoreSavedPosition();
           break;
-        case "cinesrc:loadedmetadata":
-          if (typeof data.duration === "number")
-            playback.current.duration = data.duration;
+        case "meta":
           restoreSavedPosition();
           break;
-        case "cinesrc:timeupdate": {
-          if (typeof data.currentTime === "number")
-            playback.current.currentTime = data.currentTime;
-          if (typeof data.duration === "number")
-            playback.current.duration = data.duration;
-          const { currentTime, duration, lastSavedAt } = playback.current;
-          if (
-            !restored.current &&
-            resumeTarget.current > 0 &&
-            Math.abs(currentTime - resumeTarget.current) <= 5
-          ) {
-            restored.current = true;
-            resumeTarget.current = 0;
-            playback.current.lastSavedAt = currentTime;
-          }
-          if (
-            restored.current &&
-            duration > 0 &&
-            currentTime > 0 &&
-            Math.abs(currentTime - lastSavedAt) >= 5
-          ) {
-            playback.current.lastSavedAt = currentTime;
-            savePlayback(playbackId, currentTime, duration);
+        case "time": {
+          if (time === undefined) break;
+          clock.report(time, data.coarse);
+          arrived(time);
+          const { duration, lastSavedAt } = playback.current;
+          if (restored.current && duration > 0 && time > 0 && Math.abs(time - lastSavedAt) >= 5) {
+            playback.current.lastSavedAt = time;
+            savePlayback(playbackId, time, duration);
           }
           break;
         }
-        case "cinesrc:seeked":
-          if (typeof data.currentTime === "number")
-            playback.current.currentTime = data.currentTime;
-          if (typeof data.duration === "number")
-            playback.current.duration = data.duration;
-          if (
-            typeof data.currentTime === "number" &&
-            resumeTarget.current > 0 &&
-            Math.abs(data.currentTime - resumeTarget.current) <= 5
-          ) {
-            restored.current = true;
-            resumeTarget.current = 0;
-            playback.current.lastSavedAt = data.currentTime;
-          }
+        case "seeked":
+          if (time === undefined) break;
+          clock.seek(time);
+          arrived(time);
           break;
-        case "cinesrc:pause":
-          persistProgress();
+        case "play":
+          clock.play();
           break;
-        case "cinesrc:ended":
+        case "pause":
+          clock.pause();
+          if (restored.current) persistProgress();
+          break;
+        case "rate":
+          if (data.rate) clock.setRate(data.rate);
+          break;
+        case "ended": {
+          clock.pause();
+          const { currentTime, duration } = playback.current;
+          // Reklam veya fragman bitişi bölümü bitmiş saymasın.
+          if (source.id !== "cinesrc" && !(duration > 0 && currentTime >= duration * 0.9)) break;
           persistProgress(true);
           markWatched();
           setFinished(true);
           setCountdown(AUTO_NEXT_SECONDS);
           setAutoNextCanceled(false);
           break;
-        case "cinesrc:nextepisode":
+        }
+        case "next":
           persistProgress(true);
           markWatched();
           if (nextHref) router.push(nextHref);
           break;
-        case "cinesrc:error":
+        case "error":
           report("error");
           tryNextSource();
           break;
-        case "cinesrc:close":
+        case "close":
           persistProgress();
           router.back();
           break;
@@ -288,6 +320,7 @@ export function Player({
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [
+    clock,
     markWatched,
     nextHref,
     persistProgress,
@@ -296,6 +329,7 @@ export function Player({
     restoreSavedPosition,
     router,
     source.events,
+    source.id,
     source.origin,
     tryNextSource,
   ]);
@@ -382,11 +416,12 @@ export function Player({
         ← Geri
       </Link>
 
-      <div className="relative mt-3 aspect-video w-full overflow-hidden rounded-md border border-line bg-black">
+      <SubtitleBar subs={subs} panel={panel} />
+      <div ref={stage} className="relative aspect-video w-full overflow-hidden rounded-b-md border border-line bg-black">
         <iframe
-          key={`${source.id}-${retry}`}
+          key={frameKey}
           ref={frame}
-          src={source.src}
+          src={frameUrl}
           title={`${title} video oynatıcısı`}
           className="absolute inset-0 h-full w-full"
           allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
@@ -408,6 +443,8 @@ export function Player({
             }
           }}
         />
+
+        <SubtitleOverlay subs={subs} panel={panel} visible={ready && !failed && !finished} />
 
         {!ready && !failed ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg/80 text-sm text-muted">
@@ -509,6 +546,8 @@ export function Player({
           </aside>
         ) : null}
       </div>
+
+      <SubtitleSheet subs={subs} panel={panel} />
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
         <span className="text-muted">Kaynak:</span>
