@@ -19,8 +19,6 @@ const chipOn = "shrink-0 rounded-full border border-accent bg-accent px-3 py-1.5
 const field =
   "min-w-0 rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs text-fg focus:border-accent";
 
-const subscribeNoop = () => () => {};
-
 const clockLabel = (sec: number) => {
   const total = Math.max(0, Math.floor(sec));
   const h = Math.floor(total / 3600);
@@ -57,7 +55,15 @@ function SubtitleText({ text, prefs }: { text: string; prefs: SubtitlePrefs }) {
   );
 }
 
-type Fullscreen = "none" | "source" | "stage";
+/** `page`: tarayıcı tam ekranı yokken (iPhone) videonun sayfa içinde bütün ekrana yayılması. */
+type Fullscreen = "none" | "source" | "stage" | "page";
+
+/**
+ * Yayılan sahne. Telefon dik tutuluyorsa yan çevrilir; böylece ekran döndürme kilidi açıkken de
+ * film bütün ekranı kaplar. iframe'in yeri değişmez, video baştan yüklenmez.
+ */
+export const PAGE_FULLSCREEN =
+  "fixed left-0 top-0 z-[60] h-dvh w-dvw overflow-hidden bg-black portrait:left-full portrait:h-[100dvw] portrait:w-[100dvh] portrait:origin-top-left portrait:rotate-90";
 
 const WIDE = "(min-width: 768px)";
 const subscribeWide = (listener: () => void) => {
@@ -73,19 +79,34 @@ export function useSubtitlePanel(
   stageRef: RefObject<HTMLDivElement | null>,
 ) {
   const [open, setOpen] = useState(false);
-  const [fullscreen, setFullscreen] = useState<Fullscreen>("none");
+  const [native, setNative] = useState<Exclude<Fullscreen, "page">>("none");
+  const [spread, setSpread] = useState(false);
+  const fullscreen: Fullscreen = spread ? "page" : native;
   const wide = useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => true);
-  // iPhone sayfa öğelerini tam ekran yapamaz; orada düğme hiç görünmesin.
-  const canFullscreen = useSyncExternalStore(subscribeNoop, () => document.fullscreenEnabled === true, () => false);
 
   useEffect(() => {
     const onChange = () => {
       const el = document.fullscreenElement;
-      setFullscreen(!el ? "none" : el === frameRef.current ? "source" : el === stageRef.current ? "stage" : "none");
+      setNative(!el ? "none" : el === frameRef.current ? "source" : el === stageRef.current ? "stage" : "none");
     };
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, [frameRef, stageRef]);
+
+  useEffect(() => {
+    if (!spread) return;
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSpread(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      root.style.overflow = before;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [spread]);
 
   const { move, status } = subs;
   useEffect(() => {
@@ -106,9 +127,8 @@ export function useSubtitlePanel(
     on,
     open: on && open,
     /** Panel videonun üzerinde mi duruyor. */
-    docked: wide || fullscreen === "stage",
+    docked: wide || fullscreen === "stage" || fullscreen === "page",
     fullscreen,
-    canFullscreen,
     toggle: () => {
       if (!on) subs.setEnabled(true);
       setOpen(!(on && open));
@@ -118,7 +138,13 @@ export function useSubtitlePanel(
       subs.setEnabled(false);
       setOpen(false);
     },
-    enterFullscreen: () => void stageRef.current?.requestFullscreen().catch(() => {}),
+    enterFullscreen: () => {
+      // iPhone sayfa öğelerini tam ekran yapamaz.
+      if (document.fullscreenEnabled) return void stageRef.current?.requestFullscreen().catch(() => {});
+      setOpen(false);
+      setSpread(true);
+    },
+    leavePage: () => setSpread(false),
   };
 }
 
@@ -164,7 +190,7 @@ export function SubtitleBar({ subs, panel }: { subs: Subtitles; panel: PanelStat
             ? "Kayıyorsa paneli aç, duyduğun repliğe dokun"
             : "Türkçe altyazı. Kayarsa tek dokunuşla eşitlenir"}
       </span>
-      {panel.on && panel.canFullscreen ? (
+      {panel.on ? (
         <button
           type="button"
           className={`${chip} ml-auto shrink-0`}
@@ -206,6 +232,10 @@ export function SubtitleSheet({ subs, panel }: { subs: Subtitles; panel: PanelSt
   );
 }
 
+const floatingBox = "absolute right-3 top-1/2 flex -translate-y-1/2 flex-col items-end gap-3";
+const floating =
+  "inline-flex items-center gap-2 rounded-full bg-black/60 px-3 py-2 text-xs font-medium text-white opacity-50 transition-opacity hover:opacity-100 focus-visible:opacity-100";
+
 /**
  * Kaynağın kendi tam ekranında yalnızca iframe görünür; sayfanın geri kalanı altta kalır.
  * Popover ise tarayıcının en üst katmanına, tam ekran öğesinin üzerine çizilir. Tarayıcılar
@@ -231,7 +261,14 @@ export function SubtitleOverlay({
     };
   }, [raised]);
 
-  if (!panel.on) return null;
+  const page = panel.fullscreen === "page";
+  const leave = page ? (
+    <button type="button" onClick={panel.leavePage} className={floating}>
+      Tam ekrandan çık
+    </button>
+  ) : null;
+  // Altyazı kapatılsa da tam ekrandan çıkılabilmeli.
+  if (!panel.on) return leave && <div className={floatingBox}>{leave}</div>;
   if (raised) {
     return (
       <div
@@ -249,7 +286,7 @@ export function SubtitleOverlay({
       {visible ? (
         <div
           className={`pointer-events-none absolute inset-y-0 left-0 [container-type:size] ${
-            drawer ? "right-0 md:right-88" : "right-0"
+            drawer ? (page ? "right-88" : "right-0 md:right-88") : "right-0"
           }`}
         >
           <SubtitleText text={subs.frame.text} prefs={subs.prefs} />
@@ -262,14 +299,13 @@ export function SubtitleOverlay({
         >
           <PanelBody subs={subs} panel={panel} />
         </section>
-      ) : panel.fullscreen === "stage" ? (
-        <button
-          type="button"
-          onClick={panel.toggle}
-          className="absolute right-3 top-1/2 inline-flex -translate-y-1/2 items-center gap-2 rounded-full bg-black/60 px-3 py-2 text-xs font-medium text-white opacity-50 transition-opacity hover:opacity-100 focus-visible:opacity-100"
-        >
-          <CaptionIcon /> Altyazı ayarı
-        </button>
+      ) : page || panel.fullscreen === "stage" ? (
+        <div className={floatingBox}>
+          <button type="button" onClick={panel.toggle} className={floating}>
+            <CaptionIcon /> Altyazı ayarı
+          </button>
+          {leave}
+        </div>
       ) : null}
     </>
   );

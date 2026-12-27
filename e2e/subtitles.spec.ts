@@ -143,3 +143,39 @@ for (const design of ["cinema", "classic"]) {
     await expect(panel).toHaveCount(0);
   });
 }
+
+test("without a fullscreen API the video fills the phone, sideways when held upright", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => Object.defineProperty(Document.prototype, "fullscreenEnabled", { get: () => false }));
+  await open(page);
+  await enable(page);
+  await command(page, "seek", 101);
+  await command(page, "play");
+  await expect(text(page)).toHaveText("Replik 20");
+  let loads = 0;
+  page.on("request", (r) => { if (r.url().startsWith("https://cinesrc.st")) loads += 1; });
+
+  await page.getByRole("button", { name: "Tam ekran", exact: true }).click();
+  const fills = async (width: number, height: number) => {
+    await expect.poll(() => page.locator("iframe").boundingBox()).toEqual({ x: 0, y: 0, width, height });
+    // Üstte site menüsü kalmamalı; köşeler ve orta videoya ait.
+    expect(await page.evaluate(() => [[5, 5], [innerWidth / 2, innerHeight / 2], [innerWidth - 5, innerHeight - 5]]
+      .map(([x, y]) => document.elementFromPoint(x, y)?.tagName))).toEqual(["IFRAME", "IFRAME", "IFRAME"]);
+  };
+  await fills(390, 844);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/dik.png` });
+  await page.setViewportSize({ width: 844, height: 390 });
+  await fills(844, 390);
+  await expect(text(page)).toBeVisible();
+  await page.getByRole("button", { name: "Altyazı ayarı" }).click();
+  await page.getByRole("button", { name: "Erken geliyor" }).click();
+  await expect(page.getByTestId("subtitle-offset")).toHaveText("+0,5 sn");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/yan.png` });
+  await page.getByRole("button", { name: "Altyazıyı kapat" }).click();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Tam ekrandan çık" }).click();
+  await expect.poll(async () => (await page.locator("iframe").boundingBox())!.height).toBeLessThan(300);
+  expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe("");
+  expect(loads).toBe(0);
+});

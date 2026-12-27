@@ -20,7 +20,7 @@ import { MediaClock } from "@/lib/media-clock";
 import { embedUrl, readPlayerEvent, seekMessage } from "@/lib/player-events";
 import { readSubtitlePrefs } from "@/lib/subtitle-store";
 import { useSubtitles, type SubtitleMedia } from "@/lib/use-subtitles";
-import { SubtitleBar, SubtitleOverlay, SubtitleSheet, useSubtitlePanel } from "@/components/subtitles";
+import { PAGE_FULLSCREEN, SubtitleBar, SubtitleOverlay, SubtitleSheet, useSubtitlePanel } from "@/components/subtitles";
 
 interface PlayerProps {
   sources: PlayerSource[];
@@ -417,7 +417,14 @@ export function Player({
       </Link>
 
       <SubtitleBar subs={subs} panel={panel} />
-      <div ref={stage} className="relative aspect-video w-full overflow-hidden rounded-b-md border border-line bg-black">
+      <div
+        ref={stage}
+        className={
+          panel.fullscreen === "page"
+            ? PAGE_FULLSCREEN
+            : "relative aspect-video w-full overflow-hidden rounded-b-md border border-line bg-black"
+        }
+      >
         <iframe
           key={frameKey}
           ref={frame}
