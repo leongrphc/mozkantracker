@@ -191,6 +191,10 @@ export interface PlayerSource {
   events: boolean;
   ads: boolean;
   auto: boolean;
+  /** Oynatıcı gömülemiyor; bağlantı yeni sekmede açılır. */
+  external?: boolean;
+  /** `src` bir HLS manifest adresi; oynatıcı site içinde oynatır. */
+  hls?: boolean;
 }
 
 export function playerSources(opts: EmbedOptions): PlayerSource[] {
@@ -204,4 +208,15 @@ export function playerSources(opts: EmbedOptions): PlayerSource[] {
     ads: Boolean(p.ads),
     auto: p.auto ?? !p.ads,
   }));
+}
+
+/** Ek kaynağı güvenli kaynakların sonuna, reklamlıların önüne ekler. */
+export function withExtraSource(
+  sources: PlayerSource[],
+  extra?: PlayerSource | null,
+): PlayerSource[] {
+  if (!extra) return sources;
+  const firstAd = sources.findIndex((s) => s.ads);
+  const at = firstAd === -1 ? sources.length : firstAd;
+  return [...sources.slice(0, at), extra, ...sources.slice(at)];
 }

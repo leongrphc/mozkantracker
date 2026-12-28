@@ -9,7 +9,8 @@ const contentSecurityPolicy = [
   "img-src 'self' data: blob: https://image.tmdb.org https://static.tvmaze.com",
   "font-src 'self' data:",
   // Bulut yedeği (lib/gist-sync.ts) tarayıcıdan doğrudan GitHub'a bağlanır.
-  `connect-src 'self' https://api.github.com https://gist.githubusercontent.com${isDev ? " ws: wss:" : ""}`,
+  // HLS akışları (lib/dizipal.ts) storage*.storagedomain*.cfd üzerinden gelir.
+  `connect-src 'self' https://api.github.com https://gist.githubusercontent.com https://*.storagedomain.cfd https://*.storagedomain1.cfd https://*.storagedomain2.cfd https://*.storagedomain3.cfd https://*.storagedomain4.cfd${isDev ? " ws: wss:" : ""}`,
   "media-src 'self' blob: https:",
   "frame-src 'self' https://cinesrc.st https://vidsrc.party https://vidnest.pro https://vidsrc.pm https://embedwave.cc https://vidsrc.to https://vidlink.pro https://vidfast.pro https://2embed.cc https://www.youtube-nocookie.com https://www.youtube.com",
   "worker-src 'self' blob:",

@@ -63,6 +63,7 @@ export function Player({
 }: PlayerProps) {
   const router = useRouter();
   const frame = useRef<HTMLIFrameElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const playback = useRef({ currentTime: 0, duration: 0, lastSavedAt: 0 });
   const restored = useRef(false);
@@ -83,6 +84,8 @@ export function Player({
   >({});
 
   const source = sources[active] ?? sources[0];
+  const inlineHls = Boolean(source.hls);
+  const showSubtitles = !source.external && !inlineHls;
 
   const subs = useSubtitles(media, source.id, clock);
   const panel = useSubtitlePanel(subs, frame, stage);
@@ -335,6 +338,136 @@ export function Player({
   ]);
 
   useEffect(() => {
+    if (!source.hls) return;
+    const el = video.current;
+    if (!el) return;
+    let cancelled = false;
+    let hls: import("hls.js").default | null = null;
+    let recovered = false;
+
+    const fail = (detail: string) => {
+      if (cancelled) return;
+      report("error", detail);
+      tryNextSource();
+    };
+
+    const onLoadedMetadata = () => {
+      if (cancelled) return;
+      const duration = Number.isFinite(el.duration) ? el.duration : 0;
+      playback.current.duration = duration;
+      const target = restored.current ? 0 : resumeTime(readPlayback(playbackId));
+      if (target > 0 && (duration <= 0 || target < duration - 5)) {
+        resumeTarget.current = target;
+        el.currentTime = target;
+      }
+      restored.current = true;
+      resumeTarget.current = 0;
+      playback.current.currentTime = el.currentTime;
+      playback.current.lastSavedAt = el.currentTime;
+      setReady(true);
+      setFailed(false);
+      setNotice(null);
+    };
+
+    const onTimeUpdate = () => {
+      const time = el.currentTime;
+      const duration = Number.isFinite(el.duration) ? el.duration : 0;
+      playback.current.currentTime = time;
+      if (duration > 0) playback.current.duration = duration;
+      if (time <= 0 || duration <= 0) return;
+      clock.report(time, false);
+      if (Math.abs(time - playback.current.lastSavedAt) >= 5) {
+        playback.current.lastSavedAt = time;
+        savePlayback(playbackId, time, duration);
+      }
+    };
+
+    const onPlay = () => clock.play();
+    const onPause = () => {
+      clock.pause();
+      persistProgress();
+    };
+    const onSeeked = () => {
+      clock.seek(el.currentTime);
+      playback.current.currentTime = el.currentTime;
+    };
+    const onRateChange = () => clock.setRate(el.playbackRate);
+    const onEnded = () => {
+      clock.pause();
+      playback.current.currentTime = el.currentTime;
+      if (Number.isFinite(el.duration)) playback.current.duration = el.duration;
+      persistProgress(true);
+      markWatched();
+      setFinished(true);
+      setCountdown(AUTO_NEXT_SECONDS);
+      setAutoNextCanceled(false);
+    };
+
+    el.addEventListener("loadedmetadata", onLoadedMetadata);
+    el.addEventListener("timeupdate", onTimeUpdate);
+    el.addEventListener("play", onPlay);
+    el.addEventListener("pause", onPause);
+    el.addEventListener("seeked", onSeeked);
+    el.addEventListener("ratechange", onRateChange);
+    el.addEventListener("ended", onEnded);
+
+    void import("hls.js")
+      .then(({ default: Hls }) => {
+        if (cancelled) return;
+        if (Hls.isSupported()) {
+          hls = new Hls({
+            enableWorker: true,
+            lowLatencyMode: false,
+            maxBufferHole: 0.5,
+            capLevelToPlayerSize: true,
+          });
+          hls.on(Hls.Events.ERROR, (_event, data) => {
+            if (!data.fatal) return;
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !recovered) {
+              recovered = true;
+              hls?.recoverMediaError();
+              return;
+            }
+            fail(data.details ?? "hls-error");
+          });
+          hls.loadSource(source.src);
+          hls.attachMedia(el);
+        } else if (el.canPlayType("application/vnd.apple.mpegurl")) {
+          el.addEventListener("error", () => fail("native-error"), { once: true });
+          el.src = source.src;
+          el.load();
+        } else {
+          fail("hls-unsupported");
+        }
+      })
+      .catch(() => fail("hls-load"));
+
+    return () => {
+      cancelled = true;
+      el.removeEventListener("loadedmetadata", onLoadedMetadata);
+      el.removeEventListener("timeupdate", onTimeUpdate);
+      el.removeEventListener("play", onPlay);
+      el.removeEventListener("pause", onPause);
+      el.removeEventListener("seeked", onSeeked);
+      el.removeEventListener("ratechange", onRateChange);
+      el.removeEventListener("ended", onEnded);
+      hls?.destroy();
+      hls = null;
+    };
+  }, [
+    clock,
+    frameKey,
+    markWatched,
+    persistProgress,
+    playbackId,
+    report,
+    source.hls,
+    source.id,
+    source.src,
+    tryNextSource,
+  ]);
+
+  useEffect(() => {
     const flush = () => persistProgress();
     const onVisibility = () => {
       if (document.visibilityState === "hidden") persistProgress();
@@ -386,11 +519,15 @@ export function Player({
         onClick={() => switchTo(i)}
         aria-pressed={i === active}
         title={
-          s.ads
-            ? "Reklam açabilir; sandbox kapalı"
-            : down
-              ? "Kaynağa şu an ulaşılamıyor"
-              : undefined
+          s.external
+            ? down
+              ? "Yeni sekmede açılır; siteye şu an ulaşılamıyor"
+              : "Yeni sekmede açılır"
+            : s.ads
+              ? "Reklam açabilir; sandbox kapalı"
+              : down
+                ? "Kaynağa şu an ulaşılamıyor"
+                : undefined
         }
         className={
           i === active
@@ -416,7 +553,7 @@ export function Player({
         ← Geri
       </Link>
 
-      <SubtitleBar subs={subs} panel={panel} />
+      {showSubtitles ? <SubtitleBar subs={subs} panel={panel} /> : null}
       <div
         ref={stage}
         className={
@@ -425,42 +562,79 @@ export function Player({
             : "relative aspect-video w-full overflow-hidden rounded-b-md border border-line bg-black"
         }
       >
-        <iframe
-          key={frameKey}
-          ref={frame}
-          src={frameUrl}
-          title={`${title} video oynatıcısı`}
-          className="absolute inset-0 h-full w-full"
-          allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-          sandbox={
-            source.sandbox
-              ? "allow-scripts allow-same-origin allow-forms allow-presentation"
-              : undefined
-          }
-          allowFullScreen
-          referrerPolicy="strict-origin-when-cross-origin"
-          onError={() => report("iframe-error")}
-          onLoad={() => {
-            setReady(true);
-            setFailed(false);
-            if (source.events) {
-              setNotice(null);
-              window.setTimeout(restoreSavedPosition, 600);
-              window.setTimeout(restoreSavedPosition, 1600);
+        {source.external ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-surface px-6 text-center">
+            <p className="text-xs font-semibold uppercase tracking-wider text-accent">
+              Harici kaynak
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl">
+              {title} · {source.name}
+            </h2>
+            <p className="max-w-md text-sm text-muted">
+              {source.name} oynatıcısı yalnızca kendi sitesinde açılıyor. Bölümü
+              yeni sekmede açıp orada izleyebilirsin.
+            </p>
+            <a
+              href={source.src}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="rounded-full bg-accent px-5 py-2 text-sm font-semibold text-accent-ink hover:brightness-110"
+            >
+              {source.name}&apos;de aç ↗
+            </a>
+          </div>
+        ) : inlineHls ? (
+          <video
+            key={frameKey}
+            ref={video}
+            className="absolute inset-0 h-full w-full bg-black"
+            controls
+            playsInline
+            preload="metadata"
+            title={`${title} video oynatıcısı`}
+          />
+        ) : (
+          <iframe
+            key={frameKey}
+            ref={frame}
+            src={frameUrl}
+            title={`${title} video oynatıcısı`}
+            className="absolute inset-0 h-full w-full"
+            allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+            sandbox={
+              source.sandbox
+                ? "allow-scripts allow-same-origin allow-forms allow-presentation"
+                : undefined
             }
-          }}
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+            onError={() => report("iframe-error")}
+            onLoad={() => {
+              setReady(true);
+              setFailed(false);
+              if (source.events) {
+                setNotice(null);
+                window.setTimeout(restoreSavedPosition, 600);
+                window.setTimeout(restoreSavedPosition, 1600);
+              }
+            }}
+          />
+        )}
+
+        <SubtitleOverlay
+          subs={subs}
+          panel={panel}
+          visible={showSubtitles && ready && !failed && !finished}
         />
 
-        <SubtitleOverlay subs={subs} panel={panel} visible={ready && !failed && !finished} />
-
-        {!ready && !failed ? (
+        {!source.external && !ready && !failed ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg/80 text-sm text-muted">
             <span className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-accent" />
             {source.name} yükleniyor…
           </div>
         ) : null}
 
-        {failed ? (
+        {!source.external && failed ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg/90 px-6 text-center">
             <h2 className="font-display text-2xl">İçerik açılamadı</h2>
             <p className="max-w-md text-sm text-muted">
@@ -506,7 +680,7 @@ export function Player({
           </div>
         ) : null}
 
-        {finished && !failed ? (
+        {!source.external && finished && !failed ? (
           <aside className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-bg/90 px-6 text-center">
             <p className="text-xs font-semibold uppercase tracking-wider text-accent">
               {nextHref ? "Sıradaki bölüm" : "Tamamlandı"}
@@ -554,7 +728,7 @@ export function Player({
         ) : null}
       </div>
 
-      <SubtitleSheet subs={subs} panel={panel} />
+      {showSubtitles ? <SubtitleSheet subs={subs} panel={panel} /> : null}
 
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
         <span className="text-muted">Kaynak:</span>
@@ -585,12 +759,15 @@ export function Player({
               </p>
             ) : null}
             <p className="mt-2 text-xs text-muted">
-              Oynatıcı: {source.name} · Video harici kaynaktan gömülü olarak
-              oynatılır.
+              {source.external
+                ? `Oynatıcı: ${source.name} · Bölüm harici sitede yeni sekmede açılır.`
+                : inlineHls
+                  ? `Oynatıcı: ${source.name} · Video site içinde oynatılır.`
+                  : `Oynatıcı: ${source.name} · Video harici kaynaktan gömülü olarak oynatılır.`}
               {source.ads
                 ? " Bu kaynak reklam açabilir; açılan sekmeleri kapatman önerilir."
                 : ""}
-              {!source.events
+              {showSubtitles && !source.events
                 ? " Otomatik ilerleme takibi yok; izlediğini elle işaretleyebilirsin."
                 : ""}
             </p>

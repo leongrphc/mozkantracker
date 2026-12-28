@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { playerSources } from "./player";
+import { playerSources, withExtraSource } from "./player";
 import { embedUrl, readPlayerEvent, seekMessage } from "./player-events";
 
 describe("player events", () => {
@@ -38,6 +38,25 @@ describe("player events", () => {
     expect(reporting.filter((id) => !seekMessage(id, 10))).toEqual(["vidlink"]);
     const vidlink = sources.find((s) => s.id === "vidlink")!;
     expect(embedUrl(vidlink, { ownSubtitles: false, startAt: 61.7 })).toContain("startAt=61");
+  });
+
+  it("inserts an extra source between sandboxed and ad sources", () => {
+    const base = playerSources({ tmdbId: 603, type: "movie" });
+    const extra = {
+      id: "dizipal",
+      name: "Dizipal",
+      origin: "https://dizipalorjinal37.com",
+      src: "https://dizipalorjinal37.com/bolumler/x-s1b1",
+      sandbox: false,
+      events: false,
+      ads: false,
+      auto: false,
+      external: true,
+    };
+    expect(withExtraSource(base, null)).toBe(base);
+    const ids = withExtraSource(base, extra).map((s) => s.id);
+    expect(ids.indexOf("dizipal")).toBeGreaterThan(ids.indexOf("embedwave"));
+    expect(ids.indexOf("dizipal") + 1).toBe(ids.indexOf("vidsrc-to"));
   });
 
   it("turns the source's own subtitles off only when ours are on", () => {

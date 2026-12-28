@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { PLAYER_PROVIDERS } from "@/lib/player";
+import { DIZIPAL_ORIGIN } from "@/lib/dizipal";
 
 type Health = "up" | "down";
 
@@ -19,11 +20,12 @@ async function check(origin: string): Promise<Health> {
 }
 
 export async function GET() {
-  const entries = await Promise.all(
-    PLAYER_PROVIDERS.map(
+  const entries = await Promise.all([
+    ...PLAYER_PROVIDERS.map(
       async (provider) => [provider.id, await check(provider.origin)] as const,
     ),
-  );
+    (async () => ["dizipal", await check(DIZIPAL_ORIGIN)] as const)(),
+  ]);
 
   return NextResponse.json(
     {

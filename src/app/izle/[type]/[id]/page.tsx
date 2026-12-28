@@ -5,7 +5,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Player } from "@/components/player";
 import { SetupNotice } from "@/components/setup-notice";
-import { playerSources } from "@/lib/player";
+import { playerSources, withExtraSource } from "@/lib/player";
+import { resolveDizipal } from "@/lib/dizipal";
 import { subtitleProxyUrl } from "@/lib/subtitles";
 import {
   formatDate,
@@ -68,23 +69,27 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const p = await params;
   const id = parseId(p.id);
-  if (!id) return { title: "Oynatıcı" };
+  // Dizipal HLS akışı CDN'de yabancı Referer'ı engelliyor; sayfadaki medya
+  // istekleri referer göndermez. Kaynak iframe'leri kendi referrerPolicy
+  // özniteliklerini taşıdığı için etkilenmez.
+  const meta = (title: string): Metadata => ({ title, referrer: "no-referrer" });
+  if (!id) return meta("Oynatıcı");
 
   if (p.type === "movie") {
-    if (!hasTmdbCredentials()) return { title: "Film izle" };
+    if (!hasTmdbCredentials()) return meta("Film izle");
     const m = await getMovie(id);
-    return { title: m ? `${m.title} izle` : "Bulunamadı" };
+    return meta(m ? `${m.title} izle` : "Bulunamadı");
   }
   if (p.type === "tv") {
-    if (!hasTmdbCredentials()) return { title: "Dizi izle" };
+    if (!hasTmdbCredentials()) return meta("Dizi izle");
     const t = await getTv(id);
-    return { title: t ? `${t.name} izle` : "Bulunamadı" };
+    return meta(t ? `${t.name} izle` : "Bulunamadı");
   }
   if (p.type === "tvm") {
     const s = await tvmShow(id);
-    return { title: s ? `${s.name} izle` : "Bulunamadı" };
+    return meta(s ? `${s.name} izle` : "Bulunamadı");
   }
-  return { title: "Oynatıcı" };
+  return meta("Oynatıcı");
 }
 
 export default function WatchPage({
@@ -118,17 +123,26 @@ async function Watch({
     if (!hasTmdbCredentials()) return <Notice><SetupNotice /></Notice>;
     const m = await getMovie(id);
     if (!m) notFound();
-    return (
-      <Player
-        sources={playerSources({
+    const sources = withExtraSource(
+      playerSources({
+        tmdbId: m.id,
+        type: "movie",
+        subtitleUrl: subtitleProxyUrl({
           tmdbId: m.id,
           type: "movie",
-          subtitleUrl: subtitleProxyUrl({
-            tmdbId: m.id,
-            type: "movie",
-            origin,
-          }),
-        })}
+          origin,
+        }),
+      }),
+      await resolveDizipal({
+        type: "movie",
+        title: m.title,
+        originalTitle: m.original_title,
+        year: yearOf(m.release_date),
+      }),
+    );
+    return (
+      <Player
+        sources={sources}
         playbackId={`movie:${m.id}`}
         media={{ tmdbId: m.id, type: "movie" }}
         title={m.title}
@@ -165,6 +179,29 @@ async function Watch({
         .sort((a, b) => a.episode_number - b.episode_number)[0];
     }
     const nextEp = following?.air_date && following.air_date <= todayInTurkey() ? following : null;
+    const sources = withExtraSource(
+      playerSources({
+        tmdbId: t.id,
+        type: "tv",
+        season,
+        episode,
+        subtitleUrl: subtitleProxyUrl({
+          tmdbId: t.id,
+          type: "tv",
+          season,
+          episode,
+          origin,
+        }),
+      }),
+      await resolveDizipal({
+        type: "tv",
+        title: t.name,
+        originalTitle: t.original_name,
+        year: yearOf(t.first_air_date),
+        season,
+        episode,
+      }),
+    );
 
     const card: Card = {
       id: t.id,
@@ -183,19 +220,7 @@ async function Watch({
     return (
       <Player
         key={`tv:${id}:${season}:${episode}`}
-        sources={playerSources({
-          tmdbId: t.id,
-          type: "tv",
-          season,
-          episode,
-          subtitleUrl: subtitleProxyUrl({
-            tmdbId: t.id,
-            type: "tv",
-            season,
-            episode,
-            origin,
-          }),
-        })}
+        sources={sources}
         playbackId={`tv:${t.id}:s${season}e${episode}`}
         media={{ tmdbId: t.id, type: "tv", season, episode }}
         title={current.name || `${t.name} · ${season}. Sezon`}
@@ -269,23 +294,33 @@ async function Watch({
       totalEpisodes: eps.length,
       runtime: show.averageRuntime ?? show.runtime ?? undefined,
     };
-
-    return (
-      <Player
-        key={`tvm:${id}:${season}:${episode}`}
-        sources={playerSources({
+    const sources = withExtraSource(
+      playerSources({
+        tmdbId,
+        type: "tv",
+        season,
+        episode,
+        subtitleUrl: subtitleProxyUrl({
           tmdbId,
           type: "tv",
           season,
           episode,
-          subtitleUrl: subtitleProxyUrl({
-            tmdbId,
-            type: "tv",
-            season,
-            episode,
-            origin,
-          }),
-        })}
+          origin,
+        }),
+      }),
+      await resolveDizipal({
+        type: "tv",
+        title: show.name,
+        year: show.premiered?.slice(0, 4),
+        season,
+        episode,
+      }),
+    );
+
+    return (
+      <Player
+        key={`tvm:${id}:${season}:${episode}`}
+        sources={sources}
         playbackId={`tvm:${show.id}:s${season}e${episode}`}
         media={{ tmdbId, type: "tv", season, episode }}
         title={current.name || `${show.name} · ${season}. Sezon`}
