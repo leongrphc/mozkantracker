@@ -102,7 +102,7 @@ export function DownloadsView({ onPlay }: DownloadsViewProps) {
           Henüz çevrimdışı kaydedilmiş film veya bölüm yok.
         </div>
       ) : (
-        <div className="grid gap-3">
+        <div className="grid grid-cols-1 gap-3">
           {items.map((item) => {
             const posterSrc = item.posterUrl || item.poster;
             const epTag =

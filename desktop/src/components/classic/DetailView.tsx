@@ -585,7 +585,7 @@ export function ClassicDetailView({ type, id, onBack, onSelectMedia, onPlay }: D
                 <Loader2 className="mx-auto h-6 w-6 animate-spin text-accent" />
               </div>
             ) : (
-              <div className="mt-4 grid gap-2.5">
+              <div className="mt-4 grid grid-cols-1 gap-2.5">
                 {episodes.map((ep, idx) => {
                   const ek = epKey(ep.season_number, ep.episode_number);
                   const watched = watchedSet.has(ek);
@@ -594,7 +594,8 @@ export function ClassicDetailView({ type, id, onBack, onSelectMedia, onPlay }: D
                   return (
                     <div
                       key={ep.id}
-                      className="flex items-center justify-between gap-4 rounded-xl border border-line bg-surface p-3 transition hover:border-line/80"
+                      data-episode={ek}
+                      className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4 rounded-xl border border-line bg-surface p-3 transition hover:border-line/80"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <button
@@ -646,34 +647,36 @@ export function ClassicDetailView({ type, id, onBack, onSelectMedia, onPlay }: D
                         </div>
                       </div>
 
-                      <ViewingDates card={baseTrackItem} episode={ek} />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onPlay({
-                            title: detail.title,
-                            originalTitle: detail.originalTitle,
-                            originalLanguage: detail.originalLanguage,
-                            tmdbId: detail.id,
-                            mediaType: "tv",
-                            season: ep.season_number,
-                            episode: ep.episode_number,
-                            resumeAt: tracker.progress[`${key}:${ek}`]?.position,
-                            poster: detail.poster,
-                            runtime: ep.runtime ?? detail.runtime,
-                            nextEpisode: nextInSeason
-                              ? {
-                                  season: nextInSeason.season_number,
-                                  episode: nextInSeason.episode_number,
-                                  title: nextInSeason.name,
-                                }
-                              : undefined,
-                          })
-                        }
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium text-fg transition hover:bg-accent hover:text-accent-ink"
-                      >
-                        <Play className="h-3.5 w-3.5 fill-current" /> İzle
-                      </button>
+                      <div className="flex shrink-0 items-center gap-2 pl-10 sm:gap-4 sm:pl-0">
+                        <ViewingDates card={baseTrackItem} episode={ek} />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onPlay({
+                              title: detail.title,
+                              originalTitle: detail.originalTitle,
+                              originalLanguage: detail.originalLanguage,
+                              tmdbId: detail.id,
+                              mediaType: "tv",
+                              season: ep.season_number,
+                              episode: ep.episode_number,
+                              resumeAt: tracker.progress[`${key}:${ek}`]?.position,
+                              poster: detail.poster,
+                              runtime: ep.runtime ?? detail.runtime,
+                              nextEpisode: nextInSeason
+                                ? {
+                                    season: nextInSeason.season_number,
+                                    episode: nextInSeason.episode_number,
+                                    title: nextInSeason.name,
+                                  }
+                                : undefined,
+                            })
+                          }
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 text-xs font-medium text-fg transition hover:bg-accent hover:text-accent-ink"
+                        >
+                          <Play className="h-3.5 w-3.5 fill-current" /> İzle
+                        </button>
+                      </div>
                     </div>
                   );
                 })}
