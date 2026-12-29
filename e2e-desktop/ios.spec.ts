@@ -68,3 +68,26 @@ test("settings on iPhone hide desktop-only options", async ({ page }) => {
   await page.getByRole("button", { name: "Tanılama bilgisini kopyala" }).tap();
   await expect(page.locator("textarea[readonly]")).toHaveValue(/mozkantracker \(tarayıcı\)[\s\S]*Arayüz: tr/);
 });
+
+// İki tasarımın ana sayfası farklı rafları gösterdiği için açılan dizi de farklı.
+for (const [design, series] of [["cinema", "Severance"], ["classic", "Dark"]]) {
+  test(`a long episode name keeps every play button on screen (${design})`, async ({ page }, info) => {
+    await page.addInitScript((d) => localStorage.setItem("mozkantracker.desktop.design", d), design);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.reload();
+    await page.locator("[data-card]").filter({ hasText: series }).first().locator("button").first().tap();
+    await expect(page.getByText("Upuzun Bir Bölüm Adı")).toBeVisible();
+
+    const rows = page.locator("[data-episode]");
+    await expect(rows).toHaveCount(2);
+    await rows.last().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath("rows.png") });
+    for (const row of await rows.all()) {
+      // Gövde yatay taşmayı kırptığı için scrollWidth değil, düğmenin kendi konumu ölçülür.
+      const box = (await row.getByRole("button", { name: "İzle", exact: true }).boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(375);
+    }
+    // Düğmeler başlığı da ezmemeli: uzun isim satırın çoğunu kaplar.
+    expect((await rows.last().locator("p").first().boundingBox())!.width).toBeGreaterThan(200);
+  });
+}

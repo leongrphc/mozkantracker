@@ -24,12 +24,39 @@ const show = (id: number, name: string): Raw => ({
   overview: `${name} özeti`,
 });
 
+const series = (id: number, name: string): Raw => ({
+  ...show(id, name),
+  genres: [],
+  credits: { cast: [], crew: [] },
+  seasons: [{ id: 21, season_number: 1, name: "Sezon 1", episode_count: 2 }],
+});
+
+/** Biri kısa, biri satıra sığmayan adlı iki bölüm. */
+const SEASON: Raw = {
+  episodes: [
+    { id: 211, season_number: 1, episode_number: 1, name: "Kaç", air_date: "2022-02-18", runtime: 53, overview: "Kısa özet" },
+    {
+      id: 212,
+      season_number: 1,
+      episode_number: 2,
+      name: "Sıcak Gün Işığı ve Dondurucu Karanlıkta Geçen Upuzun Bir Bölüm Adı",
+      air_date: "2022-02-25",
+      runtime: 58,
+      overview: "Satıra sığmayacak kadar uzun bir bölüm özeti burada devam ediyor ve ediyor",
+    },
+  ],
+};
+
 /** Yol başına sabit TMDB yanıtları; canlı proxy'ye hiç gidilmez. */
 const RESPONSES: Record<string, Raw> = {
   "/trending/all/week": { results: [movie(1, "Dune"), show(2, "Dark"), movie(5, "Her")] },
   "/discover/tv": { page: 1, total_pages: 1, results: [show(3, "Severance"), show(6, "Mr. Robot")] },
   "/discover/movie": { page: 1, total_pages: 1, results: [movie(4, "Arrival"), movie(7, "Heat")] },
   "/movie/4": { ...movie(4, "Arrival"), genres: [], runtime: 116, credits: { cast: [], crew: [] } },
+  "/tv/2": series(2, "Dark"),
+  "/tv/2/season/1": SEASON,
+  "/tv/3": series(3, "Severance"),
+  "/tv/3/season/1": SEASON,
 };
 
 const PIXEL = Buffer.from(
