@@ -18,6 +18,8 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { AccountSection } from "./AccountSection";
+import { forgetProfile, useAccount } from "@/lib/account";
 import { buildDiagnostics } from "@/lib/diagnostics";
 import {
   forgetGistToken,
@@ -126,6 +128,9 @@ export function SettingsModal({
   onUpdateFound,
 }: SettingsModalProps) {
   const { profiles, active } = useProfiles();
+  const account = useAccount();
+  /** Hesap bu profili eşitlerken Gist'ten geri yükleme hesaptaki listeyi de değiştirirdi. */
+  const gistPaused = account.user !== null && account.profileId === active.id;
   const [tmdbKey, setTmdbKey] = useState(getTmdbCredential());
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [newProfileName, setNewProfileName] = useState("");
@@ -360,7 +365,9 @@ export function SettingsModal({
           </p>
         )}
 
-        <section className="mt-6">
+        {isTauriRuntime() && <AccountSection />}
+
+        <section className={isTauriRuntime() ? "mt-6 border-t border-line pt-5" : "mt-6"}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
               <KeyRound className="h-3.5 w-3.5 text-accent" /> TMDB API Anahtarı (İsteğe Bağlı)
@@ -688,6 +695,7 @@ export function SettingsModal({
                     onClick={() => {
                       removeProfile(p.id);
                       void forgetGistToken(p.id);
+                      void forgetProfile(p.id);
                       resetTrackerCache();
                     }}
                     className="text-muted hover:text-danger"
@@ -840,7 +848,7 @@ export function SettingsModal({
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={syncingGist}
+              disabled={syncingGist || gistPaused}
               onClick={() => void handleGistPush()}
               className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:brightness-110 disabled:opacity-60"
             >
@@ -849,7 +857,7 @@ export function SettingsModal({
             </button>
             <button
               type="button"
-              disabled={syncingGist || !gistId.trim()}
+              disabled={syncingGist || gistPaused || !gistId.trim()}
               onClick={() => void handleGistPull("merge")}
               className="rounded-md border border-line bg-surface-2 px-3 py-1.5 text-xs text-fg hover:border-accent disabled:opacity-50"
             >
@@ -857,7 +865,7 @@ export function SettingsModal({
             </button>
             <button
               type="button"
-              disabled={syncingGist || !gistId.trim()}
+              disabled={syncingGist || gistPaused || !gistId.trim()}
               onClick={() => void handleGistPull("replace")}
               className="rounded-md border border-line bg-surface-2 px-3 py-1.5 text-xs text-muted hover:border-danger/50 hover:text-danger disabled:opacity-50"
             >
@@ -869,6 +877,9 @@ export function SettingsModal({
               </span>
             )}
           </div>
+          {gistPaused && (
+            <p className="mt-2 text-xs text-muted">Bu profil hesabınla eşitleniyor. Gist'i kullanmak için hesaptan çıkış yap.</p>
+          )}
           {gistMsg && <p className="mt-2 text-xs text-accent">{gistMsg}</p>}
         </section>
 

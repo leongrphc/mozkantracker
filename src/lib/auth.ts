@@ -1,5 +1,6 @@
 import { cleanName } from "./account-name";
 import { cloudflareEnv } from "./cloudflare-env";
+import { APP_CLIENT_ID } from "../../shared/sync-protocol";
 
 export interface D1 {
   prepare(sql: string): {
@@ -55,7 +56,10 @@ export async function accountsFor(req: Request) {
 }
 
 export async function createAuth(config: AccountsConfig) {
-  const [{ betterAuth }, { APIError }] = await Promise.all([import("better-auth"), import("better-auth/api")]);
+  const [{ betterAuth }, { APIError }, { bearer }, { deviceAuthorization }] = await Promise.all([
+    import("better-auth"), import("better-auth/api"),
+    import("better-auth/plugins/bearer"), import("better-auth/plugins/device-authorization"),
+  ]);
   return betterAuth({
     appName: "mozkantracker",
     baseURL: config.origin,
@@ -72,6 +76,20 @@ export async function createAuth(config: AccountsConfig) {
     session: { expiresIn: 60 * 60 * 24 * 60, updateAge: 60 * 60 * 24 * 7, freshAge: 0 },
     account: { updateAccountOnSignIn: false },
     user: { deleteUser: { enabled: true } },
+    // Uygulamalar kodla girer: kod sitede onaylanır, uygulama kendi oturumunu alır.
+    plugins: [
+      bearer(),
+      deviceAuthorization({
+        expiresIn: "10m",
+        interval: "3s",
+        verificationUri: `${config.origin}/hesap`,
+        validateClient: (id) => id === APP_CLIENT_ID,
+        // Yarım kalan denemeler tabloda birikmesin.
+        onDeviceAuthRequest: async () => {
+          await config.db.prepare('DELETE FROM "deviceCode" WHERE "expiresAt" < ?1').bind(new Date().toISOString()).run();
+        },
+      }),
+    ],
     // Kullanmadığımız kişisel veriyi hiç yazma: Google jetonları, profil resmi, tarayıcı bilgisi.
     databaseHooks: {
       user: {
@@ -106,9 +124,11 @@ export async function createAuth(config: AccountsConfig) {
   });
 }
 
+export const hasBearer = (req: Request) => /^bearer \S/i.test(req.headers.get("authorization") ?? "");
+
 export async function currentUser(config: AccountsConfig, req: Request) {
-  // Çerez yoksa kütüphaneyi yüklemeye ve veritabanına sormaya gerek yok.
-  if (!req.headers.get("cookie")?.includes("better-auth.session_token")) return null;
+  // Oturum bilgisi yoksa kütüphaneyi yüklemeye ve veritabanına sormaya gerek yok.
+  if (!hasBearer(req) && !req.headers.get("cookie")?.includes("better-auth.session_token")) return null;
   const session = await (await createAuth(config)).api.getSession({ headers: req.headers });
   return session ? { id: session.user.id, name: session.user.name, email: session.user.email } : null;
 }

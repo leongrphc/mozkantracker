@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { runSync, SyncError, type SyncErrorCode } from "./sync-engine";
-import { firstBackup, idbStore } from "./sync-store";
+import { firstBackup, idbStore } from "../../shared/sync-store";
 import { exportData, hasStoredTracker, replaceTracker, subscribeTracker, trackerSnapshot } from "./tracker";
 
 export interface AccountUser {

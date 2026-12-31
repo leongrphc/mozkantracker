@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { runSync } from "./sync-engine";
-import type { SyncRecord } from "./sync-store";
+import type { SyncRecord } from "../../shared/sync-store";
 import type { SyncedState } from "./tracker";
 
 const item = (id: number, over = {}) => ({

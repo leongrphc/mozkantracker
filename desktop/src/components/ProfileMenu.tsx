@@ -1,10 +1,13 @@
 import { Check, ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useAccount } from "@/lib/account";
+import { isTauriRuntime } from "@/lib/platform";
 import { switchProfile, useProfiles } from "@/lib/profiles";
 import { resetTrackerCache } from "@/lib/tracker";
 
 /** Sinema tasarımı: avatara basınca profilleri listeler, birine basınca o profile geçer. */
-export function ProfileMenu() {
+export function ProfileMenu({ onOpenAccount }: { onOpenAccount: () => void }) {
+  const { user } = useAccount();
   const { profiles, active } = useProfiles();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -86,6 +89,19 @@ export function ProfileMenu() {
               </button>
             );
           })}
+          {isTauriRuntime() && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onOpenAccount();
+              }}
+              className="mt-2 w-full truncate border-t border-white/10 px-4 pb-1 pt-3 text-left text-sm text-fg/85 hover:text-fg"
+            >
+              {user ? user.email : "Hesapla giriş yap"}
+            </button>
+          )}
         </div>
       )}
     </div>

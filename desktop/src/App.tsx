@@ -17,6 +17,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { startAccountSync } from "./lib/account";
 import { HeroBanner } from "./components/HeroBanner";
 import type { PlayRequest } from "./components/HlsPlayerModal";
 import { MediaCard, RankedCard } from "./components/MediaCard";
@@ -222,6 +223,8 @@ export function App() {
   }, []);
 
   // Gezinme çubuğu: üstte saydam, kaydırınca koyu
+  useEffect(() => (isTauriRuntime() ? startAccountSync() : undefined), []);
+
   useEffect(() => {
     const onScroll = () => setHeaderSolid(window.scrollY > 8);
     onScroll();
@@ -1380,7 +1383,7 @@ export function App() {
               <Keyboard className="h-5 w-5" />
             </button>
 
-            <ProfileMenu />
+            <ProfileMenu onOpenAccount={() => setSettingsOpen(true)} />
 
             <button
               type="button"

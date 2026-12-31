@@ -99,6 +99,7 @@ export interface ProfileActions {
   downloadBackup: (() => void) | null;
   signOut: (clear: boolean) => void;
   remove: () => void;
+  connectApp: () => void;
 }
 
 export function ProfileView({
@@ -214,6 +215,10 @@ export function ProfileView({
             }>
             Listen, puanların ve notların tek dosyada.{" "}
             <Link href="/gizlilik" className="underline underline-offset-2 hover:text-fg">Neyi saklıyoruz?</Link>
+          </SettingRow>
+          <SettingRow title="Uygulamalar"
+            action={<button type="button" className={secondary} onClick={actions.connectApp}>Kod gir</button>}>
+            Bilgisayar ya da iPhone uygulamasında giriş yap, çıkan kodu buraya yaz.
           </SettingRow>
           <SettingRow title="Oturum"
             action={<button type="button" className={secondary} onClick={() => setLeaving("sign-out")}>Çıkış yap</button>}>

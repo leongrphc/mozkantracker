@@ -7,6 +7,7 @@ import {
   type CustomList, type PlaybackProgress, type Review,
 } from "../../../shared/backup";
 export type { CustomList, PlaybackProgress } from "../../../shared/backup";
+import type { SyncState } from "../../../shared/sync-merge";
 import { useSyncExternalStore } from "react";
 import { hapticImpact, hapticNotify } from "./ios";
 import { activeProfileId, scopedKey } from "./profiles";
@@ -123,6 +124,9 @@ function subscribe(cb: () => void) {
     window.removeEventListener("storage", onStorage);
   };
 }
+
+/** Bu sekmedeki her değişiklikte (profil geçişi dahil) çağrılır. */
+export const subscribeTracker = subscribe;
 
 export function useTracker(): TrackerState {
   // Profil değiştiğinde güncel anahtarı oku
@@ -669,6 +673,45 @@ export function exportTrackerJson(): string {
     progress: episodeProgress(state.progress),
     customLists: state.customLists,
   }, null, 2);
+}
+
+/** Hesaptaki kopya: web sürümünün TVmaze kayıtları da listenin içindedir. */
+export type SyncedTracker = SyncState<TrackedItem | WebShow>;
+
+export function parseSynced(json: string): SyncedTracker {
+  const state = validateBackupPayload(JSON.parse(json));
+  return {
+    list: { ...state.list, ...state.webShows },
+    watched: state.watched,
+    watchEvents: state.watchEvents ?? [],
+    progress: episodeProgress(state.progress),
+    customLists: state.customLists,
+  };
+}
+
+/** Depoda okunabilir bir liste var mı? Yoksa "hepsi silindi" sayılmamalı. */
+export function hasStoredTracker(): boolean {
+  try {
+    return Boolean((JSON.parse(localStorage.getItem(scopedKey(BASE_KEY)) ?? "null") as TrackerState | null)?.list);
+  } catch {
+    return false;
+  }
+}
+
+/** Eşitlenen listeyi aktif profile yazar; depo doluysa false. */
+export function replaceSynced({ list: all, ...rest }: SyncedTracker): boolean {
+  const list: Record<string, TrackedItem> = {};
+  const webShows: Record<string, WebShow> = {};
+  for (const [key, item] of Object.entries(all)) {
+    if (item.type === "tvm") webShows[key] = item;
+    else list[key] = item;
+  }
+  try {
+    write(normalize({ ...rest, list, webShows }));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export interface ImportPreview {

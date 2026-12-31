@@ -28,7 +28,7 @@ export default function PrivacyPage() {
         <li>Google hesabındaki ad, e-posta adresi ve hesap kimliği. Seni tanımak için kullanılır.</li>
         <li>Listen: durumlar, izlenen bölümler ve tarihleri, kaldığın yer, puanların, notların ve özel listelerin. Cihazların arasında eşitlemek için kullanılır.</li>
         <li>Eklersen profil resmin ve kapağın. Fotoğraflar cihazında küçültülür, konum gibi ek bilgileri silinir ve yalnızca sana gösterilir.</li>
-        <li>Oturum kaydı ve giriş için zorunlu çerez. Oturum, kullanılmazsa 60 gün sonra sona erer.</li>
+        <li>Oturum kaydı ve giriş için zorunlu çerez. Oturum, kullanılmazsa 60 gün sonra sona erer. Bağladığın her uygulama kendi oturumunu alır.</li>
       </ul>
       <p className="mt-3">
         Google şifreni görmeyiz. Google erişim jetonlarını, profil resmini, IP adresini ve tarayıcı bilgini hesabına

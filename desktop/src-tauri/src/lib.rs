@@ -1,3 +1,4 @@
+pub mod account;
 pub mod aggregator;
 pub mod cast;
 pub mod diagnostics;
@@ -298,6 +299,13 @@ async fn media_meta(
     requests: Vec<meta::MetaRequest>,
 ) -> std::collections::HashMap<String, meta::MediaMeta> {
     meta::fetch_many(requests).await
+}
+
+#[tauri::command]
+async fn account_request(
+    request: account::AccountRequest,
+) -> Result<account::AccountReply, String> {
+    account::request(request).await
 }
 
 #[tauri::command]
@@ -946,6 +954,7 @@ pub fn run() {
             iptv_epg,
             media_meta,
             tmdb_request,
+            account_request,
             transfer_receive_start,
             transfer_receive_poll,
             transfer_receive_stop,

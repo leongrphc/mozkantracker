@@ -24,6 +24,7 @@
       "identifier": "opener:allow-open-url",
       "allow": [
         { "url": "https://github.com/*" },
+        { "url": "https://watch.mozkan.com.tr/hesap*" },
         { "url": "https://*.githubusercontent.com/*" },
         { "url": "sidestore://source*" },
         { "url": "altstore://source*" }

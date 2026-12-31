@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { setAvatar } from "./account-sync";
 import { MAX_AVATAR_BYTES, MAX_COVER_BYTES } from "./photo-format";
-import { USER_HEADER } from "./sync-protocol";
+import { USER_HEADER } from "../../shared/sync-protocol";
 
 export type PhotoKind = "cover" | "avatar";
 

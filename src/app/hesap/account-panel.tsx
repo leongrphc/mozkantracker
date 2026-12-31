@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import {
   belongsToAnother, connect, disconnect, forgetAccount, syncNow, useAccount, type AccountUser,
 } from "@/lib/account-sync";
-import { firstBackup } from "@/lib/sync-store";
+import { firstBackup } from "../../../shared/sync-store";
 import type { SyncErrorCode } from "@/lib/sync-engine";
 import { exportData, useTracker } from "@/lib/tracker";
+import { ConnectAppDialog } from "./connect-app-dialog";
 import { ConflictView, LoginView } from "./login-view";
 import { ProfileView } from "./profile-view";
 
@@ -36,6 +37,9 @@ async function post(path: string, body: unknown = {}) {
   return (await res.json()) as { url?: string };
 }
 
+/** Google'dan dönünce uygulamanın kodu kaybolmasın. */
+const backTo = (code: string | null) => (code ? `/hesap?user_code=${encodeURIComponent(code)}` : "/hesap");
+
 function download(json: string, name: string) {
   const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
   const a = document.createElement("a");
@@ -54,6 +58,8 @@ export function AccountPanel({ posters }: { posters: string[] }) {
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [backup, setBackup] = useState<string | null>(null);
+  /** Uygulamadan gelen giriş kodu; boş metin: kod elle yazılacak. */
+  const [appCode, setAppCode] = useState<string | null>(null);
 
   async function refresh() {
     try {
@@ -71,10 +77,12 @@ export function AccountPanel({ posters }: { posters: string[] }) {
   }
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).has("error")) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+    const params = new URLSearchParams(window.location.search);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAppCode(params.get("user_code"));
+    if (params.has("error")) {
       setMessage("Giriş tamamlanamadı. Yeni hesap açma şu an kapalı olabilir; biraz sonra yeniden dene.");
-      window.history.replaceState(null, "", "/hesap");
+      window.history.replaceState(null, "", backTo(params.get("user_code")));
     }
     void refresh();
   }, []);
@@ -94,7 +102,7 @@ export function AccountPanel({ posters }: { posters: string[] }) {
   const google = () =>
     act(async () => {
       const { url } = await post("/api/auth/sign-in/social", {
-        provider: "google", callbackURL: "/hesap", errorCallbackURL: "/hesap",
+        provider: "google", callbackURL: backTo(appCode), errorCallbackURL: backTo(appCode),
       });
       if (!url) throw new Error();
       window.location.assign(url);
@@ -154,6 +162,7 @@ export function AccountPanel({ posters }: { posters: string[] }) {
 
   if (account.user) {
     return (
+      <>
       <ProfileView
         user={account.user}
         account={account}
@@ -168,8 +177,16 @@ export function AccountPanel({ posters }: { posters: string[] }) {
           downloadBackup: backup ? () => download(backup, "mozkantracker-giris-oncesi.json") : null,
           signOut: (clear) => void signOut(clear),
           remove: () => void remove(),
+          connectApp: () => setAppCode(""),
         }}
       />
+      {appCode !== null && typeof server === "object" && server.user && (
+        <ConnectAppDialog initialCode={appCode} email={server.user.email} onClose={() => {
+          setAppCode(null);
+          window.history.replaceState(null, "", "/hesap");
+        }} />
+      )}
+      </>
     );
   }
 
@@ -185,7 +202,7 @@ export function AccountPanel({ posters }: { posters: string[] }) {
           : ready && !ready.enabled ? "Hesaplar şu an kapalı. Listen bu cihazda çalışmaya devam ediyor."
             : null
       }
-      status={message ?? (account.error === "signed_out" ? ERRORS.signed_out : null)}
+      status={message ?? (account.error === "signed_out" ? ERRORS.signed_out : appCode ? "Uygulamayı bağlamak için önce giriş yap." : null)}
       working={working}
       localCount={localCount}
       onGoogle={() => void google()}

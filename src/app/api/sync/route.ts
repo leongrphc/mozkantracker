@@ -1,5 +1,5 @@
 import { authorize, fail } from "@/lib/account-request";
-import { MAX_SYNC_BYTES, REV_HEADER } from "@/lib/sync-protocol";
+import { MAX_SYNC_BYTES, REV_HEADER } from "../../../../shared/sync-protocol";
 
 // Sunucu listeyi yorumlamaz: metni olduğu gibi saklar ve geri verir. Doğrulama
 // ve birleştirme tarayıcıdadır; böylece istek başına işlemci süresi çok düşük kalır.

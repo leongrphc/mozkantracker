@@ -40,6 +40,8 @@ Her iş akışı çalışması `ios-v<sürüm>-<derleme>` etiketiyle bir ön sü
 
 Uygulama günlüğü `mozkantracker.log` adıyla uygulama veri klasöründeki `logs` altına yazılır (Windows: `%LOCALAPPDATA%\com.mozkantracker.desktop\logs`). Hata bildirirken **Ayarlar → Tanılama → Tanılama bilgisini kopyala** sürümü, sistemi ve günlüğün son satırlarını panoya alır; token'lar ve ev klasörü maskelenir.
 
+**Hesap.** Ayarlar → Hesap → Giriş yap kısa bir kod gösterir ve sitedeki hesap sayfasını açar; kod orada onaylanınca aktif profil hesapla eşitlenir (öbür profiller cihazda kalır). Oturum anahtarı aşağıdaki Gist token'ıyla aynı yerde saklanır. Geliştirme derlemesini yerel siteye bağlamak için `MOZKANTRACKER_SITE_URL=http://localhost:3001` ile başlatın.
+
 GitHub Gist token'ı Windows Credential Manager'da ya da macOS/iOS Anahtar Zinciri'nde saklanır (Linux ve tarayıcıda yerel depolamada kalır).
 
 ## TMDB Anahtarı (İsteğe Bağlı)
