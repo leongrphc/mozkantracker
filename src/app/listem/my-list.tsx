@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { extraWatchMinutes } from "../../../shared/activity";
+import { formatHours, watchStats } from "@/lib/watch-stats";
 import { LIST_SORT_LABEL, sortListItems, type ListSort } from "../../../shared/list-sort";
 import { useRef, useState } from "react";
 import { ViewSwitch } from "@/components/view-switch";
@@ -32,32 +32,16 @@ import {
 const VIEWS = { list: "Listem", recommendations: "Bana özel öner", charts: "Grafikler" };
 const TABS: (Status | "all")[] = ["all", "watching", "plan", "done"];
 
-function formatHours(min: number) {
-  const h = Math.round(min / 60);
-  if (h < 48) return `${h} saat`;
-  const d = Math.floor(h / 24);
-  return `${d} gün ${h % 24} saat`;
-}
-
 function Stats() {
   const { list, watched, watchEvents } = useTracker();
   const items = Object.values(list);
   if (!items.length && !Object.keys(watched).length) return null;
 
-  let episodes = 0;
-  let minutes = extraWatchMinutes(list, watched, watchEvents);
-  for (const [k, eps] of Object.entries(watched)) {
-    episodes += eps.length;
-    minutes += eps.length * (list[k]?.runtime ?? 45);
-  }
-  const movies = items.filter((i) => i.type === "movie" && i.status === "done");
-  minutes += movies.reduce((n, m) => n + (m.runtime ?? 110), 0);
-  const finishedShows = items.filter((i) => i.type !== "movie" && i.status === "done").length;
-
+  const { episodes, minutes, movies, finishedShows } = watchStats({ list, watched, watchEvents });
   const tiles = [
     { label: "İzlenen bölüm", value: episodes.toLocaleString("tr-TR") },
     { label: "Biten dizi", value: finishedShows },
-    { label: "İzlenen film", value: movies.length },
+    { label: "İzlenen film", value: movies },
     { label: "Ekran süresi (tahmini)", value: formatHours(minutes) },
   ];
   return (

@@ -1,0 +1,223 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useEffect, useRef, type ReactNode } from "react";
+import { MediaRow } from "@/components/media-row";
+import { LandscapeCard, PosterCard } from "@/components/poster-card";
+import type { AccountState, AccountUser } from "@/lib/account-sync";
+import { collections, FAVORITES, useTracker, type ListItem, type TrackerState } from "@/lib/tracker";
+import { formatHours, watchStats } from "@/lib/watch-stats";
+import { danger, primary, secondary } from "./ui";
+
+/** En son dokunulan ve geniş görseli olan yapım: vitrinin arka planı. */
+function latestScene({ list, progress = {} }: TrackerState) {
+  const touched = (item: ListItem) => {
+    const key = `${item.type}:${item.id}`;
+    return Object.entries(progress).reduce(
+      (at, [k, p]) => (k === key || k.startsWith(`${key}:`) ? Math.max(at, p.updatedAt) : at),
+      item.updatedAt,
+    );
+  };
+  const started = Object.values(list).filter((item) => item.backdrop && item.status !== "plan");
+  const pool = started.length ? started : Object.values(list).filter((item) => item.backdrop);
+  return pool.map((item) => ({ item, at: touched(item) })).sort((a, b) => b.at - a.at)[0]?.item;
+}
+
+const Num = ({ children }: { children: ReactNode }) => (
+  <strong className="whitespace-nowrap font-black tabular-nums text-fg">{children}</strong>
+);
+
+/** Sayılar kutularda değil, tek bir cümlede. Sıfır olan parça söylenmez. */
+function Story({ state }: { state: TrackerState }) {
+  const { episodes, movies, minutes } = watchStats(state);
+  const total = Object.keys(state.list).length;
+  const line = "max-w-4xl text-2xl font-medium leading-snug tracking-tight text-fg/60 text-balance sm:text-4xl sm:leading-tight";
+
+  if (!episodes && !movies) {
+    return (
+      <div>
+        <p className={line}>
+          {total ? <>Listende <Num>{total} yapım</Num> var, henüz izlediğin bir şey yok.</> : "Listen henüz boş. İzlediğin ilk diziyi ekle, buradan takip et."}
+        </p>
+        <Link href={total ? "/listem" : "/kesfet"} prefetch={false} className={`${primary} mt-6`}>
+          {total ? "Listeme git" : "Dizi ve film keşfet"}
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <p className={line}>
+      Bugüne kadar{" "}
+      {episodes > 0 && <Num>{episodes.toLocaleString("tr-TR")} bölüm</Num>}
+      {episodes > 0 && movies > 0 && " ve "}
+      {movies > 0 && <Num>{movies.toLocaleString("tr-TR")} film</Num>}
+      {" "}izledin. Bu, ekran başında yaklaşık <Num>{formatHours(minutes)}</Num> demek.
+    </p>
+  );
+}
+
+function SettingRow({ title, children, action }: { title: string; children: ReactNode; action: ReactNode }) {
+  return (
+    <li className="flex flex-col gap-3 border-t border-line py-5 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
+      <div className="min-w-0">
+        <h3 className="font-bold">{title}</h3>
+        <div className="mt-1 text-sm leading-relaxed text-muted">{children}</div>
+      </div>
+      <div className="shrink-0">{action}</div>
+    </li>
+  );
+}
+
+function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog ref={ref} aria-labelledby="account-dialog" onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-lg bg-surface p-0 text-fg shadow-2xl ring-1 ring-white/10 backdrop:bg-black/75">
+      <div className="p-6">
+        <h2 id="account-dialog" className="font-display text-2xl leading-tight">{title}</h2>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+export interface ProfileActions {
+  sync: () => void;
+  download: () => void;
+  downloadBackup: (() => void) | null;
+  signOut: (clear: boolean) => void;
+  remove: () => void;
+}
+
+export function ProfileView({
+  user, account, errorText, status, working, leaving, setLeaving, actions,
+}: {
+  user: AccountUser;
+  account: AccountState;
+  errorText: string | null;
+  status: string | null;
+  working: boolean;
+  leaving: "sign-out" | "delete" | null;
+  setLeaving: (next: "sign-out" | "delete" | null) => void;
+  actions: ProfileActions;
+}) {
+  const tracker = useTracker();
+  const scene = latestScene(tracker);
+  const watching = Object.values(tracker.list)
+    .filter((item) => item.status === "watching")
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 20);
+  const favorites = (collections(tracker).find((group) => group.id === FAVORITES)?.items ?? [])
+    .flatMap((key) => tracker.list[key] ?? [])
+    .slice(0, 20);
+  const syncText = account.busy ? "Eşitleniyor…"
+    : errorText ?? (account.syncedAt ? `Son eşitleme: ${new Date(account.syncedAt).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" })}` : "Henüz eşitlenmedi.");
+  const close = () => setLeaving(null);
+
+  return (
+    <>
+      <section className="relative isolate -mt-16 flex min-h-[54svh] items-end overflow-hidden classic:mt-0 sm:min-h-[62svh]">
+        {scene?.backdrop ? (
+          <Image src={scene.backdrop.replace("/w780/", "/w1280/")} alt="" fill priority sizes="100vw"
+            className="-z-20 object-cover object-[center_25%]" />
+        ) : (
+          <div className="absolute inset-0 -z-20 bg-gradient-to-br from-surface-2 to-bg" />
+        )}
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black/80 via-black/30 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 -z-10 h-3/4 bg-gradient-to-t from-bg via-bg/60 to-transparent" />
+        <div className="px-gutter w-full pb-8 pt-28">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:gap-7">
+            <span aria-hidden="true"
+              className="flex size-20 shrink-0 items-center justify-center rounded-md bg-accent text-5xl font-black text-accent-ink shadow-2xl sm:size-32 sm:text-7xl">
+              {(user.name || user.email).trim().charAt(0).toLocaleUpperCase("tr")}
+            </span>
+            <div className="min-w-0 flex-1">
+              <h1 className="font-display break-words text-4xl leading-none tracking-tight drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)] sm:text-6xl">
+                {user.name || "Hesabım"}
+              </h1>
+              <p className="mt-3 break-all text-sm text-fg/80 sm:text-base">{user.email}</p>
+            </div>
+            {scene?.backdrop && (
+              <Link href={`/${scene.type}/${scene.id}`} prefetch={false}
+                className="shrink-0 text-sm text-fg/70 hover:text-fg sm:max-w-60 sm:text-right">
+                Son sahnen: <span className="font-bold text-fg">{scene.title}</span>
+              </Link>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <div className="px-gutter py-8 sm:py-12"><Story state={tracker} /></div>
+
+      <MediaRow title="Şu an izlediklerin" href="/listem">
+        {watching.map((item) => <LandscapeCard key={`${item.type}-${item.id}`} item={item} />)}
+      </MediaRow>
+      <MediaRow title="Favorilerin" href="/listem" itemClassName="w-[30vw] sm:w-[22vw] md:w-[16vw] xl:w-[13.5vw]">
+        {favorites.map((item) => <PosterCard key={`${item.type}-${item.id}`} item={item} />)}
+      </MediaRow>
+
+      <section className="px-gutter mt-10 classic:pb-14">
+        <h2 className="text-lg font-bold sm:text-xl lg:text-2xl">Hesap ayarları</h2>
+        {status && <p role="status" className="mt-4 border-l-4 border-amber-400 bg-surface px-4 py-3 text-sm">{status}</p>}
+        <ul className="mt-4 max-w-4xl border-b border-line">
+          <SettingRow title="Eşitleme"
+            action={<button type="button" disabled={working || account.busy} className={primary} onClick={actions.sync}>Şimdi eşitle</button>}>
+            <p role="status" className={errorText && !account.busy ? "text-amber-400" : ""}>{syncText}</p>
+            <p>Değişikliklerin cihazların arasında kendiliğinden taşınır.</p>
+          </SettingRow>
+          <SettingRow title="Verilerin"
+            action={
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={secondary} onClick={actions.download}>Verilerimi indir</button>
+                {actions.downloadBackup && (
+                  <button type="button" className={secondary} onClick={actions.downloadBackup}>Girişten önceki listeyi indir</button>
+                )}
+              </div>
+            }>
+            Listen, puanların ve notların tek dosyada.{" "}
+            <Link href="/gizlilik" className="underline underline-offset-2 hover:text-fg">Neyi saklıyoruz?</Link>
+          </SettingRow>
+          <SettingRow title="Oturum"
+            action={<button type="button" className={secondary} onClick={() => setLeaving("sign-out")}>Çıkış yap</button>}>
+            Yalnızca bu cihazdaki oturum kapanır.
+          </SettingRow>
+          <SettingRow title="Hesabı kapat"
+            action={<button type="button" className="min-h-11 text-sm font-bold text-red-400 hover:text-red-300" onClick={() => setLeaving("delete")}>Hesabımı sil</button>}>
+            Hesabın ve sunucudaki listen kalıcı olarak silinir.
+          </SettingRow>
+        </ul>
+      </section>
+
+      {leaving === "sign-out" && (
+        <Dialog title="Bu cihazdaki liste kalsın mı?" onClose={close}>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            Hesabındaki liste her durumda durur. Ortak bir bilgisayardaysan cihazdan sil.
+          </p>
+          <div className="mt-6 grid gap-2">
+            <button type="button" disabled={working} className={primary} onClick={() => actions.signOut(false)}>Kalsın, çıkış yap</button>
+            <button type="button" disabled={working} className={secondary} onClick={() => actions.signOut(true)}>Cihazdan sil, çıkış yap</button>
+            <button type="button" disabled={working} className="min-h-11 text-sm text-muted hover:text-fg" onClick={close}>Vazgeç</button>
+          </div>
+        </Dialog>
+      )}
+      {leaving === "delete" && (
+        <Dialog title="Hesabın kalıcı olarak silinsin mi?" onClose={close}>
+          <p className="mt-3 text-sm leading-relaxed text-muted">
+            Sunucudaki listen de silinir ve geri getirilemez. Bu cihazdaki liste kalır.
+          </p>
+          <div className="mt-6 grid gap-2">
+            <button type="button" autoFocus disabled={working} className={secondary} onClick={close}>Vazgeç</button>
+            <button type="button" disabled={working} className={danger} onClick={actions.remove}>Hesabımı kalıcı olarak sil</button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}

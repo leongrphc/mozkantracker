@@ -158,6 +158,13 @@ html[data-design="classic"] select:focus-visible {
   }
 }
 
+/* Giriş ekranındaki afiş duvarı: bir kez kayar ve durur. */
+@keyframes poster-settle {
+  from {
+    transform: translateY(var(--from));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
