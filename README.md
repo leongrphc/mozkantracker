@@ -8,7 +8,7 @@
 
 ## 🇹🇷 Türkçe
 
-Dizi ve filmleri ara, Türkiye'de **hangi platformda** izlenebildiğini gör, izlediklerini bölüm bölüm takip et. Hesap gerekmez; tüm veriler tarayıcında saklanır.
+Dizi ve filmleri ara, Türkiye'de **hangi platformda** izlenebildiğini gör, izlediklerini bölüm bölüm takip et. Hesap gerekmez; veriler tarayıcında saklanır. İstersen giriş yapıp listeni cihazların arasında eşitleyebilirsin.
 
 ### Özellikler
 
@@ -69,6 +69,20 @@ Elle yayınlamak için:
 npm run build:vinext
 npm run deploy:vinext
 ```
+
+**Hesaplar ve eşitleme (isteğe bağlı).** Google ile giriş ve liste eşitlemesi Cloudflare D1 kullanır. İlk kurulumda bir kez:
+
+```bash
+npx wrangler d1 migrations apply DB --remote        # her yeni migrations/ dosyasında tekrarla
+npx wrangler secret put BETTER_AUTH_SECRET          # en az 32 karakter, rastgele
+npx wrangler secret put GOOGLE_CLIENT_ID
+npx wrangler secret put GOOGLE_CLIENT_SECRET
+npx wrangler secret put ACCOUNTS_ALLOWED_EMAILS     # isteğe bağlı: yalnızca bu adresler hesap açabilir
+```
+
+Google Cloud'daki OAuth istemcisinin yönlendirme adresi `https://watch.mozkan.com.tr/api/auth/callback/google` olmalı. `ACCOUNTS_ENABLED` değerini `"0"` yapmak hesapları kapatır, site yerel listeyle çalışmayı sürdürür. PR önizlemelerinde hesaplar kapalıdır.
+
+Yerelde denemek için `.dev.vars.example` dosyasını `.dev.vars` olarak kopyala, sonra `npm run db:local` ve `npm run dev:vinext` (http://localhost:3001/hesap). Testler: `npm run test:e2e:accounts`.
 
 **Otomatik yayın.** Depoya `CLOUDFLARE_API_TOKEN` ("Edit Cloudflare Workers" şablonuyla oluşturulmuş) ve `CLOUDFLARE_ACCOUNT_ID` gizli anahtarları eklenince `Deploy Web` iş akışı `master`'a gelen her değişikliği denetleyip yayınlar. Pull request'lerde trafiği değiştirmeyen bir önizleme sürümü yüklenir ve adresi PR'a yorum olarak yazılır.
 

@@ -15,10 +15,13 @@
     "dev:vinext": "vite dev --port 3001",
     "build:vinext": "vite build",
     "start:vinext": "wrangler dev --config dist/server/wrangler.json",
+    "db:local": "wrangler d1 migrations apply DB --local",
+    "test:e2e:accounts": "playwright test --config playwright.accounts.config.ts",
     "deploy:vinext": "vinext-cloudflare deploy --config dist/server/wrangler.json"
   },
   "dependencies": {
     "@vinext/cloudflare": "1.5.0",
+    "better-auth": "^1.7.32",
     "hls.js": "^1.7.5",
     "next": "16.4.6",
     "react": "^19.3.1",

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { AccountButton } from "@/components/account";
 import { DesignToggleButton } from "@/components/design-switch";
 import { SearchBox } from "@/components/search-box";
 
@@ -107,7 +108,9 @@ export function SiteHeader() {
 
         <div className="ml-auto flex items-center gap-1">
           <SearchBox variant="nav" />
-          <DesignToggleButton className="text-fg/80 hover:text-fg" />
+          {/* Telefonda yer dar; tasarım seçimi altbilgide de var. */}
+          <DesignToggleButton className="text-fg/80 hover:text-fg max-sm:hidden" />
+          <AccountButton className="text-fg/80 hover:text-fg" />
         </div>
       </div>
     </header>

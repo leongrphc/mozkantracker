@@ -1,0 +1,9 @@
+# Hesap sistemini yerelde denemek için .dev.vars adıyla kopyala (npm run dev:vinext).
+# Canlıda bunlar `npx wrangler secret put <AD>` ile girilir.
+BETTER_AUTH_SECRET=en-az-32-karakterlik-rastgele-bir-deger
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# Yalnızca yerelde: Google olmadan test kullanıcılarıyla giriş
+ACCOUNTS_DEV_LOGIN=1
+# Doluysa yalnızca bu adresler hesap açabilir (virgülle ayır)
+ACCOUNTS_ALLOWED_EMAILS=

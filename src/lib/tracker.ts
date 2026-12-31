@@ -429,3 +429,27 @@ export function restoreBackup(incoming: TrackerState, mode: "merge" | "replace")
 export function undoRestore(restore: { before: TrackerState; after: TrackerState }) {
   return read() === restore.after && write(restore.before);
 }
+
+/* ---------- hesap eşitlemesi (lib/account-sync.ts) ---------- */
+
+export type SyncedState = Required<TrackerState>;
+
+/** Yedek biçimindeki metni okur; boş kalan bölümler boş koleksiyon olur. */
+export function parseSynced(json: string): SyncedState {
+  const { list, watched, watchEvents = [], progress = {}, customLists = [] } = parseBackup(json);
+  return { list, watched, watchEvents, progress, customLists };
+}
+
+/** Depoda okunabilir bir liste var mı? Yoksa "hepsi silindi" sayılmamalı. */
+export function hasStoredTracker() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    return Boolean(raw && JSON.parse(raw)?.list);
+  } catch {
+    return false;
+  }
+}
+
+export const trackerSnapshot = read;
+export const subscribeTracker = subscribe;
+export const replaceTracker = write;
