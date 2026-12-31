@@ -133,6 +133,22 @@ export async function syncNow(pull: boolean): Promise<boolean> {
   }
 }
 
+export async function renameAccount(userId: string, name: string) {
+  const res = await fetch("/api/auth/update-user", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) throw new Error(String(res.status));
+  const saved = hint();
+  if (saved?.user.id === userId) saveUser(saved, { ...saved.user, name });
+}
+
+function saveUser(saved: AccountHint, user: AccountUser) {
+  writeJson(HINT_KEY, { ...saved, user });
+  update({ user });
+}
+
 export function setAvatar(userId: string, image: string | null) {
   const saved = hint();
   if (saved?.user.id !== userId) return;
@@ -148,7 +164,10 @@ export function belongsToAnother(user: AccountUser) {
 }
 
 export async function connect(user: AccountUser, mode: "merge" | "discard-local" = "merge") {
-  if (hint()?.user.id !== user.id) {
+  const saved = hint();
+  // Ad başka cihazda değişmiş olabilir.
+  if (saved?.user.id === user.id && saved.user.name !== user.name) saveUser(saved, user);
+  if (saved?.user.id !== user.id) {
     if (hasStoredTracker()) await firstBackup.set(exportData()).catch(() => {});
     // Saklı kopya yalnızca buradaki liste bu hesabınsa geçerlidir. Arada başka
     // hesap kullanıldıysa eksik kayıtlar "silinmiş" sanılıp buluttan da silinirdi.

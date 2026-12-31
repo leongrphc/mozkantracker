@@ -208,6 +208,61 @@ test("profil resmi yüklenir, menüde ve öbür cihazda görünür, kaldırınca
   await expect(menu(phone)).toHaveCount(0);
 });
 
+test("ad değişir, öbür cihaza geçer; uygunsuz ad ve resim kabul edilmez", async ({ browser }) => {
+  const phone = await device(browser, null);
+  await login(phone, "A");
+  await synced(phone);
+  const pc = await device(browser, null);
+  await login(pc, "A");
+  await synced(pc);
+
+  await phone.getByRole("button", { name: "Adını değiştir" }).click();
+  await phone.getByRole("textbox").fill("   ");
+  await expect(phone.getByRole("button", { name: "Kaydet" })).toBeDisabled();
+  await phone.getByRole("textbox").fill("  Çağrı   Işık ");
+  await phone.getByRole("button", { name: "Kaydet" }).click();
+  await expect(phone.getByRole("heading", { level: 1, name: "Çağrı Işık" })).toBeVisible();
+  await pc.reload();
+  await expect(pc.getByRole("heading", { level: 1, name: "Çağrı Işık" })).toBeVisible();
+
+  const update = (data: object) => phone.evaluate(async (body) => (await fetch("/api/auth/update-user", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  })).status, data);
+  expect(await update({ name: "a".repeat(41) })).toBe(400);
+  await update({ image: "https://evil.example/a.jpg" });
+  const session = await phone.evaluate(async () => (await fetch("/api/auth/get-session")).json());
+  expect(session.user).toMatchObject({ name: "Çağrı Işık", image: null });
+});
+
+test("takvim, zevk ve yıl özeti listeden çıkar; türler listeyi değiştirmeden tamamlanır", async ({ browser }) => {
+  const page = await device(browser, null);
+  await page.route(/\/api\/tmdb\?/, (route) => route.fulfill({ json: { genres: [{ id: 1, name: "Gizem" }] } }));
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Istanbul" }).format(new Date());
+  const yesterday = new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10);
+  const event = (id: string, episodeKey: string, watchedDate: string) => ({ id, itemKey: "tv:1", episodeKey, watchedDate, updatedAt: 1 });
+  const state = {
+    version: 3, list: { "tv:1": { ...show(1, "Dark"), userRating: 9 } }, watched: { "tv:1": ["s1e1", "s1e2", "s1e3"] },
+    watchEvents: [event("a", "s1e1", yesterday), event("b", "s1e2", today)], progress: {}, customLists: [],
+  };
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify(state)]);
+  await page.reload();
+  await login(page, "A");
+  await synced(page);
+  await expect(page.getByText("Son bir yılda 2 gün izledin. En uzun serin 2 gün, şu anki serin 2 gün.")).toBeVisible();
+  await expect(page.getByText(/Toplu işaretlediğin sezonların/)).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Gizem" })).toBeVisible();
+  await expect(page.getByText("9/10")).toBeVisible();
+  expect(await page.evaluate((k) => JSON.parse(localStorage.getItem(k)!).list["tv:1"].genres, KEY)).toBeUndefined();
+
+  await page.getByRole("button", { name: "Paylaşım resmi hazırla" }).click();
+  const picture = page.getByRole("img", { name: `${today.slice(0, 4)} izleme özeti resmi` });
+  await expect(picture).toBeVisible();
+  expect(await picture.evaluate((img: HTMLImageElement) => img.decode().then(() => [img.naturalWidth, img.naturalHeight]))).toEqual([1080, 1920]);
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Resmi indir" }).click();
+  expect((await download).suggestedFilename()).toBe(`mozkantracker-${today.slice(0, 4)}.jpg`);
+});
+
 // Sonda durmalı: gövde okunmadan reddedilince yerel geliştirme sunucusu bunu ara sıra
 // 500 olarak iletiyor ve hata katmanını sonraki sayfada gösteriyor.
 test("çok büyük gövde kaydedilmez", async ({ request, baseURL }) => {

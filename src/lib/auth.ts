@@ -1,3 +1,4 @@
+import { cleanName } from "./account-name";
 import { cloudflareEnv } from "./cloudflare-env";
 
 export interface D1 {
@@ -80,6 +81,14 @@ export async function createAuth(config: AccountsConfig) {
               throw new APIError("FORBIDDEN", { message: "signup_closed" });
             }
             return { data: { ...user, image: null } };
+          },
+        },
+        update: {
+          before: async (user) => {
+            const name = user.name === undefined ? undefined : cleanName(user.name);
+            if (name === null) throw new APIError("BAD_REQUEST", { message: "invalid_name" });
+            // Profil resmi ayrı uçta, boyut sınırıyla tutulur; buraya yazılamaz.
+            return { data: { ...user, ...(name && { name }), image: null } };
           },
         },
       },

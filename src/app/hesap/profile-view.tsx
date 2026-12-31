@@ -14,6 +14,8 @@ import { formatHours, watchStats } from "@/lib/watch-stats";
 import { AvatarDialog } from "./avatar-dialog";
 import { CoverDialog } from "./cover-dialog";
 import { Dialog } from "./dialog";
+import { Insights } from "./insights";
+import { NameDialog } from "./name-dialog";
 import { danger, primary, secondary } from "./ui";
 
 /** Geniş görseli olan yapımlar, en son dokunulan önce; izlemeye başlananlar üstte. */
@@ -107,7 +109,7 @@ export function ProfileView({
   const tracker = useTracker();
   const { cover, save } = useCover(user.id);
   const avatar = useAvatarSync(user.id);
-  const [editing, setEditing] = useState<"avatar" | "cover" | null>(null);
+  const [editing, setEditing] = useState<"avatar" | "cover" | "name" | null>(null);
   const scenes = latestScenes(tracker);
   // Kapak seçilmediyse son izlenen yapımın sahnesi gösterilir.
   const scene = cover === null ? scenes[0] : undefined;
@@ -149,7 +151,11 @@ export function ProfileView({
               <h1 className="font-display break-words text-4xl leading-none tracking-tight drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)] sm:text-6xl">
                 {user.name || "Hesabım"}
               </h1>
-              <p className="mt-3 break-all text-sm text-fg/80 sm:text-base">{user.email}</p>
+              <button type="button" onClick={() => setEditing("name")}
+                className="mt-1 min-h-11 text-sm font-bold text-fg/80 underline-offset-4 hover:text-fg hover:underline">
+                Adını değiştir
+              </button>
+              <p className="break-all text-sm text-fg/80 sm:text-base">{user.email}</p>
             </div>
             <div className="flex shrink-0 flex-col items-start gap-3 sm:max-w-60 sm:items-end sm:text-right">
               {scene && (
@@ -172,6 +178,7 @@ export function ProfileView({
       <MediaRow title="Şu an izlediklerin" href="/listem">
         {watching.map((item) => <LandscapeCard key={`${item.type}-${item.id}`} item={item} />)}
       </MediaRow>
+      <Insights tracker={tracker} userName={user.name} />
       <MediaRow title="Favorilerin" href="/listem" itemClassName="w-[30vw] sm:w-[22vw] md:w-[16vw] xl:w-[13.5vw]">
         {favorites.map((item) => <PosterCard key={`${item.type}-${item.id}`} item={item} />)}
       </MediaRow>
@@ -208,6 +215,7 @@ export function ProfileView({
         </ul>
       </section>
 
+      {editing === "name" && <NameDialog user={user} onClose={() => setEditing(null)} />}
       {editing === "avatar" && (
         <AvatarDialog user={user} image={account.avatar} save={avatar.save} onClose={() => setEditing(null)} />
       )}
