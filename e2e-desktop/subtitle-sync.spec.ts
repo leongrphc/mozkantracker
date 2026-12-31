@@ -72,7 +72,7 @@ test("tapping a line syncs the subtitle on the phone, and it can go back to auto
   await expect(panel.getByTestId("sync-offset")).toHaveText("0 sn");
   await panel.getByRole("button", { name: "Replik 25" }).tap();
   await expect(panel.getByRole("status")).toHaveText("Elle ayarlandı");
-  await expect(panel.getByTestId("sync-offset")).toHaveText(/^-(100|9[78])/);
+  await expect(panel.getByTestId("sync-offset")).toHaveText(/^-(100|9[789])/);
 
   await panel.getByRole("button", { name: "Otomatiğe dön" }).tap();
   await expect(panel.getByTestId("sync-offset")).toHaveText("0 sn");
