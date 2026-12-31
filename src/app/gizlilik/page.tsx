@@ -27,6 +27,7 @@ export default function PrivacyPage() {
       <ul className="mt-3 list-disc space-y-2 pl-5">
         <li>Google hesabındaki ad, e-posta adresi ve hesap kimliği. Seni tanımak için kullanılır.</li>
         <li>Listen: durumlar, izlenen bölümler ve tarihleri, kaldığın yer, puanların, notların ve özel listelerin. Cihazların arasında eşitlemek için kullanılır.</li>
+        <li>Eklersen profil kapağın. Fotoğraf cihazında küçültülür, konum gibi ek bilgileri silinir ve yalnızca sana gösterilir.</li>
         <li>Oturum kaydı ve giriş için zorunlu çerez. Oturum, kullanılmazsa 60 gün sonra sona erer.</li>
       </ul>
       <p className="mt-3">

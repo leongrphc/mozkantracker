@@ -1,24 +1,8 @@
-import { accountsFor, currentUser } from "@/lib/auth";
-import { rateLimit } from "@/lib/rate-limit";
-import { MAX_SYNC_BYTES, REV_HEADER, USER_HEADER } from "@/lib/sync-protocol";
+import { authorize, fail } from "@/lib/account-request";
+import { MAX_SYNC_BYTES, REV_HEADER } from "@/lib/sync-protocol";
 
 // Sunucu listeyi yorumlamaz: metni olduğu gibi saklar ve geri verir. Doğrulama
 // ve birleştirme tarayıcıdadır; böylece istek başına işlemci süresi çok düşük kalır.
-
-const fail = (status: number, error: string, headers: HeadersInit = {}) =>
-  Response.json({ error }, { status, headers: { "Cache-Control": "no-store", ...headers } });
-
-async function authorize(req: Request) {
-  const config = await accountsFor(req);
-  if (!config) return fail(503, "accounts_disabled");
-  const limit = await rateLimit(req, "sync", 60, 60_000);
-  if (!limit.ok) return fail(429, "rate_limited", { "Retry-After": String(limit.retryAfter) });
-  const user = await currentUser(config, req);
-  if (!user) return fail(401, "signed_out");
-  // Başka sekmede hesap değiştiyse bu sekmenin listesi yanlış hesaba yazılmasın.
-  if (req.headers.get(USER_HEADER) !== user.id) return fail(403, "user_mismatch");
-  return { db: config.db, origin: config.origin, userId: user.id };
-}
 
 function parseRev(value: string | null) {
   return value !== null && /^\d{1,15}$/.test(value) ? Number(value) : null;
@@ -42,7 +26,6 @@ export async function PUT(req: Request) {
   if (Number(req.headers.get("content-length") ?? 0) > MAX_SYNC_BYTES) return fail(413, "too_large");
   const auth = await authorize(req);
   if (auth instanceof Response) return auth;
-  if (req.headers.get("origin") !== auth.origin) return fail(403, "bad_origin");
   const base = parseRev(req.headers.get(REV_HEADER));
   if (base === null) return fail(400, "bad_rev");
   const bytes = await req.arrayBuffer();

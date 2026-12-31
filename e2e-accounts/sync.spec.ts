@@ -117,3 +117,58 @@ test("uç korumaları: oturumsuz, yanlış hesap, yabancı köken, büyük gövd
   expect(await saved.text()).toBe('{"ş":1}');
   expect((await request.get("/api/sync", { headers: { ...headers, "x-sync-rev": "1" } })).status()).toBe(204);
 });
+
+test("kapak yüklenir, öbür cihazda görünür, sahneyle değişir ve kaldırılır", async ({ browser }) => {
+  const scene = "https://image.tmdb.org/t/p/w780/sahne.jpg";
+  const phone = await device(browser, { "tv:1": { ...show(1, "Dark"), backdrop: scene } });
+  await login(phone, "A");
+  await synced(phone);
+  const png = await phone.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 3000;
+    canvas.height = 1500;
+    const ctx = canvas.getContext("2d")!;
+    for (let i = 0; i < 400; i++) {
+      ctx.fillStyle = `hsl(${i * 37} 80% 50%)`;
+      ctx.fillRect((i * 151) % 3000, (i * 89) % 1500, 300, 200);
+    }
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  const cover = (page: Page) => page.locator("main section img").first();
+  const input = 'input[type="file"]';
+
+  await phone.getByRole("button", { name: "Kapak fotoğrafı ekle" }).click();
+  await phone.locator(input).setInputFiles({ name: "not.png", mimeType: "image/png", buffer: Buffer.from("resim değil") });
+  await expect(phone.getByRole("alert").filter({ hasText: "Bu dosya açılamadı" })).toBeVisible();
+  await phone.locator(input).setInputFiles({ name: "a.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  await expect(phone.getByRole("dialog")).toHaveCount(0);
+  await expect(cover(phone)).toHaveAttribute("src", /^data:image\/webp/);
+
+  const pc = await device(browser, null);
+  await login(pc, "A");
+  await expect(cover(pc)).toHaveAttribute("src", /^data:image\/webp/);
+  await pc.getByRole("button", { name: "Kapağı değiştir" }).click();
+  await pc.getByRole("button", { name: "Dark sahnesini kapak yap" }).click();
+  await expect(cover(pc)).toHaveAttribute("src", /sahne\.jpg/);
+  await pc.reload();
+  await pc.getByRole("button", { name: "Kapağı değiştir" }).click();
+  await pc.getByRole("button", { name: "Kapağı kaldır" }).click();
+  await expect(pc.getByRole("button", { name: "Kapak fotoğrafı ekle" })).toBeVisible();
+});
+
+test("kapak ucu yalnızca küçültülmüş resmi ve bilinen görsel adreslerini kabul eder", async ({ request, baseURL }) => {
+  const origin = baseURL!;
+  expect((await request.get("/api/cover")).status()).toBe(401);
+  await request.post("/api/account/dev-login", { headers: { origin }, data: { who: "a" } });
+  const { user } = await (await request.get("/api/account")).json();
+  const headers = { origin, "x-sync-user": user.id, "content-type": "text/plain" };
+  const put = async (data: string, extra = {}) => (await request.put("/api/cover", { headers: { ...headers, ...extra }, data })).status();
+  expect(await put("data:image/svg+xml;base64,PHN2Zz4=")).toBe(400);
+  expect(await put("https://evil.example/a.jpg")).toBe(400);
+  // Gövde okunmadan reddedilir; yerel geliştirme sunucusu bunu ara sıra 500 olarak iletiyor.
+  await expect.poll(() => put(`data:image/webp;base64,${"A".repeat(430_000)}`)).toBe(413);
+  expect((await request.get("/api/cover", { headers })).status()).toBe(204);
+  expect(await put("data:image/webp;base64,AAAA", { "x-sync-user": "baska" })).toBe(403);
+  expect(await put("data:image/webp;base64,AAAA", { origin: "https://evil.example" })).toBe(403);
+  expect(await put("data:image/webp;base64,AAAA")).toBe(204);
+});

@@ -2,16 +2,20 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { MediaRow } from "@/components/media-row";
 import { LandscapeCard, PosterCard } from "@/components/poster-card";
 import type { AccountState, AccountUser } from "@/lib/account-sync";
+import { useCover } from "@/lib/cover";
+import { isCover } from "@/lib/cover-format";
 import { collections, FAVORITES, useTracker, type ListItem, type TrackerState } from "@/lib/tracker";
 import { formatHours, watchStats } from "@/lib/watch-stats";
+import { CoverDialog } from "./cover-dialog";
+import { Dialog } from "./dialog";
 import { danger, primary, secondary } from "./ui";
 
-/** En son dokunulan ve geniş görseli olan yapım: vitrinin arka planı. */
-function latestScene({ list, progress = {} }: TrackerState) {
+/** Geniş görseli olan yapımlar, en son dokunulan önce; izlemeye başlananlar üstte. */
+function latestScenes({ list, progress = {} }: TrackerState) {
   const touched = (item: ListItem) => {
     const key = `${item.type}:${item.id}`;
     return Object.entries(progress).reduce(
@@ -19,9 +23,11 @@ function latestScene({ list, progress = {} }: TrackerState) {
       item.updatedAt,
     );
   };
-  const started = Object.values(list).filter((item) => item.backdrop && item.status !== "plan");
-  const pool = started.length ? started : Object.values(list).filter((item) => item.backdrop);
-  return pool.map((item) => ({ item, at: touched(item) })).sort((a, b) => b.at - a.at)[0]?.item;
+  return Object.values(list)
+    .filter((item) => item.backdrop)
+    .map((item) => ({ item, started: Number(item.status !== "plan"), at: touched(item) }))
+    .sort((a, b) => b.started - a.started || b.at - a.at)
+    .map(({ item }) => item);
 }
 
 const Num = ({ children }: { children: ReactNode }) => (
@@ -69,25 +75,6 @@ function SettingRow({ title, children, action }: { title: string; children: Reac
   );
 }
 
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
-  return (
-    <dialog ref={ref} aria-labelledby="account-dialog" onCancel={(e) => { e.preventDefault(); onClose(); }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-lg bg-surface p-0 text-fg shadow-2xl ring-1 ring-white/10 backdrop:bg-black/75">
-      <div className="p-6">
-        <h2 id="account-dialog" className="font-display text-2xl leading-tight">{title}</h2>
-        {children}
-      </div>
-    </dialog>
-  );
-}
-
 export interface ProfileActions {
   sync: () => void;
   download: () => void;
@@ -109,7 +96,12 @@ export function ProfileView({
   actions: ProfileActions;
 }) {
   const tracker = useTracker();
-  const scene = latestScene(tracker);
+  const { cover, save } = useCover(user.id);
+  const [editingCover, setEditingCover] = useState(false);
+  const scenes = latestScenes(tracker);
+  // Kapak seçilmediyse son izlenen yapımın sahnesi gösterilir.
+  const scene = cover === null ? scenes[0] : undefined;
+  const backdrop = cover ?? scene?.backdrop;
   const watching = Object.values(tracker.list)
     .filter((item) => item.status === "watching")
     .sort((a, b) => b.updatedAt - a.updatedAt)
@@ -124,8 +116,8 @@ export function ProfileView({
   return (
     <>
       <section className="relative isolate -mt-16 flex min-h-[54svh] items-end overflow-hidden classic:mt-0 sm:min-h-[62svh]">
-        {scene?.backdrop ? (
-          <Image src={scene.backdrop.replace("/w780/", "/w1280/")} alt="" fill priority sizes="100vw"
+        {backdrop ? (
+          <Image src={backdrop.replace("/w780/", "/w1280/")} alt="" fill priority sizes="100vw"
             className="-z-20 object-cover object-[center_25%]" />
         ) : (
           <div className="absolute inset-0 -z-20 bg-gradient-to-br from-surface-2 to-bg" />
@@ -144,12 +136,21 @@ export function ProfileView({
               </h1>
               <p className="mt-3 break-all text-sm text-fg/80 sm:text-base">{user.email}</p>
             </div>
-            {scene?.backdrop && (
-              <Link href={`/${scene.type}/${scene.id}`} prefetch={false}
-                className="shrink-0 text-sm text-fg/70 hover:text-fg sm:max-w-60 sm:text-right">
-                Son sahnen: <span className="font-bold text-fg">{scene.title}</span>
-              </Link>
-            )}
+            <div className="flex shrink-0 flex-col items-start gap-3 sm:max-w-60 sm:items-end sm:text-right">
+              {scene && (
+                <Link href={`/${scene.type}/${scene.id}`} prefetch={false} className="text-sm text-fg/70 hover:text-fg">
+                  Son sahnen: <span className="font-bold text-fg">{scene.title}</span>
+                </Link>
+              )}
+              <button type="button" disabled={cover === undefined} onClick={() => setEditingCover(true)}
+                className="inline-flex min-h-11 items-center gap-2 rounded bg-black/60 px-4 text-sm font-bold ring-1 ring-white/25 backdrop-blur transition hover:bg-black/80 disabled:opacity-60">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true" className="size-4">
+                  <path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+                {cover ? "Kapağı değiştir" : "Kapak fotoğrafı ekle"}
+              </button>
+            </div>
           </div>
         </div>
       </section>
@@ -195,6 +196,10 @@ export function ProfileView({
         </ul>
       </section>
 
+      {editingCover && (
+        <CoverDialog cover={cover ?? null} scenes={scenes.filter((item) => isCover(item.backdrop!)).slice(0, 12)}
+          save={save} onClose={() => setEditingCover(false)} />
+      )}
       {leaving === "sign-out" && (
         <Dialog title="Bu cihazdaki liste kalsın mı?" onClose={close}>
           <p className="mt-3 text-sm leading-relaxed text-muted">
