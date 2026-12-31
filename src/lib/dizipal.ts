@@ -1,16 +1,22 @@
 import type { PlayerSource } from "./player";
 
 export const DIZIPAL_ORIGIN = "https://dizipalorjinal37.com";
-const PLAYER_ORIGIN = "https://videoplays.cfd";
-const STORAGE_SUFFIX = ".storagedomain.cfd";
+const PLAYER_HOST = "videoplays.cfd";
 const API = `${DIZIPAL_ORIGIN}/api/v1`;
 const CACHE_SECONDS = 3600;
 const DEADLINE_MS = 3000;
-const TOKEN_TIMEOUT_MS = 2500;
-/** Token 1 saat geçerli; kısa süre önbellekleyip her sayfa açılışında yeniden istemeyi önler. */
-const TOKEN_CACHE_SECONDS = 300;
-const BROWSER_UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+/**
+ * Master playlist'ler bu host'lardan birinde durur ve token olmadan da
+ * açılır. Hangi host olduğu sunucudan bilinemediği (token uç noktası Cloudflare
+ * Workers'tan engelleniyor) için istemci sırayla hepsini yoklar.
+ */
+const HLS_HOSTS = [
+  "https://storagedomain.cfd",
+  "https://storage1.storagedomain.cfd",
+  "https://storage2.storagedomain.cfd",
+  "https://storage3.storagedomain.cfd",
+  "https://storage4.storagedomain.cfd",
+] as const;
 
 export interface DizipalRequest {
   type: "movie" | "tv";
@@ -42,12 +48,6 @@ export interface DizipalVideoSource {
 interface MediaDetail {
   slug?: string;
   video_sources?: DizipalVideoSource[];
-}
-
-interface TokenPayload {
-  playlist_url?: string;
-  token?: string;
-  expires_in?: number;
 }
 
 const ASCII: Record<string, string> = {
@@ -140,7 +140,7 @@ export function videoIdFromEmbed(embedUrl: string | undefined): string | null {
     return null;
   }
   if (url.protocol !== "https:") return null;
-  if (url.hostname !== "videoplays.cfd" && !url.hostname.endsWith(".videoplays.cfd"))
+  if (url.hostname !== PLAYER_HOST && !url.hostname.endsWith(`.${PLAYER_HOST}`))
     return null;
   if (url.pathname !== "/player.html") return null;
   const id = url.searchParams.get("video");
@@ -158,42 +158,15 @@ function pickVideoId(sources: DizipalVideoSource[] | undefined) {
   return null;
 }
 
-/**
- * Dizipal'in oynatıcısı yalnızca kayıtlı alan adlarından token verir. Token
- * isteği sunucudan, oynatıcının kendi sayfası Referer'ı ve Dizipal'in
- * `embed_referrer` değeriyle yapılır; oynatma adresi storage CDN'den gelir.
- */
-async function fetchPlaylistUrl(videoId: string, timeoutMs: number): Promise<string | null> {
-  const tokenUrl = `${PLAYER_ORIGIN}/api/videos/${encodeURIComponent(videoId)}/token?embed_referrer=${encodeURIComponent(`${DIZIPAL_ORIGIN}/`)}`;
-  try {
-    const res = await fetch(tokenUrl, {
-      headers: {
-        Accept: "application/json",
-        Referer: `${PLAYER_ORIGIN}/player.html?video=${encodeURIComponent(videoId)}`,
-        "User-Agent": BROWSER_UA,
-      },
-      next: { revalidate: TOKEN_CACHE_SECONDS },
-      signal: AbortSignal.timeout(Math.max(250, timeoutMs)),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as TokenPayload;
-    if (typeof data.playlist_url !== "string") return null;
-    const playlist = new URL(data.playlist_url);
-    if (playlist.protocol !== "https:") return null;
-    if (
-      playlist.hostname !== STORAGE_SUFFIX.slice(1) &&
-      !playlist.hostname.endsWith(STORAGE_SUFFIX)
-    )
-      return null;
-    return playlist.toString();
-  } catch {
-    return null;
-  }
+/** Video kimliği için denenecek HLS manifest adresleri. */
+export function hlsCandidates(videoId: string): string[] {
+  const id = encodeURIComponent(videoId);
+  return HLS_HOSTS.map((host) => `${host}/${id}/master.m3u8`);
 }
 
 /**
- * Dizipal'de yapımın bölümünü (ya da filmini) bulur. Oynatıcıdan alınan HLS
- * adresiyle site içinde oynayan bir kaynak döner; token alınamazsa bölüm
+ * Dizipal'de yapımın bölümünü (ya da filmini) bulur. Video kaynağı varsa
+ * site içinde oynayan HLS adaylarıyla döner; video kaynağı yoksa bölüm
  * sayfasını yeni sekmede açan harici bağlantıya geri düşer. Kayıt yoksa veya
  * site yanıt vermezse null döner.
  */
@@ -249,24 +222,20 @@ export async function resolveDizipal(
   }
 
   const videoId = pickVideoId(detail.video_sources);
-  if (videoId && remaining() > 0) {
-    const playlistUrl = await fetchPlaylistUrl(
-      videoId,
-      Math.min(TOKEN_TIMEOUT_MS, remaining()),
-    );
-    if (playlistUrl) {
-      return {
-        id: "dizipal",
-        name: "Dizipal",
-        origin: DIZIPAL_ORIGIN,
-        src: playlistUrl,
-        sandbox: false,
-        events: false,
-        ads: false,
-        auto: true,
-        hls: true,
-      };
-    }
+  if (videoId) {
+    const urls = hlsCandidates(videoId);
+    return {
+      id: "dizipal",
+      name: "Dizipal",
+      origin: DIZIPAL_ORIGIN,
+      src: urls[0],
+      sandbox: false,
+      events: false,
+      ads: false,
+      auto: true,
+      hls: true,
+      hlsCandidates: urls,
+    };
   }
 
   return {

@@ -411,8 +411,38 @@ export function Player({
     el.addEventListener("ratechange", onRateChange);
     el.addEventListener("ended", onEnded);
 
-    void import("hls.js")
-      .then(({ default: Hls }) => {
+    const probe = new AbortController();
+    const probeTimer = window.setTimeout(() => probe.abort(), 8000);
+
+    const pickManifest = async () => {
+      const candidates = source.hlsCandidates;
+      if (!candidates?.length) return source.src;
+      const results = await Promise.all(
+        candidates.map(async (candidate) => {
+          try {
+            const res = await fetch(candidate, {
+              cache: "no-store",
+              signal: probe.signal,
+            });
+            if (!res.ok) return null;
+            const body = await res.text();
+            return body.trimStart().startsWith("#EXTM3U") ? candidate : null;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      return results.find((url): url is string => Boolean(url)) ?? null;
+    };
+
+    void pickManifest()
+      .then(async (url) => {
+        if (cancelled) return;
+        if (!url) {
+          fail("hls-not-found");
+          return;
+        }
+        const { default: Hls } = await import("hls.js");
         if (cancelled) return;
         if (Hls.isSupported()) {
           hls = new Hls({
@@ -430,11 +460,12 @@ export function Player({
             }
             fail(data.details ?? "hls-error");
           });
-          hls.loadSource(source.src);
+          hls.loadSource(url);
           hls.attachMedia(el);
         } else if (el.canPlayType("application/vnd.apple.mpegurl")) {
-          el.addEventListener("error", () => fail("native-error"), { once: true });
-          el.src = source.src;
+          const onNativeError = () => fail("native-error");
+          el.addEventListener("error", onNativeError, { once: true });
+          el.src = url;
           el.load();
         } else {
           fail("hls-unsupported");
@@ -444,6 +475,8 @@ export function Player({
 
     return () => {
       cancelled = true;
+      window.clearTimeout(probeTimer);
+      probe.abort();
       el.removeEventListener("loadedmetadata", onLoadedMetadata);
       el.removeEventListener("timeupdate", onTimeUpdate);
       el.removeEventListener("play", onPlay);
@@ -462,6 +495,7 @@ export function Player({
     playbackId,
     report,
     source.hls,
+    source.hlsCandidates,
     source.id,
     source.src,
     tryNextSource,

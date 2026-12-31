@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  hlsCandidates,
   normalizeTitle,
   pickDizipalMatch,
   resolveDizipal,
@@ -232,57 +233,38 @@ describe("Dizipal", () => {
     expect(videoIdFromEmbed(undefined)).toBeNull();
   });
 
-  it("resolves a series episode to an inline HLS stream when the token succeeds", async () => {
-    const requests: { url: string; init?: RequestInit }[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url =
-          typeof input === "string"
-            ? input
-            : input instanceof URL
-              ? input.toString()
-              : input.url;
-        requests.push({ url, init });
-        if (url.includes("/api/v1/search?")) {
-          return json({
-            data: [
+  it("resolves a series episode to tokenless HLS candidates without calling the player", async () => {
+    const calls = mockFetch((url) => {
+      if (url.includes("/api/v1/search?")) {
+        return json({
+          data: [
+            {
+              id: 364,
+              title: "Beklenen Mehdi",
+              slug: "beklenen-mehdi",
+              year: 2026,
+              type: "series",
+            },
+          ],
+        });
+      }
+      if (url.endsWith("/api/v1/episodes/beklenen-mehdi-s1b2")) {
+        return json({
+          data: {
+            id: 5571,
+            slug: "beklenen-mehdi-s1b2",
+            video_sources: [
               {
-                id: 364,
-                title: "Beklenen Mehdi",
-                slug: "beklenen-mehdi",
-                year: 2026,
-                type: "series",
+                is_active: true,
+                sort_order: 0,
+                embed_url: "https://videoplays.cfd/player.html?video=5586",
               },
             ],
-          });
-        }
-        if (url.endsWith("/api/v1/episodes/beklenen-mehdi-s1b2")) {
-          return json({
-            data: {
-              id: 5571,
-              slug: "beklenen-mehdi-s1b2",
-              video_sources: [
-                {
-                  is_active: true,
-                  sort_order: 0,
-                  embed_url: "https://videoplays.cfd/player.html?video=5586",
-                },
-              ],
-            },
-          });
-        }
-        if (url.startsWith("https://videoplays.cfd/api/videos/5586/token")) {
-          return json({
-            token: "t",
-            playlist_url:
-              "https://storage4.storagedomain.cfd/5586/master.m3u8?token=t",
-            expires_in: 3600,
-          });
-        }
-        return json({}, false);
-      }),
-    );
+          },
+        });
+      }
+      return undefined;
+    });
 
     const source = await resolveDizipal({
       type: "tv",
@@ -296,24 +278,27 @@ describe("Dizipal", () => {
       id: "dizipal",
       name: "Dizipal",
       origin: "https://dizipalorjinal37.com",
-      src: "https://storage4.storagedomain.cfd/5586/master.m3u8?token=t",
+      src: "https://storagedomain.cfd/5586/master.m3u8",
       sandbox: false,
       events: false,
       ads: false,
       auto: true,
       hls: true,
+      hlsCandidates: [
+        "https://storagedomain.cfd/5586/master.m3u8",
+        "https://storage1.storagedomain.cfd/5586/master.m3u8",
+        "https://storage2.storagedomain.cfd/5586/master.m3u8",
+        "https://storage3.storagedomain.cfd/5586/master.m3u8",
+        "https://storage4.storagedomain.cfd/5586/master.m3u8",
+      ],
     });
-    const tokenCall = requests.find((r) => r.url.includes("/token"));
-    expect(tokenCall?.url).toBe(
-      "https://videoplays.cfd/api/videos/5586/token?embed_referrer=https%3A%2F%2Fdizipalorjinal37.com%2F",
-    );
-    expect(
-      (tokenCall?.init as { next?: { revalidate?: number } } | undefined)?.next
-        ?.revalidate,
-    ).toBe(300);
-    const headers = new Headers(tokenCall?.init?.headers);
-    expect(headers.get("referer")).toBe(
-      "https://videoplays.cfd/player.html?video=5586",
+    expect(calls.some((u) => u.includes("videoplays.cfd"))).toBe(false);
+  });
+
+  it("lists the storage hosts for a video id", () => {
+    expect(hlsCandidates("3450")).toHaveLength(5);
+    expect(hlsCandidates("3450")).toContain(
+      "https://storage3.storagedomain.cfd/3450/master.m3u8",
     );
   });
 
@@ -345,11 +330,6 @@ describe("Dizipal", () => {
           },
         });
       }
-      if (url.startsWith("https://videoplays.cfd/api/videos/4175/token")) {
-        return json({
-          playlist_url: "https://storage4.storagedomain.cfd/4175/master.m3u8",
-        });
-      }
       return undefined;
     });
 
@@ -360,12 +340,13 @@ describe("Dizipal", () => {
 
     expect(source?.hls).toBe(true);
     expect(source?.external).toBeUndefined();
-    expect(source?.src).toBe(
+    expect(source?.src).toBe("https://storagedomain.cfd/4175/master.m3u8");
+    expect(source?.hlsCandidates).toContain(
       "https://storage4.storagedomain.cfd/4175/master.m3u8",
     );
   });
 
-  it("falls back to the Dizipal page when the token or playlist is rejected", async () => {
+  it("falls back to the Dizipal page when no usable video embed is present", async () => {
     const calls = mockFetch((url) => {
       if (url.includes("/api/v1/search?")) {
         return json({
@@ -378,14 +359,13 @@ describe("Dizipal", () => {
             slug: "beklenen-mehdi-s1b2",
             video_sources: [
               {
-                is_active: true,
+                is_active: false,
                 embed_url: "https://videoplays.cfd/player.html?video=5586",
               },
             ],
           },
         });
       }
-      if (url.includes("/token")) return json({ detail: "Playback domain is not allowed" }, false);
       return undefined;
     });
 
@@ -402,7 +382,7 @@ describe("Dizipal", () => {
       auto: false,
       external: true,
     });
-    expect(calls.some((u) => u.includes("/token"))).toBe(true);
+    expect(calls.some((u) => u.includes("videoplays.cfd"))).toBe(false);
 
     mockFetch((url) => {
       if (url.includes("/api/v1/search?")) {
@@ -416,14 +396,11 @@ describe("Dizipal", () => {
             video_sources: [
               {
                 is_active: true,
-                embed_url: "https://videoplays.cfd/player.html?video=5586",
+                embed_url: "https://videos.example/player.html?video=5586",
               },
             ],
           },
         });
-      }
-      if (url.includes("/token")) {
-        return json({ playlist_url: "https://evil.example/master.m3u8" });
       }
       return undefined;
     });

@@ -195,6 +195,8 @@ export interface PlayerSource {
   external?: boolean;
   /** `src` bir HLS manifest adresi; oynatıcı site içinde oynatır. */
   hls?: boolean;
+  /** HLS manifesti için sırayla denenecek adresler (ilk çalışan seçilir). */
+  hlsCandidates?: string[];
 }
 
 export function playerSources(opts: EmbedOptions): PlayerSource[] {
