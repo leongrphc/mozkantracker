@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
 
 const show = (id: number, title: string) => ({ id, type: "tv", title, poster: null, status: "watching", addedAt: 1, updatedAt: 1 });
 const KEY = "mozkantracker:v1";
@@ -31,14 +31,16 @@ const deleteAccount = async (page: Page) => {
   await expect(page.getByText(/sunucudaki listen silindi/)).toBeVisible();
 };
 
-/** Önceki yarım kalmış çalışmadan kalan test hesabını temizler. */
-test.beforeEach(async ({ request, baseURL }) => {
+/** Test hesaplarını siler; elle denerken önceki testin verisi karşına çıkmasın. */
+async function removeTestAccounts({ request, baseURL }: { request: APIRequestContext; baseURL?: string }) {
   const headers = { origin: baseURL! };
   for (const who of ["a", "b"]) {
     expect((await request.post("/api/account/dev-login", { headers, data: { who } })).ok()).toBe(true);
     expect((await request.post("/api/auth/delete-user", { headers, data: {} })).ok()).toBe(true);
   }
-});
+}
+test.beforeEach(({ request, baseURL }) => removeTestAccounts({ request, baseURL }));
+test.afterEach(({ request, baseURL }) => removeTestAccounts({ request, baseURL }));
 
 test("iki cihaz eşitlenir, silme taşınır, hesap silinince yerel liste kalır", async ({ browser }) => {
   const phone = await device(browser, { "tv:1": show(1, "Dark") });
