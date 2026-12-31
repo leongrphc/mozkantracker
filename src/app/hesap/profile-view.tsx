@@ -4,12 +4,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Avatar } from "@/components/avatar";
-import { MediaRow } from "@/components/media-row";
-import { LandscapeCard, PosterCard } from "@/components/poster-card";
+import { LandscapeCard } from "@/components/poster-card";
 import type { AccountState, AccountUser } from "@/lib/account-sync";
 import { useAvatarSync, useCover } from "@/lib/photo";
 import { isCover } from "@/lib/photo-format";
-import { collections, FAVORITES, useTracker, type ListItem, type TrackerState } from "@/lib/tracker";
+import { useTracker, type ListItem, type TrackerState } from "@/lib/tracker";
 import { formatHours, watchStats } from "@/lib/watch-stats";
 import { AvatarDialog } from "./avatar-dialog";
 import { CoverDialog } from "./cover-dialog";
@@ -33,6 +32,14 @@ function latestScenes({ list, progress = {} }: TrackerState) {
     .sort((a, b) => b.started - a.started || b.at - a.at)
     .map(({ item }) => item);
 }
+
+/** Geniş ekranda içerik ortada kalır; sağda boşluk oluşmaz. */
+const column = "px-gutter mx-auto w-full max-w-[calc(72rem+2*var(--gutter))]";
+const heading = "text-lg font-bold sm:text-xl lg:text-2xl";
+
+const SHELF_COLUMNS: Record<number, string> = {
+  1: "max-w-md grid-cols-1", 2: "grid-cols-2", 3: "grid-cols-2 sm:grid-cols-3",
+};
 
 const CameraIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true" className="size-4">
@@ -116,18 +123,18 @@ export function ProfileView({
   const backdrop = cover ?? scene?.backdrop;
   const watching = Object.values(tracker.list)
     .filter((item) => item.status === "watching")
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, 20);
-  const favorites = (collections(tracker).find((group) => group.id === FAVORITES)?.items ?? [])
-    .flatMap((key) => tracker.list[key] ?? [])
-    .slice(0, 20);
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+  // Tek yapım izleniyorsa zaten vitrinde duruyor; altında bir daha gösterme.
+  const shelf = watching.length === 1 && scene?.id === watching[0].id && scene.type === watching[0].type ? []
+    // Yarım satır kalmasın: ya tek sıra ya iki dolu sıra.
+    : watching.slice(0, watching.length < 8 ? 4 : 8);
   const syncText = account.busy ? "Eşitleniyor…"
     : errorText ?? (account.syncedAt ? `Son eşitleme: ${new Date(account.syncedAt).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" })}` : "Henüz eşitlenmedi.");
   const close = () => setLeaving(null);
 
   return (
     <>
-      <section className="relative isolate -mt-16 flex min-h-[54svh] items-end overflow-hidden classic:mt-0 sm:min-h-[62svh]">
+      <section className="relative isolate -mt-16 flex min-h-[48svh] items-end overflow-hidden classic:mt-0 sm:min-h-[56svh]">
         {backdrop ? (
           <Image src={backdrop.replace("/w780/", "/w1280/")} alt="" fill priority sizes="100vw"
             className="-z-20 object-cover object-[center_25%]" />
@@ -136,7 +143,7 @@ export function ProfileView({
         )}
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-black/80 via-black/30 to-transparent" />
         <div className="absolute inset-x-0 bottom-0 -z-10 h-3/4 bg-gradient-to-t from-bg via-bg/60 to-transparent" />
-        <div className="px-gutter w-full pb-8 pt-28">
+        <div className={`${column} pb-8 pt-28`}>
           <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:gap-7">
             <button type="button" disabled={!avatar.ready} onClick={() => setEditing("avatar")}
               aria-label={account.avatar ? "Profil resmini değiştir" : "Profil resmi ekle"}
@@ -173,20 +180,24 @@ export function ProfileView({
         </div>
       </section>
 
-      <div className="px-gutter py-8 sm:py-12"><Story state={tracker} /></div>
+      <div className={`${column} space-y-10 pb-4 pt-6 classic:pb-14 sm:space-y-12 sm:pt-10`}>
+        <Story state={tracker} />
 
-      <MediaRow title="Şu an izlediklerin" href="/listem">
-        {watching.map((item) => <LandscapeCard key={`${item.type}-${item.id}`} item={item} />)}
-      </MediaRow>
-      <Insights tracker={tracker} userName={user.name} />
-      <MediaRow title="Favorilerin" href="/listem" itemClassName="w-[30vw] sm:w-[22vw] md:w-[16vw] xl:w-[13.5vw]">
-        {favorites.map((item) => <PosterCard key={`${item.type}-${item.id}`} item={item} />)}
-      </MediaRow>
+        {shelf.length > 0 && (
+          <section>
+            <h2 className={heading}>Şu an izlediklerin</h2>
+            <ul className={`mt-4 grid gap-3 sm:gap-4 ${SHELF_COLUMNS[shelf.length] ?? "grid-cols-2 sm:grid-cols-4"}`}>
+              {shelf.map((item) => <li key={`${item.type}-${item.id}`} className="min-w-0"><LandscapeCard item={item} /></li>)}
+            </ul>
+          </section>
+        )}
 
-      <section className="px-gutter mt-10 classic:pb-14">
-        <h2 className="text-lg font-bold sm:text-xl lg:text-2xl">Hesap ayarları</h2>
+        <Insights tracker={tracker} userName={user.name} />
+
+        <section>
+          <h2 className={heading}>Hesap ayarları</h2>
         {status && <p role="status" className="mt-4 border-l-4 border-amber-400 bg-surface px-4 py-3 text-sm">{status}</p>}
-        <ul className="mt-4 max-w-4xl border-b border-line">
+        <ul className="mt-4 border-b border-line">
           <SettingRow title="Eşitleme"
             action={<button type="button" disabled={working || account.busy} className={primary} onClick={actions.sync}>Şimdi eşitle</button>}>
             <p role="status" className={errorText && !account.busy ? "text-amber-400" : ""}>{syncText}</p>
@@ -213,7 +224,8 @@ export function ProfileView({
             Hesabın ve sunucudaki listen kalıcı olarak silinir.
           </SettingRow>
         </ul>
-      </section>
+        </section>
+      </div>
 
       {editing === "name" && <NameDialog user={user} onClose={() => setEditing(null)} />}
       {editing === "avatar" && (

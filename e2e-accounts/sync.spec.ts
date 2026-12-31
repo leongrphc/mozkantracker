@@ -241,7 +241,7 @@ test("takvim, zevk ve yıl özeti listeden çıkar; türler listeyi değiştirme
   const yesterday = new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10);
   const event = (id: string, episodeKey: string, watchedDate: string) => ({ id, itemKey: "tv:1", episodeKey, watchedDate, updatedAt: 1 });
   const state = {
-    version: 3, list: { "tv:1": { ...show(1, "Dark"), userRating: 9 } }, watched: { "tv:1": ["s1e1", "s1e2", "s1e3"] },
+    version: 3, list: { "tv:1": { ...show(1, "Dark"), userRating: 9 }, "tv:2": show(2, "Lost"), "tv:3": show(3, "Fargo") }, watched: { "tv:1": ["s1e1", "s1e2", "s1e3"] },
     watchEvents: [event("a", "s1e1", yesterday), event("b", "s1e2", today)], progress: {}, customLists: [],
   };
   await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, JSON.stringify(state)]);
