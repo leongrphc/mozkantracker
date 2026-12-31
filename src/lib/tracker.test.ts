@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { todayInTurkey } from "../../shared/episodes";
 import {
   epKey, itemKey, mergeBackup, migrate, normalize, parseBackup, parseEpKey,
 } from "./tracker";
@@ -162,6 +163,39 @@ describe("list backups", () => {
     JSON.stringify({ ...base, watched: { "tv:1": ["bad"] } }),
   ])("rejects invalid payload %s", (raw) => {
     expect(() => parseBackup(raw)).toThrow();
+  });
+
+  it("dates a movie when it is finished, without touching known dates, old records or shows", async () => {
+    vi.resetModules();
+    const film = { id: 1, type: "movie", title: "Film", poster: null } as const;
+    const old = { ...film, addedAt: 1, updatedAt: 1 };
+    const data = {
+      version: 3, watched: {}, progress: {}, customLists: [],
+      list: {
+        "movie:2": { ...old, id: 2, status: "done" },
+        "movie:3": { ...old, id: 3, status: "plan", watchedDate: "2024-02-29" },
+        "movie:4": { ...old, id: 4, status: "watching" },
+      },
+      watchEvents: [{ id: "a", itemKey: "movie:4", watchedDate: "2024-01-01", updatedAt: 1 }],
+    };
+    const storage = new Map([["mozkantracker:v1", JSON.stringify(data)]]);
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    });
+    const { exportData, setStatus } = await import("./tracker");
+    const date = (key: string) => JSON.parse(exportData()).list[key].watchedDate;
+
+    setStatus(film, "done");
+    expect(date("movie:1")).toBe(todayInTurkey());
+    setStatus(film, "plan");
+    expect(date("movie:1")).toBeUndefined();
+    for (const id of [2, 3, 4]) setStatus({ ...film, id }, "done");
+    expect(["movie:2", "movie:3", "movie:4"].map(date)).toEqual([undefined, "2024-02-29", undefined]);
+    setStatus({ ...film, id: 3 }, "plan");
+    expect(date("movie:3")).toBe("2024-02-29");
+    setStatus({ ...film, type: "tv" }, "done");
+    expect(date("tv:1")).toBeUndefined();
   });
 
   it("merges old episode keys without overwriting newer statuses", () => {

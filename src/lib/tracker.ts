@@ -196,6 +196,22 @@ export function parseEpKey(k: string) {
 
 /* ---------- actions ---------- */
 
+/**
+ * Film "Bitirdim" olunca bugünün tarihi yazılır; elle girilmiş tarih ya da
+ * izleme kaydı varsa dokunulmaz. Dizide bir şey yazılmaz: bölümlerin kendi
+ * tarihi var. Aynı gün vazgeçilirse bugünün tarihi geri alınır.
+ */
+function movieDate(state: TrackerState, key: string, status: Status) {
+  const prev = state.list[key];
+  const today = todayInTurkey();
+  if (status !== "done") {
+    return prev?.status === "done" && prev.watchedDate === today ? undefined : prev?.watchedDate;
+  }
+  if (prev?.status === "done" || prev?.watchedDate) return prev.watchedDate;
+  const logged = state.watchEvents?.some((event) => event.itemKey === key);
+  return logged ? undefined : today;
+}
+
 export function setStatus(card: Card, status: Status) {
   const s = read();
   const k = itemKey(card.type, card.id);
@@ -209,6 +225,7 @@ export function setStatus(card: Card, status: Status) {
         ...prev,
         ...card,
         status,
+        ...(card.type === "movie" && { watchedDate: movieDate(s, k, status) }),
         addedAt: prev?.addedAt ?? now,
         updatedAt: now,
       },
@@ -232,7 +249,9 @@ export function requestRemoval(card: Card) {
   const key = itemKey(card.type, card.id);
   const item = state.list[key];
   if (!item) return;
-  const reviewed = item.note || item.userRating != null || item.watchedDate;
+  // "Bitirdim" ile bugün kendiliğinden yazılan tarih için ayrıca sorulmaz.
+  const dated = item.watchedDate && !(item.type === "movie" && item.watchedDate === todayInTurkey());
+  const reviewed = item.note || item.userRating != null || dated;
   const grouped = state.customLists?.some((group) => group.items.includes(key));
   const recorded = state.watchEvents?.some((event) => event.itemKey === key);
   if (reviewed || grouped || recorded) {
