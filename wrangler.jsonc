@@ -50,7 +50,7 @@
   // Hesaplar ve eşitlenen listeler. Şema: migrations/
   // (npx wrangler d1 migrations apply DB --remote).
   "d1_databases": [
-    { "binding": "DB", "database_name": "watch-mozkan", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "watch-mozkan", "database_id": "b04c49a9-c0af-45ca-8bdc-4d96683bbe0c", "migrations_dir": "migrations" }
   ],
   "version_metadata": {
     "binding": "CF_VERSION_METADATA"

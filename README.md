@@ -73,7 +73,6 @@ npm run deploy:vinext
 **Hesaplar ve eşitleme (isteğe bağlı).** Google ile giriş ve liste eşitlemesi Cloudflare D1 kullanır. İlk kurulumda bir kez:
 
 ```bash
-npx wrangler d1 create watch-mozkan                 # çıkan database_id'yi wrangler.jsonc'daki DB kaydına ekle
 npx wrangler d1 migrations apply DB --remote        # her yeni migrations/ dosyasında tekrarla
 npx wrangler secret put BETTER_AUTH_SECRET          # en az 32 karakter, rastgele
 npx wrangler secret put GOOGLE_CLIENT_ID
