@@ -1,3 +1,5 @@
+import { cloudflareEnv, detectRuntime, type Runtime } from "./cloudflare-env";
+
 interface Bucket {
   count: number;
   resetAt: number;
@@ -14,7 +16,7 @@ export interface RateLimitResult {
   retryAfter: number;
 }
 
-export type RateLimitName = "tmdb-proxy" | "progress" | "subtitle" | "suggest" | "player-event";
+export type RateLimitName = "tmdb-proxy" | "progress" | "subtitle" | "suggest" | "player-event" | "sync" | "auth";
 
 /**
  * Her uç için wrangler.jsonc'daki `ratelimits` bağlaması. Sınırlar oradaki
@@ -26,16 +28,9 @@ const CLOUDFLARE_BINDINGS: Record<RateLimitName, string> = {
   subtitle: "RATE_LIMIT_SUBTITLE",
   suggest: "RATE_LIMIT_SUGGEST",
   "player-event": "RATE_LIMIT_PLAYER_EVENT",
+  sync: "RATE_LIMIT_SYNC",
+  auth: "RATE_LIMIT_AUTH",
 };
-
-export type Runtime = "cloudflare" | "other";
-
-/** Cloudflare Workers kendini bu kullanıcı ajanıyla tanıtır. */
-export function detectRuntime(): Runtime {
-  return typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers"
-    ? "cloudflare"
-    : "other";
-}
 
 /**
  * İstemcinin IP adresi. Yalnızca barındırıcının kendisinin yazdığı başlıklara
@@ -84,15 +79,6 @@ export function memoryRateLimit(
 
 interface RateLimitBinding {
   limit(options: { key: string }): Promise<{ success: boolean }>;
-}
-
-let workersEnv: Promise<Record<string, unknown> | null> | null = null;
-
-function cloudflareEnv(): Promise<Record<string, unknown> | null> {
-  workersEnv ??= import(/* webpackIgnore: true */ /* turbopackIgnore: true */ "cloudflare:workers")
-    .then((mod) => (mod.env as Record<string, unknown>) ?? null)
-    .catch(() => null);
-  return workersEnv;
 }
 
 async function cloudflareLimiter(name: RateLimitName): Promise<RateLimitBinding | null> {

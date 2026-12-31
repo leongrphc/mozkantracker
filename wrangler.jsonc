@@ -23,7 +23,9 @@
     }
   },
   "vars": {
-    "NEXT_PUBLIC_SITE_URL": "https://watch.mozkan.com.tr"
+    "NEXT_PUBLIC_SITE_URL": "https://watch.mozkan.com.tr",
+    // "1" dışında her değer hesapları ve eşitlemeyi kapatır; site yerel listeyle çalışmayı sürdürür.
+    "ACCOUNTS_ENABLED": "1"
   },
   // PR'lardaki önizleme sürümleri (.github/workflows/deploy.yml) kendi
   // <sürüm>-watch-mozkan.<hesap>.workers.dev adresinden açılsın.
@@ -41,7 +43,14 @@
     { "name": "RATE_LIMIT_PROGRESS", "namespace_id": "41002", "simple": { "limit": 20, "period": 60 } },
     { "name": "RATE_LIMIT_SUBTITLE", "namespace_id": "41003", "simple": { "limit": 60, "period": 60 } },
     { "name": "RATE_LIMIT_SUGGEST", "namespace_id": "41004", "simple": { "limit": 30, "period": 60 } },
-    { "name": "RATE_LIMIT_PLAYER_EVENT", "namespace_id": "41005", "simple": { "limit": 120, "period": 60 } }
+    { "name": "RATE_LIMIT_PLAYER_EVENT", "namespace_id": "41005", "simple": { "limit": 120, "period": 60 } },
+    { "name": "RATE_LIMIT_SYNC", "namespace_id": "41006", "simple": { "limit": 60, "period": 60 } },
+    { "name": "RATE_LIMIT_AUTH", "namespace_id": "41007", "simple": { "limit": 60, "period": 60 } }
+  ],
+  // Hesaplar ve eşitlenen listeler. Şema: migrations/
+  // (npx wrangler d1 migrations apply DB --remote).
+  "d1_databases": [
+    { "binding": "DB", "database_name": "watch-mozkan", "migrations_dir": "migrations" }
   ],
   "version_metadata": {
     "binding": "CF_VERSION_METADATA"

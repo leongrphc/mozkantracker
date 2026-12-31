@@ -30,6 +30,7 @@ const noindexPaths = [
   "/izle/:path*",
   "/takvim",
   "/listem",
+  "/hesap",
   "/api/:path*",
 ];
 

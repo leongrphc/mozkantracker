@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SearchBox } from "@/components/classic/search-box";
+import { AccountButton } from "@/components/account";
 import { DesignToggleButton } from "@/components/design-switch";
 
 /* Klasik tasarım: orijinal yapışkan üst menü */
@@ -35,6 +36,7 @@ export function ClassicHeader() {
           ))}
         </nav>
         <DesignToggleButton className="ml-auto text-muted hover:bg-surface hover:text-fg sm:ml-0" />
+        <AccountButton className="text-muted hover:bg-surface hover:text-fg" />
       </div>
       <div className="px-4 pb-3 sm:hidden">
         <SearchBox compact />

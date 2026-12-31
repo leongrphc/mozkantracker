@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata, Viewport } from "next";
 import { Geist, Instrument_Serif } from "next/font/google";
 import type { ReactNode } from "react";
+import { AccountSync } from "@/components/account";
 import { ClassicHeader } from "@/components/classic/header";
 import { Design } from "@/components/design";
 import { DesignSwitch } from "@/components/design-switch";
@@ -53,6 +54,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <main className="flex-1">{children}</main>
         <MobileNav />
         <StorageNotice />
+        <AccountSync />
         <ServiceWorker />
         <footer className="mt-16 classic:mt-0 classic:border-t classic:border-line">
           <div className="px-gutter mx-auto flex max-w-5xl flex-col gap-4 py-10 text-xs leading-relaxed text-[#808080] classic:py-6 classic:text-muted sm:flex-row sm:items-center sm:justify-between">
@@ -80,6 +82,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             barındırmaz; içerikler üçüncü taraf kaynaklardan gösterilir.{" "}
             <Link href="/yasal" className="underline hover:text-fg">
               Yasal uyarı ve telif hakkı bildirimi
+            </Link>{" "}
+            ·{" "}
+            <Link href="/gizlilik" className="underline hover:text-fg">
+              Gizlilik
             </Link>
             </p>
             <div className="flex shrink-0 items-center gap-2">
