@@ -16,7 +16,7 @@ export interface RateLimitResult {
   retryAfter: number;
 }
 
-export type RateLimitName = "tmdb-proxy" | "progress" | "subtitle" | "suggest" | "player-event" | "sync" | "auth";
+export type RateLimitName = "tmdb-proxy" | "progress" | "subtitle" | "suggest" | "player-event" | "sync" | "photo" | "auth";
 
 /**
  * Her uç için wrangler.jsonc'daki `ratelimits` bağlaması. Sınırlar oradaki
@@ -29,6 +29,7 @@ const CLOUDFLARE_BINDINGS: Record<RateLimitName, string> = {
   suggest: "RATE_LIMIT_SUGGEST",
   "player-event": "RATE_LIMIT_PLAYER_EVENT",
   sync: "RATE_LIMIT_SYNC",
+  photo: "RATE_LIMIT_PHOTO",
   auth: "RATE_LIMIT_AUTH",
 };
 

@@ -16,6 +16,8 @@ interface AccountHint {
   /** Sunucudan son çekme zamanı. */
   pulledAt: number;
   syncedAt?: number;
+  /** Profil resmi (data URL); çıkışta kayıtla birlikte silinir. */
+  avatar?: string;
 }
 
 /** Giriş yapılmış tarayıcıda durur; yoksa hiçbir hesap isteği atılmaz. */
@@ -30,6 +32,7 @@ const PULL_EVERY = 5 * 60_000;
 export interface AccountState {
   user: AccountUser | null;
   syncedAt?: number;
+  avatar?: string;
   busy: boolean;
   error: SyncErrorCode | null;
 }
@@ -65,7 +68,7 @@ function update(next: Partial<AccountState>) {
 
 function load() {
   const saved = hint();
-  state = { ...state, user: saved?.user ?? null, syncedAt: saved?.syncedAt };
+  state = { ...state, user: saved?.user ?? null, syncedAt: saved?.syncedAt, avatar: saved?.avatar };
   loaded = true;
 }
 
@@ -125,9 +128,17 @@ export async function syncNow(pull: boolean): Promise<boolean> {
   } catch (e) {
     const code = e instanceof SyncError ? e.code : "network";
     if (code === "signed_out") writeJson(HINT_KEY, null);
-    update({ busy: false, error: code, ...(code === "signed_out" && { user: null }) });
+    update({ busy: false, error: code, ...(code === "signed_out" && { user: null, avatar: undefined }) });
     return false;
   }
+}
+
+export function setAvatar(userId: string, image: string | null) {
+  const saved = hint();
+  if (saved?.user.id !== userId) return;
+  const avatar = image ?? undefined;
+  writeJson(HINT_KEY, { ...saved, avatar });
+  update({ avatar });
 }
 
 /** Yerel liste başka bir hesaba mı ait? Öyleyse kullanıcıya sorulmadan karıştırılmaz. */
@@ -145,7 +156,7 @@ export async function connect(user: AccountUser, mode: "merge" | "discard-local"
     if (mode === "discard-local") clearTracker();
     writeJson(HINT_KEY, { user, pulledAt: 0 } satisfies AccountHint);
     writeJson(OWNER_KEY, user.id);
-    update({ user, syncedAt: undefined, error: null });
+    update({ user, syncedAt: undefined, avatar: undefined, error: null });
   }
   return syncNow(true);
 }
@@ -165,7 +176,7 @@ export async function disconnect(clear: boolean) {
     clearTracker();
     writeJson(OWNER_KEY, null);
   });
-  update({ user: null, syncedAt: undefined, error: null });
+  update({ user: null, syncedAt: undefined, avatar: undefined, error: null });
   return Boolean(user);
 }
 

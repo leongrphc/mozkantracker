@@ -6,10 +6,10 @@ export const fail = (status: number, error: string, headers: HeadersInit = {}) =
   Response.json({ error }, { status, headers: { "Cache-Control": "no-store", ...headers } });
 
 /** Hesap verisi isteyen uçların ortak denetimi; yazan isteklerde köken de aranır. */
-export async function authorize(req: Request) {
+export async function authorize(req: Request, bucket: "sync" | "photo" = "sync") {
   const config = await accountsFor(req);
   if (!config) return fail(503, "accounts_disabled");
-  const limit = await rateLimit(req, "sync", 60, 60_000);
+  const limit = await rateLimit(req, bucket, 60, 60_000);
   if (!limit.ok) return fail(429, "rate_limited", { "Retry-After": String(limit.retryAfter) });
   const user = await currentUser(config, req);
   if (!user) return fail(401, "signed_out");

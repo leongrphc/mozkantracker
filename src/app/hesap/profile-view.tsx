@@ -3,13 +3,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import { Avatar } from "@/components/avatar";
 import { MediaRow } from "@/components/media-row";
 import { LandscapeCard, PosterCard } from "@/components/poster-card";
 import type { AccountState, AccountUser } from "@/lib/account-sync";
-import { useCover } from "@/lib/cover";
-import { isCover } from "@/lib/cover-format";
+import { useAvatarSync, useCover } from "@/lib/photo";
+import { isCover } from "@/lib/photo-format";
 import { collections, FAVORITES, useTracker, type ListItem, type TrackerState } from "@/lib/tracker";
 import { formatHours, watchStats } from "@/lib/watch-stats";
+import { AvatarDialog } from "./avatar-dialog";
 import { CoverDialog } from "./cover-dialog";
 import { Dialog } from "./dialog";
 import { danger, primary, secondary } from "./ui";
@@ -29,6 +31,13 @@ function latestScenes({ list, progress = {} }: TrackerState) {
     .sort((a, b) => b.started - a.started || b.at - a.at)
     .map(({ item }) => item);
 }
+
+const CameraIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true" className="size-4">
+    <path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z" />
+    <circle cx="12" cy="13" r="4" />
+  </svg>
+);
 
 const Num = ({ children }: { children: ReactNode }) => (
   <strong className="whitespace-nowrap font-black tabular-nums text-fg">{children}</strong>
@@ -97,7 +106,8 @@ export function ProfileView({
 }) {
   const tracker = useTracker();
   const { cover, save } = useCover(user.id);
-  const [editingCover, setEditingCover] = useState(false);
+  const avatar = useAvatarSync(user.id);
+  const [editing, setEditing] = useState<"avatar" | "cover" | null>(null);
   const scenes = latestScenes(tracker);
   // Kapak seçilmediyse son izlenen yapımın sahnesi gösterilir.
   const scene = cover === null ? scenes[0] : undefined;
@@ -126,10 +136,15 @@ export function ProfileView({
         <div className="absolute inset-x-0 bottom-0 -z-10 h-3/4 bg-gradient-to-t from-bg via-bg/60 to-transparent" />
         <div className="px-gutter w-full pb-8 pt-28">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:gap-7">
-            <span aria-hidden="true"
-              className="flex size-20 shrink-0 items-center justify-center rounded-md bg-accent text-5xl font-black text-accent-ink shadow-2xl sm:size-32 sm:text-7xl">
-              {(user.name || user.email).trim().charAt(0).toLocaleUpperCase("tr")}
-            </span>
+            <button type="button" disabled={!avatar.ready} onClick={() => setEditing("avatar")}
+              aria-label={account.avatar ? "Profil resmini değiştir" : "Profil resmi ekle"}
+              className="group relative size-20 shrink-0 rounded-md shadow-2xl sm:size-32">
+              <Avatar user={user} image={account.avatar} className="size-full rounded-md text-5xl font-black sm:text-7xl" />
+              <span aria-hidden="true"
+                className="absolute -bottom-2 -right-2 flex size-8 items-center justify-center rounded-full bg-fg text-black shadow-lg transition group-hover:scale-110 sm:size-10">
+                <CameraIcon />
+              </span>
+            </button>
             <div className="min-w-0 flex-1">
               <h1 className="font-display break-words text-4xl leading-none tracking-tight drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)] sm:text-6xl">
                 {user.name || "Hesabım"}
@@ -142,12 +157,9 @@ export function ProfileView({
                   Son sahnen: <span className="font-bold text-fg">{scene.title}</span>
                 </Link>
               )}
-              <button type="button" disabled={cover === undefined} onClick={() => setEditingCover(true)}
+              <button type="button" disabled={cover === undefined} onClick={() => setEditing("cover")}
                 className="inline-flex min-h-11 items-center gap-2 rounded bg-black/60 px-4 text-sm font-bold ring-1 ring-white/25 backdrop-blur transition hover:bg-black/80 disabled:opacity-60">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true" className="size-4">
-                  <path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z" />
-                  <circle cx="12" cy="13" r="4" />
-                </svg>
+                <CameraIcon />
                 {cover ? "Kapağı değiştir" : "Kapak fotoğrafı ekle"}
               </button>
             </div>
@@ -196,9 +208,12 @@ export function ProfileView({
         </ul>
       </section>
 
-      {editingCover && (
+      {editing === "avatar" && (
+        <AvatarDialog user={user} image={account.avatar} save={avatar.save} onClose={() => setEditing(null)} />
+      )}
+      {editing === "cover" && (
         <CoverDialog cover={cover ?? null} scenes={scenes.filter((item) => isCover(item.backdrop!)).slice(0, 12)}
-          save={save} onClose={() => setEditingCover(false)} />
+          save={save} onClose={() => setEditing(null)} />
       )}
       {leaving === "sign-out" && (
         <Dialog title="Bu cihazdaki liste kalsın mı?" onClose={close}>

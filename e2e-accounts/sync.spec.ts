@@ -109,7 +109,6 @@ test("uç korumaları: oturumsuz, yanlış hesap, yabancı köken, büyük gövd
   expect((await request.get("/api/sync", { headers })).status()).toBe(404);
   expect((await request.put("/api/sync", { headers: { ...headers, "x-sync-user": "baska" }, data: "{}" })).status()).toBe(403);
   expect((await request.put("/api/sync", { headers: { ...headers, origin: "https://evil.example" }, data: "{}" })).status()).toBe(403);
-  expect((await request.put("/api/sync", { headers, data: `{"a":"${"x".repeat(1_000_001)}"}` })).status()).toBe(413);
   expect((await request.put("/api/sync", { headers, data: '{"ş":1}' })).status()).toBe(200);
   expect((await request.put("/api/sync", { headers, data: "{}" })).status()).toBe(409);
   const saved = await request.get("/api/sync", { headers });
@@ -165,10 +164,61 @@ test("kapak ucu yalnızca küçültülmüş resmi ve bilinen görsel adreslerini
   const put = async (data: string, extra = {}) => (await request.put("/api/cover", { headers: { ...headers, ...extra }, data })).status();
   expect(await put("data:image/svg+xml;base64,PHN2Zz4=")).toBe(400);
   expect(await put("https://evil.example/a.jpg")).toBe(400);
-  // Gövde okunmadan reddedilir; yerel geliştirme sunucusu bunu ara sıra 500 olarak iletiyor.
-  await expect.poll(() => put(`data:image/webp;base64,${"A".repeat(430_000)}`)).toBe(413);
-  expect((await request.get("/api/cover", { headers })).status()).toBe(204);
   expect(await put("data:image/webp;base64,AAAA", { "x-sync-user": "baska" })).toBe(403);
   expect(await put("data:image/webp;base64,AAAA", { origin: "https://evil.example" })).toBe(403);
   expect(await put("data:image/webp;base64,AAAA")).toBe(204);
+  const avatar = async (data: string) => (await request.put("/api/avatar", { headers, data })).status();
+  expect(await avatar("https://image.tmdb.org/t/p/w780/a.jpg")).toBe(400);
+  expect(await avatar("data:image/svg+xml;base64,PHN2Zz4=")).toBe(400);
+  expect(await avatar("data:image/webp;base64,AAAA")).toBe(204);
+});
+
+test("profil resmi yüklenir, menüde ve öbür cihazda görünür, kaldırınca gider", async ({ browser }) => {
+  const phone = await device(browser, null);
+  await login(phone, "A");
+  await synced(phone);
+  const png = await phone.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 900;
+    canvas.height = 1600;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#2a9d8f";
+    ctx.fillRect(0, 0, 900, 1600);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  const menu = (page: Page) => page.getByRole("link", { name: /^Hesabım/ }).locator("img");
+
+  await phone.getByRole("button", { name: "Profil resmi ekle" }).click();
+  await phone.locator('input[type="file"]').setInputFiles({ name: "a.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  await expect(phone.getByRole("dialog")).toHaveCount(0);
+  await expect(menu(phone)).toHaveAttribute("src", /^data:image\/webp/);
+  expect(await menu(phone).evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([256, 256]);
+  await phone.goto("/listem");
+  await expect(menu(phone)).toBeVisible();
+
+  const pc = await device(browser, null);
+  await login(pc, "A");
+  await expect(menu(pc)).toBeVisible();
+  await pc.getByRole("button", { name: "Profil resmini değiştir" }).click();
+  await pc.getByRole("button", { name: "Resmi kaldır" }).click();
+  await expect(menu(pc)).toHaveCount(0);
+
+  await phone.goto("/hesap");
+  await expect(phone.getByRole("button", { name: "Profil resmi ekle" })).toBeEnabled();
+  await expect(menu(phone)).toHaveCount(0);
+});
+
+// Sonda durmalı: gövde okunmadan reddedilince yerel geliştirme sunucusu bunu ara sıra
+// 500 olarak iletiyor ve hata katmanını sonraki sayfada gösteriyor.
+test("çok büyük gövde kaydedilmez", async ({ request, baseURL }) => {
+  const origin = baseURL!;
+  await request.post("/api/account/dev-login", { headers: { origin }, data: { who: "a" } });
+  const { user } = await (await request.get("/api/account")).json();
+  const headers = { origin, "x-sync-user": user.id, "x-sync-rev": "0", "content-type": "text/plain" };
+  for (const [path, size] of [["cover", 430_000], ["avatar", 61_000], ["sync", 1_000_100]] as const) {
+    const data = path === "sync" ? `{"a":"${"x".repeat(size)}"}` : `data:image/webp;base64,${"A".repeat(size)}`;
+    await expect.poll(async () => (await request.put(`/api/${path}`, { headers, data })).status()).toBe(413);
+    // Kayıt yok: eşitleme 404, fotoğraf uçları 204 döner.
+    expect((await request.get(`/api/${path}`, { headers })).status()).toBe(path === "sync" ? 404 : 204);
+  }
 });

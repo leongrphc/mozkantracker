@@ -45,7 +45,8 @@
     { "name": "RATE_LIMIT_SUGGEST", "namespace_id": "41004", "simple": { "limit": 30, "period": 60 } },
     { "name": "RATE_LIMIT_PLAYER_EVENT", "namespace_id": "41005", "simple": { "limit": 120, "period": 60 } },
     { "name": "RATE_LIMIT_SYNC", "namespace_id": "41006", "simple": { "limit": 60, "period": 60 } },
-    { "name": "RATE_LIMIT_AUTH", "namespace_id": "41007", "simple": { "limit": 60, "period": 60 } }
+    { "name": "RATE_LIMIT_AUTH", "namespace_id": "41007", "simple": { "limit": 60, "period": 60 } },
+    { "name": "RATE_LIMIT_PHOTO", "namespace_id": "41008", "simple": { "limit": 60, "period": 60 } }
   ],
   // Hesaplar ve eşitlenen listeler. Şema: migrations/
   // (npx wrangler d1 migrations apply DB --remote).
