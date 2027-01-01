@@ -62,6 +62,13 @@ test("uygulama kodla girer, listeyi eşitler, çıkınca anahtarı ölür", asyn
   await page.getByRole("button", { name: "Şimdi eşitle" }).click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem("mozkantracker:v1"))).toContain("Uygulamadan");
 
+  // Uygulamadaki profil sayfası resmi ve kapağı aynı oturumla okur.
+  const photo = "data:image/webp;base64,AAAA";
+  const saved = await page.request.put("/api/avatar", { headers: { origin: baseURL!, "x-sync-user": user.id, "content-type": "text/plain" }, data: photo });
+  expect(saved.status()).toBe(204);
+  expect(await (await app.get("/api/avatar", { headers })).text()).toBe(photo);
+  expect((await app.get("/api/cover", { headers })).status()).toBe(204);
+
   expect((await app.post("/api/auth/sign-out", { headers: { authorization }, data: {} })).status()).toBe(200);
   expect((await app.get("/api/sync", { headers })).status()).toBe(401);
   // Uygulamanın çıkışı sitedeki oturuma dokunmaz.

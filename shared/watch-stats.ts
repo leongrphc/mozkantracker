@@ -1,8 +1,14 @@
-import { extraWatchMinutes } from "../../shared/activity";
-import type { TrackerState } from "./tracker";
+import { extraWatchMinutes } from "./activity";
+import type { WatchEvent } from "./watch-events";
+
+interface Watchable {
+  list: Record<string, { type: string; status: string; runtime?: number }>;
+  watched: Record<string, string[]>;
+  watchEvents?: WatchEvent[];
+}
 
 /** Listem ve profil sayfasındaki özet sayılar. */
-export function watchStats({ list, watched, watchEvents }: TrackerState) {
+export function watchStats({ list, watched, watchEvents }: Watchable) {
   const items = Object.values(list);
   let episodes = 0;
   let minutes = extraWatchMinutes(list, watched, watchEvents);

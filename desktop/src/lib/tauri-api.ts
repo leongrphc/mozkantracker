@@ -338,6 +338,8 @@ export const desktopApi = {
 
   saveBackup: (name: string, contents: string) =>
     invoke<string>("save_backup", { name, contents }),
+  savePicture: (name: string, base64: string) =>
+    invoke<string>("save_picture", { name, base64 }),
 
   latestRelease: () => invoke<LatestRelease>("latest_release"),
 

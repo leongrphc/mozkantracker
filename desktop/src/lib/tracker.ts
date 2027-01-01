@@ -36,7 +36,7 @@ export interface TrackedItem extends Review {
   updatedAt: number;
 }
 
-type WebShow = Omit<TrackedItem, "type"> & { type: "tvm" };
+export type WebShow = Omit<TrackedItem, "type"> & { type: "tvm" };
 
 export interface TrackerState {
   watchEvents?: WatchEvent[];

@@ -4,12 +4,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { viewingHistory } from "../../../shared/activity";
-import { topGenres, topRated, watchCalendar, yearSummaries } from "../../../shared/profile-insights";
+import { favourites, topGenres, watchCalendar, yearSummaries } from "../../../shared/profile-insights";
+import { formatHours, watchStats } from "../../../shared/watch-stats";
+import { amounts } from "../../../shared/year-card";
 import { collections, FAVORITES, type ListItem, type TrackerState } from "@/lib/tracker";
 import { useGenres } from "@/lib/use-genres";
-import { formatHours, watchStats } from "@/lib/watch-stats";
 import { secondary } from "./ui";
-import { amounts } from "./year-card";
 import { YearDialog } from "./year-dialog";
 
 const MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
@@ -87,16 +87,6 @@ function Calendar({ dates, partial }: { dates: string[]; partial: boolean }) {
   );
 }
 
-/** Favoriler ve yüksek puanlar tek listede; aynı yapım iki kez çıkmaz. */
-function favourites(state: TrackerState, list: Record<string, ListItem>) {
-  const picked = new Set(collections(state).find((group) => group.id === FAVORITES)?.items);
-  const items = Object.entries(list)
-    .filter(([key, item]) => picked.has(key) || (item.userRating ?? 0) >= 6)
-    .map(([, item]) => item);
-  const rated = topRated(items, items.length);
-  return [...rated, ...items.filter((item) => !rated.includes(item))].slice(0, 5);
-}
-
 function Favourites({ items, className }: { items: ListItem[]; className: string }) {
   return (
     <Panel title="En sevdiklerin" className={className}
@@ -148,7 +138,7 @@ export function Insights({ tracker, userName }: { tracker: TrackerState; userNam
   const genres = known.length >= MIN_TITLES_FOR_GENRES ? topGenres(known) : [];
   const totals = watchStats(tracker);
   const dated = years.reduce((sum, entry) => sum + entry.episodes + entry.movies, 0);
-  const best = favourites(tracker, list);
+  const best = favourites(list, collections(tracker).find((group) => group.id === FAVORITES)?.items);
   const side = Boolean(year) || genres.length > 0;
   // Kısa liste iki kutunun yanında yarı boş kalırdı; o zaman kutular alta, yan yana iner.
   const stacked = Boolean(year) && genres.length > 0 && best.length < 4;

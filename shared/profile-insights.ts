@@ -1,5 +1,5 @@
 import { viewingHistory } from "./activity";
-import type { Review } from "./backup";
+import type { ProgressMap, Review } from "./backup";
 import { todayInTurkey } from "./episodes";
 import type { WatchEvent } from "./watch-events";
 
@@ -58,6 +58,34 @@ export function topRated<T extends InsightItem>(items: T[], limit = 5) {
     .filter((item) => item.userRating != null && item.userRating >= 1 && item.userRating <= 10)
     .sort((a, b) => b.userRating! - a.userRating! || (b.watchedDate ?? "").localeCompare(a.watchedDate ?? ""))
     .slice(0, limit);
+}
+
+/** Favoriler ve yüksek puanlar tek listede; aynı yapım iki kez çıkmaz. */
+export function favourites<T extends InsightItem>(list: Record<string, T>, favouriteKeys: string[] = [], limit = 5) {
+  const picked = new Set(favouriteKeys);
+  const items = Object.entries(list)
+    .filter(([key, item]) => picked.has(key) || (item.userRating ?? 0) >= 6)
+    .map(([, item]) => item);
+  const rated = topRated(items, items.length);
+  return [...rated, ...items.filter((item) => !rated.includes(item))].slice(0, limit);
+}
+
+/** Geniş görseli olan yapımlar, en son dokunulan önce; izlemeye başlananlar üstte. */
+export function latestScenes<T extends InsightItem & { backdrop?: string | null; updatedAt: number }>(
+  list: Record<string, T>, progress: ProgressMap = {},
+) {
+  const touched = (item: T) => {
+    const key = `${item.type}:${item.id}`;
+    return Object.entries(progress).reduce(
+      (at, [k, p]) => (k === key || k.startsWith(`${key}:`) ? Math.max(at, p.updatedAt) : at),
+      item.updatedAt,
+    );
+  };
+  return Object.values(list)
+    .filter((item) => item.backdrop)
+    .map((item) => ({ item, started: Number(item.status !== "plan"), at: touched(item) }))
+    .sort((a, b) => b.started - a.started || b.at - a.at)
+    .map(({ item }) => item);
 }
 
 /** İzlemeye başlanan yapımların türleri, yapım sayısına göre. */

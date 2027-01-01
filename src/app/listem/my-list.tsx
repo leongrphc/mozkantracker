@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { formatHours, watchStats } from "@/lib/watch-stats";
+import { formatHours, watchStats } from "../../../shared/watch-stats";
 import { LIST_SORT_LABEL, sortListItems, type ListSort } from "../../../shared/list-sort";
 import { useRef, useState } from "react";
 import { ViewSwitch } from "@/components/view-switch";

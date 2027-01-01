@@ -1,6 +1,5 @@
-import type { YearSummary } from "../../../shared/profile-insights";
-import type { ListItem } from "@/lib/tracker";
-import { formatHours } from "@/lib/watch-stats";
+import type { InsightItem, YearSummary } from "./profile-insights";
+import { formatHours } from "./watch-stats";
 
 const W = 1080;
 const H = 1920;
@@ -22,7 +21,7 @@ function loadImage(src: string) {
 }
 
 /** Hikâye boyutunda (1080x1920) paylaşım resmi; tarayıcıda çizilir, sunucuya gitmez. */
-export async function drawYearCard(summary: YearSummary<ListItem>, userName: string): Promise<Blob> {
+export async function drawYearCard(summary: YearSummary<InsightItem>, userName: string): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -35,7 +34,7 @@ export async function drawYearCard(summary: YearSummary<ListItem>, userName: str
 
   ctx.fillStyle = "#0b0b0b";
   ctx.fillRect(0, 0, W, H);
-  const poster = summary.top?.poster && await loadImage(summary.top.poster.replace("/w342/", "/w780/")).catch(() => null);
+  const poster = summary.top?.poster && await loadImage(summary.top.poster.replace(/\/w\d+\//, "/w780/")).catch(() => null);
   if (poster) {
     const height = (poster.height * W) / poster.width;
     ctx.drawImage(poster, 0, 0, W, height);

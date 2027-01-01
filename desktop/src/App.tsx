@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Settings,
   Sparkles,
+  UserRound,
 } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { startAccountSync } from "./lib/account";
@@ -59,6 +60,9 @@ const MyListView = lazy(() =>
 );
 const OnboardingModal = lazy(() =>
   import("./components/OnboardingModal").then((m) => ({ default: m.OnboardingModal })),
+);
+const ProfileView = lazy(() =>
+  import("./components/ProfileView").then((m) => ({ default: m.ProfileView })),
 );
 const RobotView = lazy(() =>
   import("./components/RobotView").then((m) => ({ default: m.RobotView })),
@@ -120,7 +124,7 @@ import {
 
 type AvailableUpdate = Exclude<UpdateCheckResult, { kind: "up-to-date" }>;
 
-type NavTab = "home" | "discover" | "list" | "stats" | "calendar" | "robot" | "live" | "downloads";
+type NavTab = "profile" | "home" | "discover" | "list" | "stats" | "calendar" | "robot" | "live" | "downloads";
 export function App() {
   const t = useT();
   const design = useAppDesign();
@@ -527,6 +531,9 @@ export function App() {
     { id: "downloads", label: t.navDownloads, icon: Download },
   ];
 
+  // Sinema'nın üst menüsü dolu; orada profil, avatar menüsünden açılır.
+  const profileItem = { id: "profile" as const, label: t.navProfile, icon: UserRound };
+
   const goTab = (id: NavTab) => {
     clearHistory();
     setSearchResults(null);
@@ -535,8 +542,8 @@ export function App() {
     window.scrollTo({ top: 0 });
   };
   const activeTab = !selected && searchResults === null ? tab : null;
-  const activeLabel = navItems.find((n) => n.id === activeTab)?.label ?? t.navHome;
-  const onHome = (activeTab === "home" && trending.length > 0) || Boolean(selected);
+  const activeLabel = [...navItems, profileItem].find((n) => n.id === activeTab)?.label ?? t.navHome;
+  const onHome = (activeTab === "home" && trending.length > 0) || activeTab === "profile" || Boolean(selected);
 
   // iPhone: soldan kaydırınca detaydan / arama sonuçlarından geri dön; paneller aşağı çekilince kapanır.
   useSheetDragToDismiss();
@@ -564,7 +571,7 @@ export function App() {
       </div>
       <IosTabBar
         primary={navItems.filter((n) => ["home", "discover", "list", "calendar"].includes(n.id))}
-        more={navItems.filter((n) => !["home", "discover", "list", "calendar"].includes(n.id))}
+        more={[profileItem, ...navItems.filter((n) => !["home", "discover", "list", "calendar"].includes(n.id))]}
         active={activeTab}
         moreLabel={t.navMore}
         settingsLabel={t.settingsTitle}
@@ -1023,6 +1030,13 @@ export function App() {
               onSelectMedia={openMedia}
               onOpenRoulette={() => setRouletteOpen(true)}
             />
+          ) : tab === "profile" ? (
+            <ProfileView
+              onSelectMedia={openMedia}
+              onOpenList={() => goTab("list")}
+              onDiscover={() => goTab("discover")}
+              onOpenAccount={() => setSettingsOpen(true)}
+            />
           ) : tab === "stats" ? (
             <StatsView onSelectMedia={openMedia} />
           ) : tab === "calendar" ? (
@@ -1125,7 +1139,7 @@ export function App() {
         </button>
 
         <nav className="mt-7 flex-1 space-y-1">
-          {navItems.map(({ id, label, icon: Icon }) => {
+          {[...navItems, profileItem].map(({ id, label, icon: Icon }) => {
             const active = !selected && searchResults === null && tab === id;
             return (
               <button
@@ -1383,7 +1397,7 @@ export function App() {
               <Keyboard className="h-5 w-5" />
             </button>
 
-            <ProfileMenu onOpenAccount={() => setSettingsOpen(true)} />
+            <ProfileMenu onOpenAccount={() => setSettingsOpen(true)} onOpenProfile={() => goTab("profile")} />
 
             <button
               type="button"

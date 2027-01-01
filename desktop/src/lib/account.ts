@@ -33,6 +33,10 @@ const LINK_KEY = "mozkantracker.desktop.account";
 const OWNERS_KEY = "mozkantracker.desktop.account_owners";
 const TOKEN_SECRET = "mozkantracker.desktop.account.token";
 
+/** Profil resmi; oturum kaydından ayrı durur ki eşitleme üstüne yazmasın. */
+const AVATAR_KEY = "mozkantracker.desktop.account_avatar";
+export const PROFILE_URL = "https://watch.mozkan.com.tr/hesap";
+
 const LIST_DELAY = 15_000;
 const PROGRESS_DELAY = 120_000;
 const PULL_EVERY = 5 * 60_000;
@@ -41,6 +45,7 @@ export interface AccountState {
   user: AccountUser | null;
   profileId?: string;
   syncedAt?: number;
+  avatar?: string;
   busy: boolean;
   error: SyncErrorCode | null;
 }
@@ -66,7 +71,12 @@ const owners = () => readJson<Record<string, string>>(OWNERS_KEY) ?? {};
 
 function fromLink(): AccountState {
   const saved = link();
-  return { user: saved?.user ?? null, profileId: saved?.profileId, syncedAt: saved?.syncedAt, busy: false, error: null };
+  const avatar = readJson<{ userId: string; image: string }>(AVATAR_KEY);
+  return {
+    user: saved?.user ?? null, profileId: saved?.profileId, syncedAt: saved?.syncedAt,
+    avatar: saved && avatar?.userId === saved.user.id ? avatar.image : undefined,
+    busy: false, error: null,
+  };
 }
 
 const getState = () => (state ??= fromLink());
@@ -212,9 +222,77 @@ export async function connect({ user, token }: Session, mode: "merge" | "discard
     if (mode === "discard-local") replaceSynced(EMPTY);
     writeJson(OWNERS_KEY, { ...owners(), [profileId]: user.id });
     writeJson(LINK_KEY, stored ? saved : { ...saved, token });
-    update({ user, profileId, syncedAt: undefined, error: null });
+    forgetPhotos();
+    update({ user, profileId, syncedAt: undefined, avatar: undefined, error: null });
   });
-  return syncNow(true);
+  const synced = await syncNow(true);
+  void refreshAccount();
+  return synced;
+}
+
+const PHOTO = /^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
+const SCENE = /^https:\/\/(?:image\.tmdb\.org|static\.tvmaze\.com)\//;
+const CHECK_EVERY = 20_000;
+let checkedAt = 0;
+/** Kapak büyük olabilir; depoda yer kaplamasın diye yalnızca bellekte tutulur. */
+let cover: { userId: string; image: string | null } | null = null;
+
+/** Bağlı profildeki hesabın kapağı. `undefined`: henüz bilinmiyor, `null`: seçilmemiş. */
+export function useAccountCover(): string | null | undefined {
+  return useSyncExternalStore((cb) => {
+    listeners.add(cb);
+    return () => listeners.delete(cb);
+  }, () => (cover && cover.userId === getState().user?.id ? cover.image : undefined));
+}
+
+/**
+ * Sitede değiştirilen adı, resmi ve kapağı alır. Ulaşılamazsa eldekiler kalır.
+ * Sunucunun gönderdiği adres doğrulanmadan gösterilmez.
+ */
+export async function refreshAccount() {
+  const saved = link();
+  if (!saved || Date.now() - checkedAt < CHECK_EVERY) return;
+  checkedAt = Date.now();
+  const token = saved.token ?? (await getSecret(TOKEN_SECRET));
+  if (!token) return;
+  const userId = saved.user.id;
+  const photo = async (kind: "cover" | "avatar") => {
+    const reply = await request("GET", `/api/${kind}`, { token, user: userId }).catch(() => null);
+    return reply?.status === 200 ? reply.body : reply?.status === 204 ? null : undefined;
+  };
+  const [user, avatarImage, coverImage] = await Promise.all([fetchUser(token), photo("avatar"), photo("cover")]);
+  await exclusive(async () => {
+    const current = link();
+    // İstek sürerken çıkış yapıldıysa ya da hesap değiştiyse yazma.
+    if (current?.user.id !== userId) return;
+    if (user?.id === userId) {
+      const { id, name, email } = user;
+      writeJson(LINK_KEY, { ...current, user: { id, name, email } });
+      update({ user: { id, name, email } });
+    }
+    if (avatarImage !== undefined) {
+      const image = avatarImage && PHOTO.test(avatarImage) ? avatarImage : undefined;
+      try {
+        writeJson(AVATAR_KEY, image ? { userId, image } : null);
+      } catch {
+        // Depo doluysa resim yalnızca bu açılışta görünür.
+      }
+      update({ avatar: image });
+    }
+    // Kapak hiç alınamadıysa son sahne gösterilsin diye "seçilmemiş" sayılır.
+    const known = cover?.userId === userId ? cover.image : null;
+    cover = {
+      userId,
+      image: coverImage === undefined ? known : coverImage && (PHOTO.test(coverImage) || SCENE.test(coverImage)) ? coverImage : null,
+    };
+    update({});
+  });
+}
+
+function forgetPhotos() {
+  writeJson(AVATAR_KEY, null);
+  cover = null;
+  checkedAt = 0;
 }
 
 /** Hesapla bağı koparır; liste bu cihazda kalır. */
@@ -222,8 +300,9 @@ export async function disconnect() {
   await exclusive(async () => {
     const token = link()?.token ?? (await getSecret(TOKEN_SECRET));
     writeJson(LINK_KEY, null);
+    forgetPhotos();
     await deleteSecret(TOKEN_SECRET);
-    update({ user: null, profileId: undefined, syncedAt: undefined, error: null });
+    update({ user: null, profileId: undefined, syncedAt: undefined, avatar: undefined, error: null });
     if (token) await signOut(token);
   });
 }
@@ -279,8 +358,9 @@ export async function syncNow(pull: boolean): Promise<boolean> {
     const code = e instanceof SyncError ? e.code : "network";
     if (code === "signed_out") {
       writeJson(LINK_KEY, null);
+      forgetPhotos();
       await deleteSecret(TOKEN_SECRET);
-      update({ user: null, profileId: undefined, syncedAt: undefined });
+      update({ user: null, profileId: undefined, syncedAt: undefined, avatar: undefined });
     }
     update({ busy: false, error: code });
     return false;
@@ -349,6 +429,7 @@ export function startAccountSync() {
   const poll = window.setInterval(pullIfStale, PULL_EVERY / 5);
   const saved = linked();
   if (saved) void syncNow(Date.now() - saved.pulledAt > PULL_EVERY);
+  void refreshAccount();
 
   return () => {
     clear();
@@ -363,5 +444,7 @@ export function startAccountSync() {
 /** Yalnızca testler için. */
 export function resetAccountForTests() {
   state = null;
+  cover = null;
+  checkedAt = 0;
   queue = Promise.resolve();
 }

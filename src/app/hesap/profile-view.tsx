@@ -8,30 +8,15 @@ import { LandscapeCard } from "@/components/poster-card";
 import type { AccountState, AccountUser } from "@/lib/account-sync";
 import { useAvatarSync, useCover } from "@/lib/photo";
 import { isCover } from "@/lib/photo-format";
-import { useTracker, type ListItem, type TrackerState } from "@/lib/tracker";
-import { formatHours, watchStats } from "@/lib/watch-stats";
+import { useTracker, type TrackerState } from "@/lib/tracker";
+import { latestScenes } from "../../../shared/profile-insights";
+import { formatHours, watchStats } from "../../../shared/watch-stats";
 import { AvatarDialog } from "./avatar-dialog";
 import { CoverDialog } from "./cover-dialog";
 import { Dialog } from "./dialog";
 import { Insights } from "./insights";
 import { NameDialog } from "./name-dialog";
 import { danger, primary, secondary } from "./ui";
-
-/** Geniş görseli olan yapımlar, en son dokunulan önce; izlemeye başlananlar üstte. */
-function latestScenes({ list, progress = {} }: TrackerState) {
-  const touched = (item: ListItem) => {
-    const key = `${item.type}:${item.id}`;
-    return Object.entries(progress).reduce(
-      (at, [k, p]) => (k === key || k.startsWith(`${key}:`) ? Math.max(at, p.updatedAt) : at),
-      item.updatedAt,
-    );
-  };
-  return Object.values(list)
-    .filter((item) => item.backdrop)
-    .map((item) => ({ item, started: Number(item.status !== "plan"), at: touched(item) }))
-    .sort((a, b) => b.started - a.started || b.at - a.at)
-    .map(({ item }) => item);
-}
 
 /** Geniş ekranda içerik ortada kalır; sağda boşluk oluşmaz. */
 const column = "px-gutter mx-auto w-full max-w-[calc(72rem+2*var(--gutter))]";
@@ -118,7 +103,7 @@ export function ProfileView({
   const { cover, save } = useCover(user.id);
   const avatar = useAvatarSync(user.id);
   const [editing, setEditing] = useState<"avatar" | "cover" | "name" | null>(null);
-  const scenes = latestScenes(tracker);
+  const scenes = latestScenes(tracker.list, tracker.progress);
   // Kapak seçilmediyse son izlenen yapımın sahnesi gösterilir.
   const scene = cover === null ? scenes[0] : undefined;
   const backdrop = cover ?? scene?.backdrop;

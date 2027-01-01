@@ -30,7 +30,7 @@ pub struct AccountReply {
 
 fn allowed(method: &str, path: &str) -> Option<Method> {
     match (method, path) {
-        ("GET", "/api/account" | "/api/sync") => Some(Method::GET),
+        ("GET", "/api/account" | "/api/sync" | "/api/cover" | "/api/avatar") => Some(Method::GET),
         ("PUT", "/api/sync") => Some(Method::PUT),
         ("POST", "/api/auth/device/code" | "/api/auth/device/token" | "/api/auth/sign-out") => {
             Some(Method::POST)
@@ -93,6 +93,8 @@ mod tests {
     fn only_known_account_endpoints_are_reachable() {
         assert!(allowed("GET", "/api/sync").is_some());
         assert!(allowed("PUT", "/api/sync").is_some());
+        assert!(allowed("GET", "/api/cover").is_some());
+        assert!(allowed("PUT", "/api/cover").is_none());
         assert!(allowed("POST", "/api/auth/device/code").is_some());
         assert!(allowed("POST", "/api/auth/delete-user").is_none());
         assert!(allowed("GET", "/api/sync/../account").is_none());

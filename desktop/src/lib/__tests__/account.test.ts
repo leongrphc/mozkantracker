@@ -22,7 +22,7 @@ vi.mock("../../../../shared/sync-store", () => ({
   firstBackup: { get: async () => null, set: async () => {}, remove: async () => {} },
 }));
 
-import { belongsToAnother, connect, disconnect, forgetProfile, login, resetAccountForTests, syncNow } from "../account";
+import { belongsToAnother, connect, disconnect, forgetProfile, login, refreshAccount, resetAccountForTests, syncNow } from "../account";
 import { addProfile, switchProfile } from "../profiles";
 import { getTrackerSnapshot, removeTrackedItem, resetTrackerCache, setItemStatus } from "../tracker";
 
@@ -197,5 +197,42 @@ describe("kodla giriş", () => {
     await vi.advanceTimersByTimeAsync(100);
     controller.abort();
     expect(await cancelled).toBeNull();
+  });
+});
+
+describe("hesap resmi ve kapağı", () => {
+  const AVATAR = "data:image/webp;base64,AAAA";
+  const stored = () => localStorage.getItem("mozkantracker.desktop.account_avatar");
+  const site = (photos: Record<string, { status: number; body: string }>) => {
+    const sync = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (name: string, args: { request: { method: string; path: string; token?: string; user?: string } }) => {
+      const { path, token, user: id } = args.request;
+      if (path === "/api/account") return { status: 200, rev: null, body: JSON.stringify({ user: { ...user, name: "Yeni ad" } }) };
+      if (!photos[path]) return sync(name, args);
+      expect([token, id]).toEqual(["gizli", user.id]);
+      return { rev: null, ...photos[path] };
+    });
+  };
+
+  it("sitedeki adı ve resmi alır, çıkınca siler", async () => {
+    site({ "/api/avatar": { status: 200, body: AVATAR }, "/api/cover": { status: 204, body: "" } });
+    await connect(session);
+    await vi.waitFor(() => expect(stored()).toContain(AVATAR));
+    expect(localStorage.getItem("mozkantracker.desktop.account")).toContain("Yeni ad");
+    await disconnect();
+    expect(stored()).toBeNull();
+  });
+
+  it("tanınmayan resmi kullanmaz, sunucuya ulaşılamazsa eldekini korur", async () => {
+    site({ "/api/avatar": { status: 200, body: "https://kotu.example/x.png" }, "/api/cover": { status: 204, body: "" } });
+    await connect(session);
+    // connect, adı ve resmi arka planda alır; ikisi aynı anda yazılır.
+    await vi.waitFor(() => expect(localStorage.getItem("mozkantracker.desktop.account")).toContain("Yeni ad"));
+    expect(stored()).toBeNull();
+    localStorage.setItem("mozkantracker.desktop.account_avatar", JSON.stringify({ userId: user.id, image: AVATAR }));
+    resetAccountForTests();
+    site({ "/api/avatar": { status: 503, body: "" }, "/api/cover": { status: 503, body: "" } });
+    await refreshAccount();
+    expect(stored()).toContain(AVATAR);
   });
 });

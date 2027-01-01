@@ -3,10 +3,10 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import type { YearSummary } from "../../../shared/profile-insights";
+import { drawYearCard } from "../../../shared/year-card";
 import type { ListItem } from "@/lib/tracker";
 import { Dialog } from "./dialog";
 import { primary, secondary } from "./ui";
-import { drawYearCard } from "./year-card";
 
 export function YearDialog({ summary, userName, onClose }: {
   summary: YearSummary<ListItem>;

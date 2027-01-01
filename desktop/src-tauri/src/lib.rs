@@ -267,7 +267,9 @@ fn valid_export_name(name: &str) -> bool {
     !name.is_empty()
         && !name.contains(['/', '\\', ':'])
         && !name.starts_with('.')
-        && (name.ends_with(".json") || name.ends_with(".csv"))
+        && [".json", ".csv", ".jpg"]
+            .iter()
+            .any(|ext| name.ends_with(ext))
 }
 
 /// Writes a backup (lists, history, followed series) or a CSV list to the
@@ -278,10 +280,32 @@ fn save_backup<R: tauri::Runtime>(
     name: String,
     contents: String,
 ) -> Result<String, String> {
+    write_export(&app, name, contents.as_bytes())
+}
+
+/// Saves the year summary picture (base64 JPEG) next to the backups.
+#[tauri::command]
+fn save_picture<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    name: String,
+    base64: String,
+) -> Result<String, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(base64)
+        .map_err(|_| "resim okunamadı".to_string())?;
+    write_export(&app, name, &bytes)
+}
+
+fn write_export<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    name: String,
+    contents: &[u8],
+) -> Result<String, String> {
     if !valid_export_name(&name) {
         return Err("geçersiz dosya adı".into());
     }
-    let dir = export_dir(&app)?;
+    let dir = export_dir(app)?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(name);
     std::fs::write(&path, contents).map_err(|e| format!("yazılamadı: {e}"))?;
@@ -960,6 +984,7 @@ pub fn run() {
             transfer_receive_stop,
             transfer_send,
             save_backup,
+            save_picture,
             cast_discover,
             cast_play,
             cast_command,
@@ -988,6 +1013,7 @@ mod tests {
         assert!(!valid_export_name("../x.json"));
         assert!(!valid_export_name("a\\b.json"));
         assert!(!valid_export_name("C:x.json"));
+        assert!(valid_export_name("mozkantracker-2026.jpg"));
         assert!(!valid_export_name("backup.exe"));
     }
 }
